@@ -29,15 +29,13 @@ def _parse_enzymes(results: list) -> list[dict]:
 
 
 def enzymes_by_ec(ec: str, client: httpx.Client | None = None, size: int = 10) -> list[dict]:
-    """Reviewed UniProt enzymes annotated with this EC number. [] on empty EC / failure."""
+    """Reviewed UniProt enzymes annotated with this EC number.
+    Returns [] on empty EC or a genuine empty result; propagates transport/HTTP errors."""
     ec = (ec or "").strip()
     if not ec:
         return []
-    try:
-        data = get_json(_SEARCH, params={
-            "query": f"(ec:{ec}) AND (reviewed:true)",
-            "fields": "accession,protein_name,organism_name,ec",
-            "format": "json", "size": size}, client=client)
-    except Exception:
-        return []
-    return _parse_enzymes(data.get("results", []))[:size]
+    data = get_json(_SEARCH, params={
+        "query": f"(ec:{ec}) AND (reviewed:true)",
+        "fields": "accession,protein_name,organism_name,ec",
+        "format": "json", "size": size}, client=client)
+    return _parse_enzymes(data.get("results", []))

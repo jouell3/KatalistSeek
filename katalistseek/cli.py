@@ -43,7 +43,11 @@ def main(argv=None) -> int:
         print(f"[{i}] {c['protein_name'] or '(unnamed)'} — {c['organism'] or '?'} "
               f"({'reviewed' if c['reviewed'] else 'unreviewed'})  [{tag}]")
         print("     accession:", _fmt_claim(c["accession"]))
-        ec_to_show = c["ec"] or c["reaction_ec"]
+        # For EC-bridge candidates, reaction_ec is the grounded bridge EC; prefer it.
+        if c.get("grounding") == "ec":
+            ec_to_show = c["reaction_ec"] or c["ec"]
+        else:
+            ec_to_show = c["ec"] or c["reaction_ec"]
         print("     EC:", _fmt_claim(ec_to_show), "| reaction:", c["rhea_id"], "->", c["rhea_url"])
     return 0
 

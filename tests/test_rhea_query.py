@@ -90,6 +90,32 @@ def test_reaction_ec_none_when_no_ec_row():
     assert reaction_ec("11111", client=c) is None
 
 
+def test_reaction_ec_propagates_transport_error():
+    """Transport failure in reaction_ec must propagate; caller decides how to handle."""
+    from katalistseek.clients.rhea import reaction_ec
+    def handler(req):
+        raise httpx.ConnectError("TSV endpoint unreachable")
+    with pytest.raises(Exception):
+        reaction_ec("11111", client=httpx.Client(transport=httpx.MockTransport(handler)))
+
+
+def test_query_rhea_surfaces_error_when_reaction_ec_tsv_fails():
+    """When reaction_ec raises inside query_rhea, query_rhea returns {"error": ...}."""
+    def handler(req):
+        if "unichem" in req.url.path:
+            return httpx.Response(200, json=_UNICHEM)
+        if "rhea-db.org" in req.url.host:
+            if req.url.params.get("format") == "tsv":
+                raise httpx.ConnectError("TSV endpoint unreachable")
+            return httpx.Response(200, json=_RHEA_SEARCH)
+        if "uniprot.org" in req.url.host:
+            return httpx.Response(200, json=_UNIPROT)
+        return httpx.Response(404, text="unexpected")
+    out = query_rhea("CCO", client=httpx.Client(transport=httpx.MockTransport(handler)))
+    assert "error" in out
+    assert "rhea" in out["error"].lower() or "failed" in out["error"].lower()
+
+
 @pytest.mark.live
 def test_query_rhea_live_naringenin_produces_a_reaction():
     # naringenin SMILES fetched live, then queried live -- no hardcoded biology.

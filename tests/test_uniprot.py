@@ -1,3 +1,4 @@
+import pytest
 import httpx
 from katalistseek.clients.uniprot import enzymes_by_ec
 from katalistseek.provenance import Claim
@@ -32,9 +33,15 @@ def test_enzymes_by_ec_empty_ec_returns_empty():
     assert out == []
 
 
-def test_enzymes_by_ec_returns_empty_on_transport_error():
-    """Network failure must return [] — never raise."""
+def test_enzymes_by_ec_propagates_transport_error():
+    """Network failure must propagate — the caller (modes.py) decides how to handle it."""
     def raising_handler(req):
         raise httpx.ConnectError("boom")
-    out = enzymes_by_ec("9.9.9.9", client=_client(raising_handler))
+    with pytest.raises(Exception):
+        enzymes_by_ec("9.9.9.9", client=_client(raising_handler))
+
+
+def test_enzymes_by_ec_genuine_empty_returns_empty_list():
+    """A successful call returning zero results yields [] (not an error)."""
+    out = enzymes_by_ec("9.9.9.9", client=_client(lambda r: httpx.Response(200, json={"results": []})))
     assert out == []

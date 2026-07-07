@@ -1,3 +1,4 @@
+import pytest
 import httpx
 from katalistseek.core.modes import run_mode1
 from katalistseek.provenance import Claim
@@ -182,3 +183,47 @@ def test_mode1_dedup_prefers_rhea_reaction_grounding():
     assert len(out["candidates"]) == 1
     assert out["candidates"][0]["accession"].value == "E11111"
     assert out["candidates"][0]["grounding"] == "rhea-reaction"
+
+
+# ---------------------------------------------------------------------------
+# EC-bridge retrieval failure tests
+# ---------------------------------------------------------------------------
+
+def _ec_bridge_error_handler(req):
+    """Producing reaction with EC; rhea-xref returns empty; EC-bridge UniProt call raises."""
+    host, path = req.url.host, req.url.path
+    p = req.url.params
+    if "pubchem" in host:
+        return httpx.Response(200, json=_PROP)
+    if "coconut" in host:
+        if path.endswith("/search"):
+            return httpx.Response(200, json={"data": {"data": [{"identifier": "CNP0TEST", "name": "t"}]}})
+        return httpx.Response(200, json={"name": "t", "about": {"taxonomicRange": []}, "citation": []})
+    if "unichem" in path:
+        return httpx.Response(200, json=_UNICHEM)
+    if "rhea-db.org" in host:
+        if p.get("format") == "tsv":
+            return httpx.Response(200, text="Reaction identifier\tEC number\nRHEA:11111\tEC:9.9.9.9\n")
+        return httpx.Response(200, json=_RHEA_PRODUCES_NOENZ)
+    if "uniprot.org" in host:
+        q = p.get("query") or ""
+        if "rhea:" in q:
+            return httpx.Response(200, json=_UNIPROT_EMPTY)   # no enzyme annotated to the reaction
+        if "ec:" in q:
+            raise httpx.ConnectError("EC-bridge UniProt lookup failed")  # EC-bridge transport error
+    return httpx.Response(404, text="unexpected")
+
+
+def test_mode1_ec_bridge_error_fails_loud():
+    """Producing reaction found, EC-bridge UniProt call errors, no candidates at all:
+    must return grounded=False with a fail-loud message — not a confident 'Grounded 0'.
+    Must NOT raise."""
+    out = run_mode1("test-compound",
+                    client=httpx.Client(transport=httpx.MockTransport(_ec_bridge_error_handler)))
+    assert out["grounded"] is False
+    assert out["candidates"] == []
+    msg = out["message"].lower()
+    # Must be the retrieval-failure message, not the no-producing-reaction refusal.
+    assert "retrieval" in msg or "failed" in msg or "error" in msg
+    # Must not look like a successful but empty result.
+    assert "could not ground" not in msg

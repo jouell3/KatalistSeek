@@ -89,13 +89,11 @@ def _enzymes_for_rhea(num: str, client=None) -> list[dict]:
 
 def reaction_ec(rhea_num, client=None):
     """The EC number the Rhea reaction is annotated with (reaction-level), grounded to Rhea.
-    Uses TSV: the JSON columns endpoint silently omits the ec column. None if no EC / on failure."""
+    Uses TSV: the JSON columns endpoint silently omits the ec column.
+    Returns None if the reaction has no EC annotation; propagates transport/HTTP errors."""
     num = str(rhea_num).split(":")[-1]
-    try:
-        text = get_text(_RHEA_SEARCH_URL, params={
-            "query": f"RHEA:{num}", "columns": "rhea-id,ec", "format": "tsv"}, client=client)
-    except Exception:
-        return None
+    text = get_text(_RHEA_SEARCH_URL, params={
+        "query": f"RHEA:{num}", "columns": "rhea-id,ec", "format": "tsv"}, client=client)
     for line in text.splitlines()[1:]:  # skip header row
         cols = line.split("\t")
         if len(cols) >= 2 and cols[1].strip():
@@ -131,7 +129,7 @@ def query_rhea(smiles: str, client: httpx.Client | None = None) -> dict:
                 matches.append({
                     "rhea_id": rhea_id, "rhea_url": rhea_url,
                     "equation": rx.get("equation"), "direction": direction,
-                    "ec": ec_claim, "enzymes": enzymes[:_UNIPROT_CAP],
+                    "ec": ec_claim, "enzymes": enzymes,
                 })
         matches.sort(key=lambda m: m["direction"] != "produces")  # produces first
         return {"query": smiles, "molecule_chebi": variants[0],

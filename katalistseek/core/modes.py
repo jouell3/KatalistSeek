@@ -47,6 +47,7 @@ def run_mode1(name: str, client: httpx.Client | None = None,
         return out
 
     seen: set[str] = set()
+    retrieval_errors: list[str] = []
     for m in producing:
         for e in m["enzymes"]:
             acc = e["accession"].value
@@ -62,7 +63,14 @@ def run_mode1(name: str, client: httpx.Client | None = None,
         # EC bridge: enzymes that catalyze this reaction's EC but aren't annotated to the reaction.
         ec_claim = m.get("ec")
         if ec_claim:
-            for e in enzymes_by_ec(ec_claim.value, client=client):
+            try:
+                bridge_enzymes = enzymes_by_ec(ec_claim.value, client=client)
+            except Exception as exc:
+                retrieval_errors.append(
+                    f"EC-bridge lookup for {ec_claim.value} (reaction {m['rhea_id']}) failed: {exc}"
+                )
+                continue
+            for e in bridge_enzymes:
                 acc = e["accession"].value
                 if acc in seen:
                     continue
@@ -73,7 +81,31 @@ def run_mode1(name: str, client: httpx.Client | None = None,
                     "rhea_id": m["rhea_id"], "rhea_url": m["rhea_url"], "reaction_ec": ec_claim,
                     "grounding": "ec",
                 })
-    out["grounded"] = True
-    out["message"] = (f"Grounded {len(out['candidates'])} candidate enzyme(s) that produce '{name}' "
-                     f"across {len(producing)} curated Rhea reaction(s).")
+
+    if out["candidates"]:
+        out["grounded"] = True
+        base = (f"Grounded {len(out['candidates'])} candidate enzyme(s) that produce '{name}' "
+                f"across {len(producing)} curated Rhea reaction(s).")
+        if retrieval_errors:
+            errors_summary = "; ".join(retrieval_errors)
+            out["message"] = (f"{base} NOTE: some EC-bridge lookups failed (partial result): "
+                              f"{errors_summary}")
+        else:
+            out["message"] = base
+    elif retrieval_errors:
+        # Producing reactions exist but ALL enzyme lookups failed — fail loud.
+        errors_summary = "; ".join(retrieval_errors)
+        out["grounded"] = False
+        out["message"] = (
+            f"Enzyme retrieval failed for '{name}': producing reaction(s) were found in Rhea "
+            f"but the EC-bridge lookup(s) errored — candidates cannot be confirmed. "
+            f"Details: {errors_summary}"
+        )
+    else:
+        # Producing reactions exist, lookups succeeded, but no annotated enzymes were found.
+        out["grounded"] = False
+        out["message"] = (
+            f"Producing reaction(s) for '{name}' were found in Rhea, but no annotated or "
+            "EC-linked enzymes were returned (retrieval succeeded; genuinely empty result)."
+        )
     return out
