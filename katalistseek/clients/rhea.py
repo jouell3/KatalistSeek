@@ -47,7 +47,6 @@ def chebi_variants(smiles: str, client: httpx.Client | None = None) -> list[str]
 _RHEA_SEARCH_URL = "https://www.rhea-db.org/rhea"
 _RHEA_URL = "https://www.rhea-db.org/rhea/{num}"
 _UNIPROT_SEARCH = "https://rest.uniprot.org/uniprotkb/search"
-_UNIPROT_ENTRY = "https://www.uniprot.org/uniprotkb/{acc}/entry"
 _MATCH_CAP = 25
 _UNIPROT_CAP = 25
 

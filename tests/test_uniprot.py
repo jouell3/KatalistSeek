@@ -30,3 +30,11 @@ def test_enzymes_by_ec_returns_grounded_enzymes():
 def test_enzymes_by_ec_empty_ec_returns_empty():
     out = enzymes_by_ec("", client=_client(lambda r: httpx.Response(200, json={})))
     assert out == []
+
+
+def test_enzymes_by_ec_returns_empty_on_transport_error():
+    """Network failure must return [] — never raise."""
+    def raising_handler(req):
+        raise httpx.ConnectError("boom")
+    out = enzymes_by_ec("9.9.9.9", client=_client(raising_handler))
+    assert out == []

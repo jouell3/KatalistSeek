@@ -101,3 +101,84 @@ def test_mode1_refuses_when_name_unresolved():
     out = run_mode1("nonexistent", client=_client(handler))
     assert out["grounded"] is False
     assert out["smiles"] is None
+
+
+# ---------------------------------------------------------------------------
+# EC bridge tests
+# ---------------------------------------------------------------------------
+_RHEA_PRODUCES_NOENZ = {"results": [{"id": "11111", "equation": "A = target",
+    "htmlequation": '<span data-molid="chebi:88888"></span> = <span data-molid="chebi:99999"></span>'}]}
+_UNIPROT_EMPTY = {"results": []}
+_UNIPROT_BY_EC = {"results": [{"primaryAccession": "E11111",
+    "proteinDescription": {"recommendedName": {"fullName": {"value": "test isomerase"},
+                                               "ecNumbers": [{"value": "9.9.9.9"}]}},
+    "organism": {"scientificName": "Testus organismus"},
+    "entryType": "UniProtKB reviewed (Swiss-Prot)"}]}
+
+
+def _bridge_handler(req):
+    host, path = req.url.host, req.url.path
+    p = req.url.params
+    if "pubchem" in host:
+        return httpx.Response(200, json=_PROP)
+    if "coconut" in host:
+        if path.endswith("/search"):
+            return httpx.Response(200, json={"data": {"data": [{"identifier": "CNP0TEST", "name": "t"}]}})
+        return httpx.Response(200, json={"name": "t", "about": {"taxonomicRange": []}, "citation": []})
+    if "unichem" in path:
+        return httpx.Response(200, json=_UNICHEM)
+    if "rhea-db.org" in host:
+        if p.get("format") == "tsv":
+            num = (p.get("query") or "").split(":")[-1]
+            return httpx.Response(200, text=f"Reaction identifier\tEC number\nRHEA:{num}\tEC:9.9.9.9\n")
+        return httpx.Response(200, json=_RHEA_PRODUCES_NOENZ)
+    if "uniprot.org" in host:
+        q = p.get("query") or ""
+        if "rhea:" in q:
+            return httpx.Response(200, json=_UNIPROT_EMPTY)       # no enzyme annotated to the reaction
+        if "ec:" in q:
+            return httpx.Response(200, json=_UNIPROT_BY_EC)       # but one catalyzes the EC
+    return httpx.Response(404, text="unexpected")
+
+
+def test_mode1_ec_bridge_surfaces_enzyme_when_reaction_has_none():
+    out = run_mode1("test-compound", client=httpx.Client(transport=httpx.MockTransport(_bridge_handler)))
+    assert out["grounded"] is True
+    assert len(out["candidates"]) == 1
+    cand = out["candidates"][0]
+    assert cand["accession"].value == "E11111"
+    assert cand["grounding"] == "ec"                    # honestly labeled: found via EC, not reaction xref
+    assert cand["reaction_ec"].value == "9.9.9.9"
+    assert cand["reaction_ec"].provenance.source == "Rhea"
+
+
+def _dedup_handler(req):
+    """Both rhea-xref and ec-query return the same accession E11111."""
+    host, path = req.url.host, req.url.path
+    p = req.url.params
+    if "pubchem" in host:
+        return httpx.Response(200, json=_PROP)
+    if "coconut" in host:
+        if path.endswith("/search"):
+            return httpx.Response(200, json={"data": {"data": [{"identifier": "CNP0TEST", "name": "t"}]}})
+        return httpx.Response(200, json={"name": "t", "about": {"taxonomicRange": []}, "citation": []})
+    if "unichem" in path:
+        return httpx.Response(200, json=_UNICHEM)
+    if "rhea-db.org" in host:
+        if p.get("format") == "tsv":
+            num = (p.get("query") or "").split(":")[-1]
+            return httpx.Response(200, text=f"Reaction identifier\tEC number\nRHEA:{num}\tEC:9.9.9.9\n")
+        return httpx.Response(200, json=_RHEA_PRODUCES_NOENZ)
+    if "uniprot.org" in host:
+        # Both rhea: and ec: queries return the same enzyme E11111
+        return httpx.Response(200, json=_UNIPROT_BY_EC)
+    return httpx.Response(404, text="unexpected")
+
+
+def test_mode1_dedup_prefers_rhea_reaction_grounding():
+    """Same accession from both rhea-xref and EC-query -> appears once, grounding==rhea-reaction."""
+    out = run_mode1("test-compound", client=httpx.Client(transport=httpx.MockTransport(_dedup_handler)))
+    assert out["grounded"] is True
+    assert len(out["candidates"]) == 1
+    assert out["candidates"][0]["accession"].value == "E11111"
+    assert out["candidates"][0]["grounding"] == "rhea-reaction"

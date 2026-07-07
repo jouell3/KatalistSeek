@@ -5,6 +5,7 @@ import httpx
 from ..clients.pubchem import name_to_smiles
 from ..clients.coconut import is_natural_product
 from ..clients.rhea import query_rhea
+from ..clients.uniprot import enzymes_by_ec
 
 
 def run_mode1(name: str, client: httpx.Client | None = None,
@@ -45,14 +46,33 @@ def run_mode1(name: str, client: httpx.Client | None = None,
                           "Refusing to invent a precursor or enzyme.")
         return out
 
+    seen: set[str] = set()
     for m in producing:
         for e in m["enzymes"]:
+            acc = e["accession"].value
+            if acc in seen:
+                continue
+            seen.add(acc)
             out["candidates"].append({
                 "accession": e["accession"], "protein_name": e.get("protein_name"),
-                "ec": e.get("ec"), "organism": e.get("organism"),
-                "reviewed": e.get("reviewed"),
+                "ec": e.get("ec"), "organism": e.get("organism"), "reviewed": e.get("reviewed"),
                 "rhea_id": m["rhea_id"], "rhea_url": m["rhea_url"], "reaction_ec": m["ec"],
+                "grounding": "rhea-reaction",
             })
+        # EC bridge: enzymes that catalyze this reaction's EC but aren't annotated to the reaction.
+        ec_claim = m.get("ec")
+        if ec_claim:
+            for e in enzymes_by_ec(ec_claim.value, client=client):
+                acc = e["accession"].value
+                if acc in seen:
+                    continue
+                seen.add(acc)
+                out["candidates"].append({
+                    "accession": e["accession"], "protein_name": e.get("protein_name"),
+                    "ec": e.get("ec"), "organism": e.get("organism"), "reviewed": e.get("reviewed"),
+                    "rhea_id": m["rhea_id"], "rhea_url": m["rhea_url"], "reaction_ec": ec_claim,
+                    "grounding": "ec",
+                })
     out["grounded"] = True
     out["message"] = (f"Grounded {len(out['candidates'])} candidate enzyme(s) that produce '{name}' "
                      f"across {len(producing)} curated Rhea reaction(s).")

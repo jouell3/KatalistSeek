@@ -38,8 +38,10 @@ def main(argv=None) -> int:
         return 1
     print("RESULT:", r["message"], "\n")
     for i, c in enumerate(r["candidates"], 1):
+        tag = ("Rhea reaction" if c.get("grounding") == "rhea-reaction"
+               else f"via EC (catalyzes this EC; not annotated to {c['rhea_id']})")
         print(f"[{i}] {c['protein_name'] or '(unnamed)'} — {c['organism'] or '?'} "
-              f"({'reviewed' if c['reviewed'] else 'unreviewed'})")
+              f"({'reviewed' if c['reviewed'] else 'unreviewed'})  [{tag}]")
         print("     accession:", _fmt_claim(c["accession"]))
         ec_to_show = c["ec"] or c["reaction_ec"]
         print("     EC:", _fmt_claim(ec_to_show), "| reaction:", c["rhea_id"], "->", c["rhea_url"])
