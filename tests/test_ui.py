@@ -1,0 +1,32 @@
+from katalistseek.ui import draw_molecule, grounding_badge, natural_signal_badge, claim_link_md
+
+
+def test_draw_molecule_valid_returns_sized_image():
+    img = draw_molecule("CCO")
+    assert img is not None
+    assert img.size == (320, 240)
+
+
+def test_draw_molecule_invalid_returns_none():
+    assert draw_molecule("not-a-smiles!!") is None
+
+
+def test_grounding_badge_known_and_unknown():
+    assert grounding_badge("rhea-reaction") == ("Rhea reaction", "#1a7f37")
+    assert grounding_badge("ec") == ("via EC", "#bf8700")
+    assert grounding_badge("weird")[0] == "weird"
+
+
+def test_natural_signal_badge_variants():
+    assert natural_signal_badge({"label": "natural"})[0] == "natural"
+    assert natural_signal_badge({"label": "not-natural"})[0] == "not-natural"
+    assert natural_signal_badge({"error": "down"})[0] == "signal unavailable"
+    assert natural_signal_badge({})[0] == "unknown"
+
+
+def test_claim_link_md():
+    grounded = {"value": "X99999", "label": "grounded",
+                "provenance": {"url": "https://x.test/X99999"}}
+    assert claim_link_md(grounded) == "[X99999](https://x.test/X99999)"
+    assert claim_link_md({"value": "x", "label": "inferred", "provenance": None}) == "x [inferred]"
+    assert claim_link_md(None) == "-"
