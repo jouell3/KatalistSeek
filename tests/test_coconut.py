@@ -35,3 +35,21 @@ def test_miss_returns_neutral_signal_no_provenance():
 def test_unparseable_smiles_is_error():
     out = is_natural_product("not-a-smiles!!", client=_client(lambda r: httpx.Response(200, json={})))
     assert "error" in out
+
+
+def test_hit_with_failing_detail_still_returns_natural():
+    def handler(req):
+        if req.url.path.endswith("/search"):
+            return httpx.Response(200, json={"data": {"data": [
+                {"identifier": "CNP0TEST", "name": "test-natural-product"}]}})
+        return httpx.Response(500)   # detail fetch fails
+    out = is_natural_product("CCO", client=_client(handler))
+    assert out["natural"] is True
+    assert out["coconut_id"] == "CNP0TEST"
+
+
+def test_hit_without_identifier_is_error():
+    def handler(req):
+        return httpx.Response(200, json={"data": {"data": [{"name": "no-id"}]}})
+    out = is_natural_product("CCO", client=_client(handler))
+    assert "error" in out

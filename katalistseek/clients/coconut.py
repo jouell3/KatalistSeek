@@ -35,6 +35,8 @@ def is_natural_product(smiles: str, client: httpx.Client | None = None) -> dict:
     if not hits:
         return {"natural": False, "label": "not-natural", "query_inchikey": block, "provenance": None}
     cid = hits[0].get("identifier")
+    if not cid:
+        return {"error": "COCONUT hit missing identifier — cannot ground provenance"}
     prov = Provenance("COCONUT", f"COCONUT:{cid}", _RECORD_URL.format(cid=cid), now_iso())
     out = {"natural": True, "label": "natural", "query_inchikey": block,
            "coconut_id": cid, "name": hits[0].get("name"), "organisms": [], "provenance": prov}
