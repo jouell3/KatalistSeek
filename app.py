@@ -1,0 +1,95 @@
+"""KatalistSeek Mode-1 UI. A thin read-only view over run_mode1: it renders the
+serialized dossier and never touches Claim objects or synthesizes an identifier."""
+from collections import OrderedDict
+import streamlit as st
+from katalistseek.core.modes import run_mode1
+from katalistseek.serialize import dossier_to_dict
+from katalistseek.ui import draw_molecule, grounding_badge, natural_signal_badge, claim_link_md
+
+st.set_page_config(page_title="KatalistSeek", layout="wide")
+st.title("KatalistSeek — Mode 1: how do I make this molecule?")
+
+with st.sidebar:
+    name = st.text_input("Target molecule", value="naringenin")
+    gate = st.toggle("Natural-product gate (stop if not in COCONUT)", value=False)
+    run = st.button("Run", type="primary")
+
+if run and name.strip():
+    with st.spinner(f"Grounding '{name}' across PubChem / COCONUT / Rhea / UniProt…"):
+        st.session_state["dossier"] = dossier_to_dict(
+            run_mode1(name.strip(), gate_on_natural=gate))
+
+dossier = st.session_state.get("dossier")
+if not dossier:
+    st.info("Enter a molecule and click Run.")
+    st.stop()
+
+# --- Target panel ---
+left, right = st.columns([1, 2])
+smi = dossier.get("smiles")
+with left:
+    if smi and smi.get("value"):
+        img = draw_molecule(smi["value"])
+        if img is not None:
+            st.image(img, caption=dossier.get("target"))
+with right:
+    st.subheader(dossier.get("target", ""))
+    if smi:
+        st.markdown(f"**SMILES:** {claim_link_md(smi)}")
+    sig = dossier.get("natural_signal")
+    if sig:
+        text, _ = natural_signal_badge(sig)
+        st.markdown(f"**Natural-product signal:** {text}")
+        orgs = sig.get("organisms") if isinstance(sig, dict) else None
+        if orgs:
+            st.caption("Reported in: " + ", ".join(orgs))
+    if dossier.get("np_note"):
+        st.caption(dossier["np_note"])
+
+st.divider()
+
+# --- Refusal / issue panel ---
+if not dossier.get("grounded"):
+    st.warning(f"**Not grounded** — {dossier.get('message', '')}")
+    st.stop()
+
+st.success(dossier.get("message", ""))
+
+# --- Filters (grounding type + organism) ---
+cands = dossier.get("candidates", [])
+groundings = sorted({c.get("grounding") for c in cands})
+organisms = sorted({c.get("organism") for c in cands if c.get("organism")})
+with st.sidebar:
+    st.divider()
+    sel_g = st.multiselect("Grounding", groundings, default=groundings)
+    sel_o = st.multiselect("Organism", organisms, default=organisms)
+
+filtered = [c for c in cands
+            if c.get("grounding") in sel_g
+            and (not c.get("organism") or c.get("organism") in sel_o)]
+
+# --- Candidate cards, grouped by producing reaction ---
+groups = OrderedDict()
+for c in filtered:
+    groups.setdefault(c.get("rhea_id"), []).append(c)
+
+if not groups:
+    st.info("No candidates match the current filters.")
+
+for rhea_id, group in groups.items():
+    head = group[0]
+    st.markdown(f"### {head.get('reaction_equation') or rhea_id}")
+    if head.get("rhea_url"):
+        st.caption(f"[{rhea_id}]({head['rhea_url']})")
+    for c in group:
+        text, color = grounding_badge(c.get("grounding"))
+        with st.container(border=True):
+            st.markdown(
+                f"**{c.get('protein_name') or '(unnamed)'}** — {c.get('organism') or '?'}  "
+                f"· <span style='color:{color}'>{text}</span>  "
+                f"· {'reviewed' if c.get('reviewed') else 'TrEMBL'}",
+                unsafe_allow_html=True)
+            ec_claim = c.get("ec") or c.get("reaction_ec")
+            st.markdown(
+                f"Accession: {claim_link_md(c.get('accession'))} &nbsp;·&nbsp; "
+                f"EC: {claim_link_md(ec_claim)}")
