@@ -1,3 +1,4 @@
+import pytest
 import httpx
 from katalistseek.clients.pubchem import name_to_smiles
 from katalistseek.provenance import Claim
@@ -42,9 +43,6 @@ def test_name_to_smiles_error_on_http_failure():
         return httpx.Response(404, text="not found")
     out = name_to_smiles("boom", client=_client(handler))
     assert "error" in out
-
-
-import pytest
 
 
 @pytest.mark.live

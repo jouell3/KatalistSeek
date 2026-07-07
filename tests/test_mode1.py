@@ -16,13 +16,15 @@ _UNIPROT = {"results": [{"primaryAccession": "X99999",
     "entryType": "UniProtKB reviewed (Swiss-Prot)"}]}
 
 
-def _make_handler(rhea_search, coconut_hit=True):
+def _make_handler(rhea_search, coconut_hit=True, coconut_error=False):
     def handler(req):
         host, path = req.url.host, req.url.path
         if "pubchem" in host:
             return httpx.Response(200, json=_PROP)
         if "coconut" in host:
             if path.endswith("/search"):
+                if coconut_error:
+                    return httpx.Response(500, text="service unavailable")
                 data = [{"identifier": "CNP0TEST", "name": "t"}] if coconut_hit else []
                 return httpx.Response(200, json={"data": {"data": data}})
             return httpx.Response(200, json={"name": "t", "about": {"taxonomicRange": []}, "citation": []})
@@ -71,6 +73,26 @@ def test_mode1_np_gate_on_blocks_on_miss():
                     client=_client(_make_handler(_RHEA_PRODUCES, coconut_hit=False)))
     assert out["grounded"] is False
     assert "natural" in out["message"].lower()
+
+
+def test_mode1_coconut_error_gate_off_proceeds_to_rhea():
+    """COCONUT HTTP 500 + gate off -> pipeline still reaches Rhea and is grounded;
+    np_note records that the NP signal was unavailable."""
+    out = run_mode1("test-compound",
+                    client=_client(_make_handler(_RHEA_PRODUCES, coconut_error=True)))
+    assert out["grounded"] is True
+    assert "np_note" in out
+    assert "unavailable" in out["np_note"].lower()
+
+
+def test_mode1_coconut_error_gate_on_fails_loudly():
+    """COCONUT HTTP 500 + gate on -> grounded=False; message explains gate cannot be
+    evaluated rather than silently passing through as if the molecule were confirmed natural."""
+    out = run_mode1("test-compound", gate_on_natural=True,
+                    client=_client(_make_handler(_RHEA_PRODUCES, coconut_error=True)))
+    assert out["grounded"] is False
+    msg = out["message"].lower()
+    assert "unavailable" in msg or "cannot" in msg
 
 
 def test_mode1_refuses_when_name_unresolved():

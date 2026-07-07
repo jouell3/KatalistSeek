@@ -26,8 +26,12 @@ def main(argv=None) -> int:
     print("SMILES:", _fmt_claim(r["smiles"]))
     sig = r["natural_signal"]
     if sig:
-        print("Natural-product signal:", sig.get("label"),
-              (f"(organisms: {', '.join(sig.get('organisms', []))})" if sig.get("organisms") else ""))
+        if "error" in sig:
+            note = r.get("np_note") or f"unavailable ({sig['error']})"
+            print(f"Natural-product signal: unavailable — {note}")
+        else:
+            print("Natural-product signal:", sig.get("label"),
+                  (f"(organisms: {', '.join(sig.get('organisms', []))})" if sig.get("organisms") else ""))
     print()
     if not r["grounded"]:
         print("RESULT: NOT GROUNDED —", r["message"])
@@ -37,7 +41,8 @@ def main(argv=None) -> int:
         print(f"[{i}] {c['protein_name'] or '(unnamed)'} — {c['organism'] or '?'} "
               f"({'reviewed' if c['reviewed'] else 'unreviewed'})")
         print("     accession:", _fmt_claim(c["accession"]))
-        print("     EC:", _fmt_claim(c["ec"]), "| reaction:", c["rhea_id"], "->", c["rhea_url"])
+        ec_to_show = c["ec"] or c["reaction_ec"]
+        print("     EC:", _fmt_claim(ec_to_show), "| reaction:", c["rhea_id"], "->", c["rhea_url"])
     return 0
 
 

@@ -1,3 +1,4 @@
+import pytest
 import httpx
 from katalistseek.clients.rhea import query_rhea
 from katalistseek.provenance import Claim
@@ -61,9 +62,6 @@ def test_query_rhea_no_chebi_returns_empty():
     out = query_rhea("CCO", client=httpx.Client(transport=httpx.MockTransport(handler)))
     assert out["n_matches"] == 0
     assert out["matches"] == []
-
-
-import pytest
 
 
 @pytest.mark.live

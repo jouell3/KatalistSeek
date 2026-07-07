@@ -21,7 +21,16 @@ def run_mode1(name: str, client: httpx.Client | None = None,
 
     signal = is_natural_product(smiles, client=client)
     out["natural_signal"] = signal
-    if gate_on_natural and signal.get("label") == "not-natural":
+    if "error" in signal:
+        if gate_on_natural:
+            out["message"] = (
+                f"Natural-product gate cannot be evaluated: COCONUT signal unavailable "
+                f"({signal['error']}). Refusing to proceed on an unverified target."
+            )
+            return out
+        # Gate off: record the unavailability and continue to Rhea.
+        out["np_note"] = f"natural-product signal unavailable: {signal['error']}"
+    elif gate_on_natural and signal.get("label") == "not-natural":
         out["message"] = (f"'{name}' is not in COCONUT (natural-product gate is ON): "
                           "stopping. Turn the gate off to proceed on non-natural targets.")
         return out

@@ -31,11 +31,13 @@ def chebi_variants(smiles: str, client: httpx.Client | None = None) -> list[str]
             seen, variants = set(), []
             for src in data.get("sources", []):
                 cid = src.get("compoundId")
-                if str(src.get("shortName", "")).lower() == "chebi" and cid and cid not in seen:
-                    seen.add(cid)
-                    # UniChem may return compoundId with or without "CHEBI:" prefix
-                    norm = cid if str(cid).upper().startswith("CHEBI:") else f"CHEBI:{cid}"
-                    variants.append(norm)
+                if str(src.get("shortName", "")).lower() == "chebi" and cid:
+                    # Always canonicalize: strip any prefix, then rebuild as CHEBI:<digits>
+                    num = str(cid).split(":")[-1]
+                    norm = f"CHEBI:{num}"
+                    if norm not in seen:
+                        seen.add(norm)
+                        variants.append(norm)
             return variants  # [] if no ChEBI form (unresolvable, not an error)
         except Exception as e:
             last_exc = e
