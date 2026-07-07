@@ -2,10 +2,9 @@
 EC + reviewed UniProt enzymes, each grounded."""
 from __future__ import annotations
 import re
-from collections import Counter
 import httpx
 from rdkit import Chem
-from ..http import get_json, post_json
+from ..http import get_json, get_text, post_json
 from ..provenance import Provenance, Claim, now_iso
 
 _UNICHEM_CONN_URL = "https://www.ebi.ac.uk/unichem/api/v1/connectivity"
@@ -104,9 +103,24 @@ def _enzymes_for_rhea(num: str, client=None) -> list[dict]:
     return out
 
 
-def _dominant_ec(enzymes: list[dict]):
-    counts = Counter(e["ec"].value for e in enzymes if e.get("ec"))
-    return counts.most_common(1)[0][0] if counts else None
+def reaction_ec(rhea_num, client=None):
+    """The EC number the Rhea reaction is annotated with (reaction-level), grounded to Rhea.
+    Uses TSV: the JSON columns endpoint silently omits the ec column. None if no EC / on failure."""
+    num = str(rhea_num).split(":")[-1]
+    try:
+        text = get_text(_RHEA_SEARCH_URL, params={
+            "query": f"RHEA:{num}", "columns": "rhea-id,ec", "format": "tsv"}, client=client)
+    except Exception:
+        return None
+    for line in text.splitlines()[1:]:  # skip header row
+        cols = line.split("\t")
+        if len(cols) >= 2 and cols[1].strip():
+            ec = cols[1].strip()
+            ec = ec[3:] if ec.upper().startswith("EC:") else ec
+            if ec:
+                return Claim(ec, "grounded",
+                             Provenance("Rhea", f"RHEA:{num}", _RHEA_URL.format(num=num), now_iso()))
+    return None
 
 
 def query_rhea(smiles: str, client: httpx.Client | None = None) -> dict:
@@ -129,10 +143,7 @@ def query_rhea(smiles: str, client: httpx.Client | None = None) -> dict:
                 rhea_id, rhea_url = f"RHEA:{num}", _RHEA_URL.format(num=num)
                 direction = _direction(rx.get("htmlequation"), target_set)
                 enzymes = _enzymes_for_rhea(num, client=client)
-                dom = _dominant_ec(enzymes)
-                ec_claim = (Claim(value=dom, label="grounded",
-                                  provenance=Provenance("Rhea", rhea_id, rhea_url, now_iso()))
-                            if dom else None)
+                ec_claim = reaction_ec(num, client=client)
                 matches.append({
                     "rhea_id": rhea_id, "rhea_url": rhea_url,
                     "equation": rx.get("equation"), "direction": direction,

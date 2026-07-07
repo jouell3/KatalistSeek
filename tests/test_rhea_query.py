@@ -28,6 +28,10 @@ def _handler(req):
     if "unichem" in path:  # www.ebi.ac.uk/unichem/... -- unichem is in path, not host
         return httpx.Response(200, json=_UNICHEM)
     if "rhea-db.org" in host:
+        if req.url.params.get("format") == "tsv":
+            # reaction -> EC (TSV). Return synthetic EC for the produces reaction id 11111.
+            num = (req.url.params.get("query") or "").split(":")[-1]
+            return httpx.Response(200, text=f"Reaction identifier\tEC number\nRHEA:{num}\tEC:9.9.9.9\n")
         return httpx.Response(200, json=_RHEA_SEARCH)
     if "uniprot.org" in host:
         return httpx.Response(200, json=_UNIPROT)
@@ -62,6 +66,28 @@ def test_query_rhea_no_chebi_returns_empty():
     out = query_rhea("CCO", client=httpx.Client(transport=httpx.MockTransport(handler)))
     assert out["n_matches"] == 0
     assert out["matches"] == []
+
+
+def test_reaction_ec_parses_tsv_and_grounds_to_rhea():
+    from katalistseek.clients.rhea import reaction_ec
+    def handler(req):
+        assert req.url.params.get("format") == "tsv"
+        return httpx.Response(200, text="Reaction identifier\tEC number\nRHEA:11111\tEC:9.9.9.9\n")
+    c = httpx.Client(transport=httpx.MockTransport(handler))
+    claim = reaction_ec("11111", client=c)
+    assert claim is not None
+    assert claim.value == "9.9.9.9"          # "EC:" prefix stripped
+    assert claim.label == "grounded"
+    assert claim.provenance.source == "Rhea"
+    assert claim.provenance.record_id == "RHEA:11111"
+
+
+def test_reaction_ec_none_when_no_ec_row():
+    from katalistseek.clients.rhea import reaction_ec
+    def handler(req):
+        return httpx.Response(200, text="Reaction identifier\tEC number\n")  # header only
+    c = httpx.Client(transport=httpx.MockTransport(handler))
+    assert reaction_ec("11111", client=c) is None
 
 
 @pytest.mark.live
