@@ -1,0 +1,46 @@
+import json
+from katalistseek.provenance import Provenance, Claim, now_iso
+from katalistseek.serialize import dossier_to_dict
+
+
+def test_provenance_to_dict():
+    p = Provenance("PubChem", "CID:99999", "https://x.test/99999", now_iso())
+    assert p.to_dict() == {"source": "PubChem", "record_id": "CID:99999",
+                           "url": "https://x.test/99999", "retrieved_at": p.retrieved_at}
+
+
+def test_grounded_claim_to_dict_has_provenance():
+    p = Provenance("UniProt", "X99999", "https://x.test/X99999", now_iso())
+    d = Claim("X99999", "grounded", p).to_dict()
+    assert d["value"] == "X99999" and d["label"] == "grounded"
+    assert d["provenance"]["source"] == "UniProt"
+
+
+def test_inferred_claim_to_dict_null_provenance():
+    assert Claim("CCO", "inferred").to_dict()["provenance"] is None
+
+
+def test_dossier_to_dict_removes_all_claim_objects():
+    ts = now_iso()
+    dossier = {
+        "target": "t",
+        "smiles": Claim("CCO", "grounded", Provenance("PubChem", "CID:1", "https://x.test/1", ts)),
+        "natural_signal": {"natural": True, "label": "natural",
+                           "provenance": Provenance("COCONUT", "COCONUT:1", "https://x.test/c", ts),
+                           "organisms": ["Testus organismus"]},
+        "candidates": [{
+            "accession": Claim("X1", "grounded", Provenance("UniProt", "X1", "https://x.test/X1", ts)),
+            "ec": Claim("9.9.9.9", "grounded", Provenance("Rhea", "RHEA:11111", "https://x.test/r", ts)),
+            "reaction_ec": None, "organism": "Testus organismus", "reviewed": True,
+            "grounding": "ec", "rhea_id": "RHEA:11111", "rhea_url": "https://x.test/r",
+            "reaction_equation": "A = t"}],
+        "grounded": True, "message": "ok",
+    }
+    out = dossier_to_dict(dossier)
+    json.dumps(out)  # raises if any Claim/Provenance object survived
+    assert out["smiles"]["provenance"]["source"] == "PubChem"
+    assert out["natural_signal"]["provenance"]["source"] == "COCONUT"
+    assert out["candidates"][0]["accession"]["value"] == "X1"
+    assert out["candidates"][0]["ec"]["value"] == "9.9.9.9"
+    assert out["candidates"][0]["reaction_ec"] is None
+    assert out["candidates"][0]["reaction_equation"] == "A = t"

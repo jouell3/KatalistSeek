@@ -21,6 +21,10 @@ class Provenance:
     url: str           # resolvable, clickable
     retrieved_at: str  # ISO-8601 UTC, from now_iso()
 
+    def to_dict(self) -> dict:
+        return {"source": self.source, "record_id": self.record_id,
+                "url": self.url, "retrieved_at": self.retrieved_at}
+
 
 @dataclass(frozen=True)
 class Claim:
@@ -34,3 +38,7 @@ class Claim:
             raise ValueError(f"label must be one of {LABELS}, got {self.label!r}")
         if self.label == "grounded" and self.provenance is None:
             raise ValueError("a grounded Claim requires a Provenance handle (THE ONE RULE)")
+
+    def to_dict(self) -> dict:
+        return {"value": self.value, "label": self.label,
+                "provenance": self.provenance.to_dict() if self.provenance else None}
