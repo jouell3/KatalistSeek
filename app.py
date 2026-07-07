@@ -34,7 +34,7 @@ with left:
             st.image(img, caption=dossier.get("target"))
 with right:
     st.subheader(dossier.get("target", ""))
-    if smi:
+    if smi and smi.get("value"):
         # SMILES verbatim in monospace -- bracket atoms like [C@H] would mangle a Markdown link.
         st.markdown(f"**SMILES:** `{smi.get('value')}`")
         prov = smi.get("provenance")
@@ -61,7 +61,7 @@ st.success(dossier.get("message", ""))
 
 # --- Filters (grounding type + organism) ---
 cands = dossier.get("candidates", [])
-groundings = sorted({c.get("grounding") for c in cands})
+groundings = sorted({c.get("grounding") for c in cands if c.get("grounding")})
 organisms = sorted({c.get("organism") for c in cands if c.get("organism")})
 with st.sidebar:
     st.divider()
@@ -82,7 +82,7 @@ if not groups:
 
 for rhea_id, group in groups.items():
     head = group[0]
-    st.markdown(f"### {head.get('reaction_equation') or rhea_id}")
+    st.markdown(f"### {head.get('reaction_equation') or rhea_id or '(reaction)'}")
     if head.get("rhea_url"):
         st.caption(f"[{rhea_id}]({head['rhea_url']})")
     for c in group:
