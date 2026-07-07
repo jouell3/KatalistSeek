@@ -216,3 +216,6 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# KatalistSeek: keep local planning docs (specs/plans) out of the remote
+docs/
