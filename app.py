@@ -35,7 +35,11 @@ with left:
 with right:
     st.subheader(dossier.get("target", ""))
     if smi:
-        st.markdown(f"**SMILES:** {claim_link_md(smi)}")
+        # SMILES verbatim in monospace -- bracket atoms like [C@H] would mangle a Markdown link.
+        st.markdown(f"**SMILES:** `{smi.get('value')}`")
+        prov = smi.get("provenance")
+        if isinstance(prov, dict) and prov.get("url"):
+            st.caption(f"source: [{prov.get('source')} {prov.get('record_id')}]({prov['url']})")
     sig = dossier.get("natural_signal")
     if sig:
         text, _ = natural_signal_badge(sig)
