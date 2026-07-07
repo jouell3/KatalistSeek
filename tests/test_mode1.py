@@ -53,6 +53,7 @@ def test_mode1_grounds_candidates_end_to_end():
     assert cand["accession"].value == "X99999"
     assert cand["accession"].provenance.source == "UniProt"
     assert cand["rhea_id"] == "RHEA:11111"
+    assert cand["reaction_equation"] == "A = target"
 
 
 def test_mode1_refuses_when_rhea_has_no_producing_reaction():

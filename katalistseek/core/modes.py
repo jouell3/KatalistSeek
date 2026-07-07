@@ -58,6 +58,7 @@ def run_mode1(name: str, client: httpx.Client | None = None,
                 "accession": e["accession"], "protein_name": e.get("protein_name"),
                 "ec": e.get("ec"), "organism": e.get("organism"), "reviewed": e.get("reviewed"),
                 "rhea_id": m["rhea_id"], "rhea_url": m["rhea_url"], "reaction_ec": m["ec"],
+                "reaction_equation": m["equation"],
                 "grounding": "rhea-reaction",
             })
         # EC bridge: enzymes that catalyze this reaction's EC but aren't annotated to the reaction.
@@ -79,6 +80,7 @@ def run_mode1(name: str, client: httpx.Client | None = None,
                     "accession": e["accession"], "protein_name": e.get("protein_name"),
                     "ec": e.get("ec"), "organism": e.get("organism"), "reviewed": e.get("reviewed"),
                     "rhea_id": m["rhea_id"], "rhea_url": m["rhea_url"], "reaction_ec": ec_claim,
+                    "reaction_equation": m["equation"],
                     "grounding": "ec",
                 })
 
