@@ -6,6 +6,7 @@ import httpx
 from rdkit import Chem
 from ..http import get_json, get_text, post_json
 from ..provenance import Provenance, Claim, now_iso
+from .uniprot import _parse_enzymes
 
 _UNICHEM_CONN_URL = "https://www.ebi.ac.uk/unichem/api/v1/connectivity"
 _UNICHEM_TRIES = 3
@@ -84,23 +85,7 @@ def _enzymes_for_rhea(num: str, client=None) -> list[dict]:
         "fields": "accession,protein_name,organism_name,ec",
         "format": "json", "size": _UNIPROT_CAP,
     }, client=client)
-    out = []
-    for e in data.get("results", []):
-        acc = e.get("primaryAccession")
-        if not acc:
-            continue
-        rn = (e.get("proteinDescription") or {}).get("recommendedName") or {}
-        ecs = rn.get("ecNumbers") or []
-        ec_val = ecs[0].get("value") if ecs else None
-        prov = Provenance("UniProt", acc, _UNIPROT_ENTRY.format(acc=acc), now_iso())
-        out.append({
-            "accession": Claim(value=acc, label="grounded", provenance=prov),
-            "protein_name": (rn.get("fullName") or {}).get("value"),
-            "ec": Claim(value=ec_val, label="grounded", provenance=prov) if ec_val else None,
-            "organism": (e.get("organism") or {}).get("scientificName"),
-            "reviewed": str(e.get("entryType", "")).startswith("UniProtKB reviewed"),
-        })
-    return out
+    return _parse_enzymes(data.get("results", []))
 
 
 def reaction_ec(rhea_num, client=None):
