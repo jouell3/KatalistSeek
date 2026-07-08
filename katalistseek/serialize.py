@@ -18,3 +18,8 @@ def _convert(obj):
 def dossier_to_dict(dossier: dict) -> dict:
     """Deep-convert a run_mode1 result so no Claim/Provenance objects remain."""
     return _convert(dossier)
+
+
+def homologues_to_dict(hits: list) -> list:
+    """Deep-convert a homologue hit list so the UI sees only plain dicts."""
+    return _convert(hits)
