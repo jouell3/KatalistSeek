@@ -298,3 +298,30 @@ def test_resolve_pocket_tier2_all_positions_in_gaps():
     assert p.residues == [], f"Expected empty residues, got {p.residues}"
     assert "gap" in p.note.lower(), f"Expected 'gap' in note, got: {p.note}"
     assert "transfer" in p.note.lower(), f"Expected 'transfer' in note, got: {p.note}"
+
+
+def test_pocketresidue_to_dict():
+    prov = Provenance("UniProt", "X99999", "http://u/X99999", now_iso())
+    r = PocketResidue(190, "H", "binding", 88.5, Claim(190, "grounded", prov))
+    d = r.to_dict()
+    assert d["position"] == 190 and d["amino_acid"] == "H" and d["role"] == "binding"
+    assert d["plddt"] == 88.5
+    assert d["residue"]["value"] == 190 and d["residue"]["label"] == "grounded"
+    assert d["residue"]["provenance"]["record_id"] == "X99999"
+
+
+def test_pocket_to_dict_grounded():
+    prov = Provenance("UniProt", "X99999", "http://u/X99999", now_iso())
+    afprov = Provenance("AlphaFold", "X99999", "http://af/X99999", now_iso())
+    r = PocketResidue(190, "H", "binding", 88.5, Claim(190, "grounded", prov))
+    p = Pocket("X99999", "grounded", [r], Claim("AF-X99999-F1", "grounded", afprov), None, "note")
+    d = p.to_dict()
+    assert d["accession"] == "X99999" and d["tier"] == "grounded" and d["note"] == "note"
+    assert d["template_accession"] is None
+    assert d["structure"]["provenance"]["source"] == "AlphaFold"
+    assert d["residues"][0]["position"] == 190
+
+
+def test_pocket_to_dict_none_structure():
+    d = Pocket("X00000", "none", [], None, None, "no structure").to_dict()
+    assert d["structure"] is None and d["residues"] == [] and d["tier"] == "none"

@@ -27,6 +27,10 @@ class PocketResidue:
     plddt: float | None    # AlphaFold per-residue confidence; None if unavailable
     residue: Claim         # value=position; label grounded|inferred; provenance handle
 
+    def to_dict(self) -> dict:
+        return {"position": self.position, "amino_acid": self.amino_acid,
+                "role": self.role, "plddt": self.plddt, "residue": self.residue.to_dict()}
+
 
 @dataclass(frozen=True)
 class Pocket:
@@ -36,6 +40,12 @@ class Pocket:
     structure: Claim | None         # AlphaFold model handle (grounded) or None
     template_accession: str | None  # set only for the homology tier
     note: str                       # human-readable provenance / status summary
+
+    def to_dict(self) -> dict:
+        return {"accession": self.accession, "tier": self.tier,
+                "template_accession": self.template_accession, "note": self.note,
+                "structure": self.structure.to_dict() if self.structure else None,
+                "residues": [r.to_dict() for r in self.residues]}
 
 
 def _plddt_by_position(cif_text: str) -> dict:
