@@ -109,7 +109,11 @@ def _render_homologues():
                 }
                 for r in rows
             ],
-            column_config={"source": st.column_config.LinkColumn("source")},
+            column_config={
+                "e-value": st.column_config.NumberColumn("e-value", format="%.1e"),
+                "identity %": st.column_config.NumberColumn("identity %", format="%.1f"),
+                "source": st.column_config.LinkColumn("source"),
+            },
         )
 
     for err in (bs.get("sp_err"), bs.get("full_err")):
