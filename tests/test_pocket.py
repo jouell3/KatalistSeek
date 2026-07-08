@@ -363,3 +363,23 @@ def test_resolve_representative_pockets_one_per_ec():
     assert by_ec["5.5.1.6"]["pocket"].accession == "A1"
     assert [m["accession"] for m in by_ec["5.5.1.6"]["members"]] == ["A1", "A2"]
     assert by_ec["5.5.1.6"]["protein_name"] == "CHI"
+
+
+def test_group_candidates_by_ec_reaction_ec_fallback_and_no_ec():
+    """Test reaction_ec fallback when ec is None, and grouping with no EC."""
+    prov = Provenance("UniProt", "R1", "http://u/R1", now_iso())
+    # R1 has ec=None but reaction_ec set
+    r1 = {"accession": Claim("R1", "grounded", prov),
+          "ec": None,
+          "reaction_ec": Claim("1.1.1.1", "grounded", prov),
+          "reviewed": True, "protein_name": "r"}
+    # N1 has both ec and reaction_ec as None
+    n1 = {"accession": Claim("N1", "grounded", prov),
+          "ec": None,
+          "reaction_ec": None,
+          "reviewed": False, "protein_name": "n"}
+    by_ec = {g["ec"]: g for g in group_candidates_by_ec([r1, n1])}
+    assert "1.1.1.1" in by_ec, "reaction_ec fallback should group under EC 1.1.1.1"
+    assert "(no EC)" in by_ec, "candidate with no ec/reaction_ec should group under (no EC)"
+    assert by_ec["1.1.1.1"]["representative"] == "R1"
+    assert by_ec["(no EC)"]["representative"] == "N1"

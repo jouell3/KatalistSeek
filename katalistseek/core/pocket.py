@@ -192,7 +192,7 @@ def group_candidates_by_ec(candidates) -> list:
     Reasoning-injection seam: a later LLM step can replace EC/representative selection."""
     groups = OrderedDict()
     for c in candidates or []:
-        ec_claim = c.get("ec") or c.get("reaction_ec")
+        ec_claim = c.get("ec") if c.get("ec") is not None else c.get("reaction_ec")
         ec = ec_claim.value if ec_claim is not None else None
         groups.setdefault(ec or "(no EC)", []).append(c)
     out = []
