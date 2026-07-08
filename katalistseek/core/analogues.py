@@ -2,6 +2,7 @@
 LLM classification (chemistry only, never identifiers) -> organism overlap -> ordered dossier.
 Rhea grounding is layered in a later step; here every transformation is inferred."""
 from __future__ import annotations
+import dataclasses
 from dataclasses import dataclass
 from ..clients.coconut import similar_molecules, _connectivity_block
 from ..clients.chebi import chebi_smiles
@@ -75,8 +76,10 @@ def _prompt(target_smiles: str, deltas: list) -> str:
     return "\n".join(lines)
 
 
-def analogue_transformations(target_smiles, *, target_organisms=None, target_rhea_matches=None,
-                             max_analogues=None, llm=None, client=None) -> dict:
+def fetch_analogues(target_smiles, *, target_organisms=None, target_rhea_matches=None,
+                    max_analogues=None, client=None) -> dict:
+    """Free phase: COCONUT similar -> dedupe -> organisms -> RDKit delta -> Rhea grounding.
+    Returns cards with transformation=None, grounded-first."""
     sim = similar_molecules(target_smiles, max_analogues=max_analogues, client=client)
     if "error" in sim:
         return sim
@@ -86,42 +89,60 @@ def analogue_transformations(target_smiles, *, target_organisms=None, target_rhe
             a["delta"] = structural_delta(target_smiles, a["smiles"])
         except Exception as e:
             a["delta"] = {"summary": f"delta unavailable: {e}"}
-    deltas = [{"index": i, "analogue_smiles": a["smiles"], "delta_summary": a["delta"].get("summary", "")}
-              for i, a in enumerate(analogue_list)]
-
-    transformations, reasoning_error = {}, None
-    if analogue_list:
-        llm = llm or make_llm()
-        try:
-            result = llm.respond(_SYSTEM, [{"role": "user", "content": _prompt(target_smiles, deltas)}],
-                                 [CLASSIFY_TOOL], max_tokens=min(150 * len(deltas) + 1024, 8000))
-            calls = [b for b in result["content"] if b.get("type") == "tool_use"]
-            if not calls:
-                raise ValueError("model did not call classify_transformations")
-            stamp = {"backend": llm.backend, "model": llm.model, "at": now_iso()}
-            for r in calls[0]["input"].get("results", []):
-                i = r["index"]
-                if not (0 <= i < len(analogue_list)):
-                    continue
-                transformations[i] = Transformation(
-                    direction=r["direction"], reaction_class=r["reaction_class"],
-                    rationale=r.get("rationale", ""), one_step=bool(r.get("one_step")),
-                    claim=Claim(r["reaction_class"], "inferred", None),
-                    reasoning={**stamp, "delta_summary": deltas[i]["delta_summary"]})
-        except Exception as e:
-            reasoning_error = str(e)
-
     partners = _rhea_partner_blocks(target_rhea_matches, client=client)
     tset = set(target_organisms or [])
     items = []
-    for i, a in enumerate(analogue_list):
+    for a in analogue_list:
         rhea = partners.get(a["block"])
         items.append(AnalogueTransformation(
             analogue=a["analogue"], smiles=a["smiles"], name=a.get("name"), similarity=None,
             organisms=a.get("organisms", []),
             organism_overlap=sorted(set(a.get("organisms", [])) & tset),
-            delta=a["delta"], transformation=transformations.get(i),
-            rhea=rhea, label="grounded" if rhea else "inferred"))
-    items.sort(key=lambda it: it.rhea is None)   # stable: grounded first, similarity order kept within groups
-    return {"target": target_smiles, "analogues": items, "total": sim.get("total"),
-            "shown": sim.get("shown", len(items)), "reasoning_error": reasoning_error}
+            delta=a["delta"], transformation=None, rhea=rhea,
+            label="grounded" if rhea else "inferred"))
+    items.sort(key=lambda it: it.rhea is None)   # stable: grounded first
+    return {"target": target_smiles, "analogues": items,
+            "total": sim.get("total"), "shown": sim.get("shown", len(items))}
+
+
+def classify_analogues(records, target_smiles, *, llm=None, batch_size=15):
+    """Paid phase: classify transformations in batches. Yields (index, Transformation)
+    for each record as its batch completes. Raises on backend failure."""
+    llm = llm or make_llm()
+    for start in range(0, len(records), batch_size):
+        batch = list(range(start, min(start + batch_size, len(records))))
+        deltas = [{"index": i, "analogue_smiles": records[i].smiles,
+                   "delta_summary": records[i].delta.get("summary", "")} for i in batch]
+        result = llm.respond(_SYSTEM, [{"role": "user", "content": _prompt(target_smiles, deltas)}],
+                             [CLASSIFY_TOOL], max_tokens=min(150 * len(deltas) + 1024, 8000))
+        calls = [b for b in result["content"] if b.get("type") == "tool_use"]
+        if not calls:
+            raise ValueError("model did not call classify_transformations")
+        stamp = {"backend": llm.backend, "model": llm.model, "at": now_iso()}
+        for r in calls[0]["input"].get("results", []):
+            i = r["index"]
+            if i in batch:
+                yield i, Transformation(
+                    direction=r["direction"], reaction_class=r["reaction_class"],
+                    rationale=r.get("rationale", ""), one_step=bool(r.get("one_step")),
+                    claim=Claim(r["reaction_class"], "inferred", None),
+                    reasoning={**stamp, "delta_summary": records[i].delta.get("summary", "")})
+
+
+def analogue_transformations(target_smiles, *, target_organisms=None, target_rhea_matches=None,
+                             max_analogues=None, llm=None, client=None) -> dict:
+    """Convenience composition (non-UI/back-compat): fetch then classify all."""
+    fetched = fetch_analogues(target_smiles, target_organisms=target_organisms,
+                              target_rhea_matches=target_rhea_matches,
+                              max_analogues=max_analogues, client=client)
+    if "error" in fetched:
+        return fetched
+    records = list(fetched["analogues"])
+    reasoning_error = None
+    if records:
+        try:
+            for i, t in classify_analogues(records, target_smiles, llm=llm):
+                records[i] = dataclasses.replace(records[i], transformation=t)
+        except Exception as e:
+            reasoning_error = str(e)
+    return {**fetched, "analogues": records, "reasoning_error": reasoning_error}
