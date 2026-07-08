@@ -1,7 +1,7 @@
 import httpx
 import gemmi
 from katalistseek.core.pocket import (
-    _plddt_by_position, _transfer_positions, PocketResidue, Pocket,
+    _plddt_by_position, _transfer_positions, _note, PocketResidue, Pocket,
     resolve_pocket,
 )
 from katalistseek.provenance import Provenance, Claim, now_iso
@@ -102,3 +102,43 @@ def test_resolve_pocket_no_structure_is_honest():
     assert p.tier == "none"
     assert p.residues == []
     assert "no structure" in p.note.lower() or "404" in p.note
+
+
+def test_note_grounded_branch():
+    """Test _note grounded tier with no template or identity."""
+    prov = Provenance("UniProt", "X99999", "http://x", now_iso())
+    residues = [PocketResidue(190, "H", "binding", 88.0, Claim(190, "grounded", prov))]
+    note = _note("grounded", "X99999", None, residues)
+    assert "1 grounded UniProt pocket residue(s) for X99999" in note
+    assert "identity" not in note
+
+
+def test_note_homology_with_identity():
+    """Test _note homology tier with valid identity percentage."""
+    prov = Provenance("inferred", "X-TARGET", "http://x", now_iso())
+    residues = [PocketResidue(42, "E", "binding", 85.0, Claim(42, "inferred", prov))]
+    note = _note("homology", "X-TARGET", "X-TEMPLATE", residues, 0.42)
+    assert "1 residue(s) inferred by homology to X-TEMPLATE" in note
+    assert "42%" in note
+
+
+def test_note_homology_identity_none():
+    """Test _note homology tier with identity=None (Tier-2 latent path) — must not raise."""
+    prov = Provenance("inferred", "X-TARGET", "http://x", now_iso())
+    residues = [PocketResidue(42, "E", "binding", 85.0, Claim(42, "inferred", prov))]
+    note = _note("homology", "X-TARGET", "X-TEMPLATE", residues, None)
+    assert "1 residue(s) inferred by homology to X-TEMPLATE" in note
+    assert "unknown" in note
+
+
+def test_note_low_plddt_flag():
+    """Test _note flags low-confidence (pLDDT<70) residues in both tiers."""
+    prov = Provenance("UniProt", "X99999", "http://x", now_iso())
+    # One residue with high pLDDT, one with low
+    residues = [
+        PocketResidue(1, "M", "binding", 95.0, Claim(1, "grounded", prov)),
+        PocketResidue(2, "K", "binding", 50.0, Claim(2, "grounded", prov)),
+    ]
+    note = _note("grounded", "X99999", None, residues)
+    assert "[2]" in note  # position 2 in the low-pLDDT list
+    assert "AlphaFold-uncertain" in note

@@ -83,8 +83,9 @@ def _note(tier: str, accession: str, template: str | None,
     if tier == "grounded":
         head = f"{len(residues)} grounded UniProt pocket residue(s) for {accession}."
     else:
+        ident_str = f"{identity:.0%}" if identity is not None else "unknown"
         head = (f"{len(residues)} residue(s) inferred by homology to {template} "
-                f"(identity {identity:.0%}).")
+                f"(identity {ident_str}).")
     if low:
         head += f" AlphaFold-uncertain (pLDDT<{_LOW_PLDDT:.0f}) at {low}."
     return head
