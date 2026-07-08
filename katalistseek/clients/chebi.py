@@ -1,0 +1,26 @@
+"""ChEBI client: resolve a ChEBI id to ChEBI's own SMILES (via OLS4). For drawing
+structures. None when ChEBI has no SMILES for the id (e.g. a macromolecule) or on error."""
+from __future__ import annotations
+from urllib.parse import quote
+import httpx
+from ..http import get_json
+
+_OLS_TERM = "https://www.ebi.ac.uk/ols4/api/ontologies/chebi/terms/{iri}"
+
+
+def _iri(num: str) -> str:
+    return quote(quote(f"http://purl.obolibrary.org/obo/CHEBI_{num}", safe=""), safe="")
+
+
+def chebi_smiles(chebi_id: str, client: httpx.Client | None = None) -> str | None:
+    num = str(chebi_id or "").strip().split(":")[-1]
+    if not num:
+        return None
+    try:
+        data = get_json(_OLS_TERM.format(iri=_iri(num)), client=client)
+    except Exception:
+        return None
+    smi = (data.get("annotation") or {}).get("smiles_string")
+    if isinstance(smi, list):
+        smi = smi[0] if smi else None
+    return smi or None
