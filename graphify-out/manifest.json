@@ -1,0 +1,277 @@
+{
+  "/Users/jimmy/Documents/jouell3/KatalistSeek/.claude/settings.local.json": {
+    "mtime": 1783450500.4418867,
+    "ast_hash": "74b8963a07001cd173af830d0b0ba67d",
+    "semantic_hash": "74b8963a07001cd173af830d0b0ba67d"
+  },
+  "/Users/jimmy/Documents/jouell3/KatalistSeek/app.py": {
+    "mtime": 1783493877.3482025,
+    "ast_hash": "4bcc15508ea8d25cd415f707a6b6ea47",
+    "semantic_hash": "4bcc15508ea8d25cd415f707a6b6ea47"
+  },
+  "/Users/jimmy/Documents/jouell3/KatalistSeek/katalistseek/__init__.py": {
+    "mtime": 1783451993.160361,
+    "ast_hash": "d41d8cd98f00b204e9800998ecf8427e",
+    "semantic_hash": "d41d8cd98f00b204e9800998ecf8427e"
+  },
+  "/Users/jimmy/Documents/jouell3/KatalistSeek/katalistseek/cli.py": {
+    "mtime": 1783458778.5764694,
+    "ast_hash": "87e26548b097d737a741524e81e8e5a6",
+    "semantic_hash": "87e26548b097d737a741524e81e8e5a6"
+  },
+  "/Users/jimmy/Documents/jouell3/KatalistSeek/katalistseek/clients/__init__.py": {
+    "mtime": 1783451993.1604624,
+    "ast_hash": "d41d8cd98f00b204e9800998ecf8427e",
+    "semantic_hash": "d41d8cd98f00b204e9800998ecf8427e"
+  },
+  "/Users/jimmy/Documents/jouell3/KatalistSeek/katalistseek/clients/chebi.py": {
+    "mtime": 1783494238.61482,
+    "ast_hash": "35fc3407ce2ef40ce8f745acad90cd53",
+    "semantic_hash": "35fc3407ce2ef40ce8f745acad90cd53"
+  },
+  "/Users/jimmy/Documents/jouell3/KatalistSeek/katalistseek/clients/coconut.py": {
+    "mtime": 1783458778.5766327,
+    "ast_hash": "d1ce6a7bb96aac043c1a331fd202484b",
+    "semantic_hash": "d1ce6a7bb96aac043c1a331fd202484b"
+  },
+  "/Users/jimmy/Documents/jouell3/KatalistSeek/katalistseek/clients/pubchem.py": {
+    "mtime": 1783458778.5768626,
+    "ast_hash": "9023810b48ef834e1717bec5bbd08159",
+    "semantic_hash": "9023810b48ef834e1717bec5bbd08159"
+  },
+  "/Users/jimmy/Documents/jouell3/KatalistSeek/katalistseek/clients/rhea.py": {
+    "mtime": 1783458778.5771093,
+    "ast_hash": "f6ac111cf97daed1277ff2e137b89015",
+    "semantic_hash": "f6ac111cf97daed1277ff2e137b89015"
+  },
+  "/Users/jimmy/Documents/jouell3/KatalistSeek/katalistseek/clients/uniprot.py": {
+    "mtime": 1783458778.5772774,
+    "ast_hash": "6205a46d2066a8aab5f0ac3cf139cb67",
+    "semantic_hash": "6205a46d2066a8aab5f0ac3cf139cb67"
+  },
+  "/Users/jimmy/Documents/jouell3/KatalistSeek/katalistseek/core/__init__.py": {
+    "mtime": 1783451993.160535,
+    "ast_hash": "d41d8cd98f00b204e9800998ecf8427e",
+    "semantic_hash": "d41d8cd98f00b204e9800998ecf8427e"
+  },
+  "/Users/jimmy/Documents/jouell3/KatalistSeek/katalistseek/core/modes.py": {
+    "mtime": 1783493877.3489985,
+    "ast_hash": "0d6cc800bcd2e2660f1604ee545f2898",
+    "semantic_hash": "0d6cc800bcd2e2660f1604ee545f2898"
+  },
+  "/Users/jimmy/Documents/jouell3/KatalistSeek/katalistseek/depict.py": {
+    "mtime": 1783494238.6149104,
+    "ast_hash": "5a2edc383a2006f967bf978173bbc057",
+    "semantic_hash": "5a2edc383a2006f967bf978173bbc057"
+  },
+  "/Users/jimmy/Documents/jouell3/KatalistSeek/katalistseek/http.py": {
+    "mtime": 1783458778.5775962,
+    "ast_hash": "b44547310bd30b8fece2b10de8bb2fc6",
+    "semantic_hash": "b44547310bd30b8fece2b10de8bb2fc6"
+  },
+  "/Users/jimmy/Documents/jouell3/KatalistSeek/katalistseek/provenance.py": {
+    "mtime": 1783493877.349677,
+    "ast_hash": "970e1c1f05903dd28ea601a6e0ec2fce",
+    "semantic_hash": "970e1c1f05903dd28ea601a6e0ec2fce"
+  },
+  "/Users/jimmy/Documents/jouell3/KatalistSeek/katalistseek/serialize.py": {
+    "mtime": 1783493877.3499472,
+    "ast_hash": "bc205e21b97d7ef7e5fe42a91dae43ff",
+    "semantic_hash": "bc205e21b97d7ef7e5fe42a91dae43ff"
+  },
+  "/Users/jimmy/Documents/jouell3/KatalistSeek/katalistseek/ui.py": {
+    "mtime": 1783493877.3500986,
+    "ast_hash": "a0c88a91ef1a7a28d8ae1d052d43017d",
+    "semantic_hash": "a0c88a91ef1a7a28d8ae1d052d43017d"
+  },
+  "/Users/jimmy/Documents/jouell3/KatalistSeek/tests/__init__.py": {
+    "mtime": 1783451993.16069,
+    "ast_hash": "d41d8cd98f00b204e9800998ecf8427e",
+    "semantic_hash": "d41d8cd98f00b204e9800998ecf8427e"
+  },
+  "/Users/jimmy/Documents/jouell3/KatalistSeek/tests/test_chebi.py": {
+    "mtime": 1783494238.61499,
+    "ast_hash": "9677150f86fcb08c6c26bd3162f119b2",
+    "semantic_hash": "9677150f86fcb08c6c26bd3162f119b2"
+  },
+  "/Users/jimmy/Documents/jouell3/KatalistSeek/tests/test_coconut.py": {
+    "mtime": 1783458778.5777864,
+    "ast_hash": "66aefd3f5819dbbd8940c6855049e0fc",
+    "semantic_hash": "66aefd3f5819dbbd8940c6855049e0fc"
+  },
+  "/Users/jimmy/Documents/jouell3/KatalistSeek/tests/test_depict.py": {
+    "mtime": 1783493877.3508215,
+    "ast_hash": "b0c755df806e95966dc60c47b15f8a62",
+    "semantic_hash": "b0c755df806e95966dc60c47b15f8a62"
+  },
+  "/Users/jimmy/Documents/jouell3/KatalistSeek/tests/test_http.py": {
+    "mtime": 1783458778.577877,
+    "ast_hash": "4f4f5175a853a3fb444985c18832f064",
+    "semantic_hash": "4f4f5175a853a3fb444985c18832f064"
+  },
+  "/Users/jimmy/Documents/jouell3/KatalistSeek/tests/test_mode1.py": {
+    "mtime": 1783493877.351201,
+    "ast_hash": "82d6c080ceac43b9859944f7f7c25316",
+    "semantic_hash": "82d6c080ceac43b9859944f7f7c25316"
+  },
+  "/Users/jimmy/Documents/jouell3/KatalistSeek/tests/test_provenance.py": {
+    "mtime": 1783458778.5781243,
+    "ast_hash": "8fc3f7376879cb0adcf3b03adaf2a4a9",
+    "semantic_hash": "8fc3f7376879cb0adcf3b03adaf2a4a9"
+  },
+  "/Users/jimmy/Documents/jouell3/KatalistSeek/tests/test_pubchem.py": {
+    "mtime": 1783458778.5782893,
+    "ast_hash": "1abb38c0aab4a541aef0ba49c497853c",
+    "semantic_hash": "1abb38c0aab4a541aef0ba49c497853c"
+  },
+  "/Users/jimmy/Documents/jouell3/KatalistSeek/tests/test_rhea_chebi.py": {
+    "mtime": 1783458778.578373,
+    "ast_hash": "c260c1b3be74f841c7c686a8f2fedd30",
+    "semantic_hash": "c260c1b3be74f841c7c686a8f2fedd30"
+  },
+  "/Users/jimmy/Documents/jouell3/KatalistSeek/tests/test_rhea_query.py": {
+    "mtime": 1783458778.578594,
+    "ast_hash": "877eaa7f9c89ae7433385a581c5bdf76",
+    "semantic_hash": "877eaa7f9c89ae7433385a581c5bdf76"
+  },
+  "/Users/jimmy/Documents/jouell3/KatalistSeek/tests/test_serialize.py": {
+    "mtime": 1783493877.3514454,
+    "ast_hash": "6b77d4ac31c7702e4c5375db043b2585",
+    "semantic_hash": "6b77d4ac31c7702e4c5375db043b2585"
+  },
+  "/Users/jimmy/Documents/jouell3/KatalistSeek/tests/test_ui.py": {
+    "mtime": 1783494238.6150699,
+    "ast_hash": "211f96a1f971c8332d90d17451c07f5a",
+    "semantic_hash": "211f96a1f971c8332d90d17451c07f5a"
+  },
+  "/Users/jimmy/Documents/jouell3/KatalistSeek/tests/test_uniprot.py": {
+    "mtime": 1783458778.5787609,
+    "ast_hash": "8e38883fec301c68c5165615582a5526",
+    "semantic_hash": "8e38883fec301c68c5165615582a5526"
+  },
+  "/Users/jimmy/Documents/jouell3/KatalistSeek/.superpowers/sdd/progress.md": {
+    "mtime": 1783462141.094911,
+    "ast_hash": "41cb095e7771ad439dc9293d7d4153f6",
+    "semantic_hash": "41cb095e7771ad439dc9293d7d4153f6"
+  },
+  "/Users/jimmy/Documents/jouell3/KatalistSeek/.superpowers/sdd/task-1-brief.md": {
+    "mtime": 1783460826.8790476,
+    "ast_hash": "b8eec1240737ec1a758f634ef55c8c08",
+    "semantic_hash": "b8eec1240737ec1a758f634ef55c8c08"
+  },
+  "/Users/jimmy/Documents/jouell3/KatalistSeek/.superpowers/sdd/task-1-report.md": {
+    "mtime": 1783460932.7703967,
+    "ast_hash": "fdd7bf004115969090c73bd4cf37f501",
+    "semantic_hash": "fdd7bf004115969090c73bd4cf37f501"
+  },
+  "/Users/jimmy/Documents/jouell3/KatalistSeek/.superpowers/sdd/task-10-brief.md": {
+    "mtime": 1783456872.5891783,
+    "ast_hash": "3ab6eac71cad6ac95f7279327324d321",
+    "semantic_hash": "3ab6eac71cad6ac95f7279327324d321"
+  },
+  "/Users/jimmy/Documents/jouell3/KatalistSeek/.superpowers/sdd/task-10-report.md": {
+    "mtime": 1783457168.8879647,
+    "ast_hash": "792ced189931d3176c11fd0934bda182",
+    "semantic_hash": "792ced189931d3176c11fd0934bda182"
+  },
+  "/Users/jimmy/Documents/jouell3/KatalistSeek/.superpowers/sdd/task-2-brief.md": {
+    "mtime": 1783461042.2180512,
+    "ast_hash": "768d3de1f833a78ff8ace0255f98aba4",
+    "semantic_hash": "768d3de1f833a78ff8ace0255f98aba4"
+  },
+  "/Users/jimmy/Documents/jouell3/KatalistSeek/.superpowers/sdd/task-2-report.md": {
+    "mtime": 1783461151.919198,
+    "ast_hash": "63c7f98ac099ef3b05c8b2024a74ead7",
+    "semantic_hash": "63c7f98ac099ef3b05c8b2024a74ead7"
+  },
+  "/Users/jimmy/Documents/jouell3/KatalistSeek/.superpowers/sdd/task-3-brief.md": {
+    "mtime": 1783461231.6193154,
+    "ast_hash": "74a827e34a8b9be17f7e0ab62a433a53",
+    "semantic_hash": "74a827e34a8b9be17f7e0ab62a433a53"
+  },
+  "/Users/jimmy/Documents/jouell3/KatalistSeek/.superpowers/sdd/task-3-report.md": {
+    "mtime": 1783461320.314918,
+    "ast_hash": "8ad31fd34247d720721504ccadaa6780",
+    "semantic_hash": "8ad31fd34247d720721504ccadaa6780"
+  },
+  "/Users/jimmy/Documents/jouell3/KatalistSeek/.superpowers/sdd/task-4-brief.md": {
+    "mtime": 1783461423.4643705,
+    "ast_hash": "4fc4b0b50318da30d8b3a856a5778655",
+    "semantic_hash": "4fc4b0b50318da30d8b3a856a5778655"
+  },
+  "/Users/jimmy/Documents/jouell3/KatalistSeek/.superpowers/sdd/task-4-report.md": {
+    "mtime": 1783461593.2893946,
+    "ast_hash": "173b5ca329f53f2d9295d74b3bcd9551",
+    "semantic_hash": "173b5ca329f53f2d9295d74b3bcd9551"
+  },
+  "/Users/jimmy/Documents/jouell3/KatalistSeek/.superpowers/sdd/task-5-brief.md": {
+    "mtime": 1783453412.7142305,
+    "ast_hash": "55592b3c973b9171ed9a916a661c36f6",
+    "semantic_hash": "55592b3c973b9171ed9a916a661c36f6"
+  },
+  "/Users/jimmy/Documents/jouell3/KatalistSeek/.superpowers/sdd/task-5-report.md": {
+    "mtime": 1783453500.1104245,
+    "ast_hash": "379e65b824f154b04db9fee93bc36222",
+    "semantic_hash": "379e65b824f154b04db9fee93bc36222"
+  },
+  "/Users/jimmy/Documents/jouell3/KatalistSeek/.superpowers/sdd/task-6-brief.md": {
+    "mtime": 1783453621.871243,
+    "ast_hash": "6ab2a9f793b55d12352708d1f1ddb9bb",
+    "semantic_hash": "6ab2a9f793b55d12352708d1f1ddb9bb"
+  },
+  "/Users/jimmy/Documents/jouell3/KatalistSeek/.superpowers/sdd/task-6-report.md": {
+    "mtime": 1783454160.2811997,
+    "ast_hash": "41c8c13a0d031aefa826894e6ebe273d",
+    "semantic_hash": "41c8c13a0d031aefa826894e6ebe273d"
+  },
+  "/Users/jimmy/Documents/jouell3/KatalistSeek/.superpowers/sdd/task-7-brief.md": {
+    "mtime": 1783454413.6343796,
+    "ast_hash": "0d42fdaba95d2f6bef8a6cafbd7fc258",
+    "semantic_hash": "0d42fdaba95d2f6bef8a6cafbd7fc258"
+  },
+  "/Users/jimmy/Documents/jouell3/KatalistSeek/.superpowers/sdd/task-7-report.md": {
+    "mtime": 1783454827.456145,
+    "ast_hash": "db75a07bdf3c4972996086c98d869a2a",
+    "semantic_hash": "db75a07bdf3c4972996086c98d869a2a"
+  },
+  "/Users/jimmy/Documents/jouell3/KatalistSeek/.superpowers/sdd/task-8-brief.md": {
+    "mtime": 1783456280.2252648,
+    "ast_hash": "14a7258e157aa33d1dd8e89a769379bf",
+    "semantic_hash": "14a7258e157aa33d1dd8e89a769379bf"
+  },
+  "/Users/jimmy/Documents/jouell3/KatalistSeek/.superpowers/sdd/task-8-report.md": {
+    "mtime": 1783456442.6353827,
+    "ast_hash": "db462dcd616f902d1c056c75ca74c2bb",
+    "semantic_hash": "db462dcd616f902d1c056c75ca74c2bb"
+  },
+  "/Users/jimmy/Documents/jouell3/KatalistSeek/.superpowers/sdd/task-9-brief.md": {
+    "mtime": 1783456584.8978868,
+    "ast_hash": "c5a8e074e7ec9baf8fe06c9714da289c",
+    "semantic_hash": "c5a8e074e7ec9baf8fe06c9714da289c"
+  },
+  "/Users/jimmy/Documents/jouell3/KatalistSeek/.superpowers/sdd/task-9-report.md": {
+    "mtime": 1783456718.5346305,
+    "ast_hash": "a1bab931c4da022bf2093ee7bfd67b6a",
+    "semantic_hash": "a1bab931c4da022bf2093ee7bfd67b6a"
+  },
+  "/Users/jimmy/Documents/jouell3/KatalistSeek/.superpowers/sdd/task-final-fixes-report.md": {
+    "mtime": 1783457980.3693552,
+    "ast_hash": "0405b7e1f95607c556757c5eb569c523",
+    "semantic_hash": "0405b7e1f95607c556757c5eb569c523"
+  },
+  "/Users/jimmy/Documents/jouell3/KatalistSeek/CLAUDE.md": {
+    "mtime": 1783451993.1537097,
+    "ast_hash": "314a5c89acd68d9ddfc6125738ca66b7",
+    "semantic_hash": "314a5c89acd68d9ddfc6125738ca66b7"
+  },
+  "/Users/jimmy/Documents/jouell3/KatalistSeek/KatalistSeek_build_spec.md": {
+    "mtime": 1783451993.1538372,
+    "ast_hash": "912bacd575073e5a8b1214dbaeed3a65",
+    "semantic_hash": "912bacd575073e5a8b1214dbaeed3a65"
+  },
+  "/Users/jimmy/Documents/jouell3/KatalistSeek/rxn-spike-naringenin.png": {
+    "mtime": 1783492175.5533042,
+    "ast_hash": "a019c105b14f42864b109a79912967ae",
+    "semantic_hash": "a019c105b14f42864b109a79912967ae"
+  }
+}

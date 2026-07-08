@@ -216,6 +216,8 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+.agents/skills/developing-with-streamlit/
+.claude/skills/developing-with-streamlit/
 
 # KatalistSeek: keep local planning docs (specs/plans) out of the remote
 docs/
@@ -223,3 +225,7 @@ docs/
 # Local UI smoke-test artifacts
 .playwright-mcp/
 /katalistseek-*.png
+
+# graphify: commit the report + graph.json (repo map), ignore the heavy/local bits
+graphify-out/graph.html
+graphify-out/cost.json

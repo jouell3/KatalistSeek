@@ -4,6 +4,16 @@ Operating instructions for Claude Code working in this repo. Read this fully at 
 
 ---
 
+## Repo map — use the graphify graph to orient (read this before exploring code)
+A **graphify knowledge graph** of this repo lives in `graphify-out/`. Use it to understand structure instead of blind-grepping — it is faster and it is the source of truth for how the modules connect.
+- **`graphify-out/GRAPH_REPORT.md`** — start here. God nodes (core abstractions), communities (module clusters), hyperedges (the Mode-1 core loop, the SDD build pipeline, the EC-bridge flow), and surprising cross-module connections.
+- **`graphify-out/graph.json`** — the raw graph (nodes = symbols/concepts, edges = `calls`/`implements`/`references`, each carrying `source_location`). Query it, don't re-derive it.
+- **For any structural question** ("what calls X?", "how does the money-shot path flow?", "which module owns Y?"), run `graphify query "<question>"` before reading files. It returns cited nodes with `file:line` handles you can jump to.
+- **Orientation, not gospel:** the graph reflects the repo at its last build. Trust `EXTRACTED` edges; verify `INFERRED`/`AMBIGUOUS` ones against source before acting. If a symbol the graph names is gone, the graph is stale — rebuild.
+- **Keep it fresh:** after landing a feature or refactor that adds/moves modules or functions, rebuild with `/graphify . --update` (incremental — re-extracts only changed files) so the next session inherits an accurate map. The graph honors THE ONE RULE too: it maps code, it does not invent biological identifiers.
+
+---
+
 ## What this project is
 KatalistSeek is a **grounded, provenance-tagged, interrogable reasoning layer** over fragmented enzyme/reaction databases. It **retrieves and reasons; it does not predict.** The differentiator is the reasoning + citations, not a new model. Generators (RetroRules, RetroBioCat, Selenzyme) and predictors (ESP, SPEPP/EnzyPick) already exist and are strong — we **consume them as tools**, we do not rebuild them.
 
