@@ -1,0 +1,98 @@
+"""Mode 1 view: grounded candidate dossier, grouped by producing reaction.
+Filters (grounding type + organism) live in the page body, not the sidebar."""
+import streamlit as st
+from collections import OrderedDict
+from ..ui import draw_molecule, draw_reaction, grounding_badge, natural_signal_badge, claim_link_md
+from ..depict import reaction_depiction
+
+
+@st.cache_data(show_spinner=False)
+def _depiction(rhea_num: str):
+    return reaction_depiction(rhea_num)
+
+
+def render():
+    dossier = st.session_state.get("dossier")
+    if not dossier:
+        st.info("Enter a molecule and click Run.")
+        return
+
+    # --- Target panel ---
+    left, right = st.columns([1, 2])
+    smi = dossier.get("smiles")
+    with left:
+        if smi and smi.get("value"):
+            img = draw_molecule(smi["value"])
+            if img is not None:
+                st.image(img, caption=dossier.get("target"))
+    with right:
+        st.subheader(dossier.get("target", ""))
+        if smi and smi.get("value"):
+            # SMILES verbatim in monospace -- bracket atoms like [C@H] would mangle a Markdown link.
+            st.markdown(f"**SMILES:** `{smi.get('value')}`")
+            prov = smi.get("provenance")
+            if isinstance(prov, dict) and prov.get("url"):
+                st.caption(f"source: [{prov.get('source')} {prov.get('record_id')}]({prov['url']})")
+        sig = dossier.get("natural_signal")
+        if sig:
+            text, _ = natural_signal_badge(sig)
+            st.markdown(f"**Natural-product signal:** {text}")
+            orgs = sig.get("organisms") if isinstance(sig, dict) else None
+            if orgs:
+                st.caption("Reported in: " + ", ".join(orgs))
+        if dossier.get("np_note"):
+            st.caption(dossier["np_note"])
+
+    st.divider()
+
+    # --- Refusal / issue panel ---
+    if not dossier.get("grounded"):
+        st.warning(f"**Not grounded** — {dossier.get('message', '')}")
+    else:
+        st.success(dossier.get("message", ""))
+
+        # --- Filters (grounding type + organism) in body, not sidebar ---
+        cands = dossier.get("candidates", [])
+        groundings = sorted({c.get("grounding") for c in cands if c.get("grounding")})
+        organisms = sorted({c.get("organism") for c in cands if c.get("organism")})
+        sel_g = st.multiselect("Grounding", groundings, default=groundings)
+        sel_o = st.multiselect("Organism", organisms, default=organisms)
+
+        filtered = [c for c in cands
+                    if c.get("grounding") in sel_g
+                    and (not c.get("organism") or c.get("organism") in sel_o)]
+
+        # --- Candidate cards, grouped by producing reaction ---
+        groups = OrderedDict()
+        for c in filtered:
+            groups.setdefault(c.get("rhea_id"), []).append(c)
+
+        if not groups:
+            st.info("No candidates match the current filters.")
+
+        for rhea_id, group in groups.items():
+            head = group[0]
+            rhea_num = str(rhea_id).split(":")[-1] if rhea_id else ""
+            dep = _depiction(rhea_num) if rhea_num else None
+            img = draw_reaction(dep["reactant_smiles"], dep["product_smiles"]) if dep and dep["drawable"] else None
+            if img is not None:
+                st.image(img)
+                st.markdown(f"**{head.get('reaction_equation') or rhea_id}**")
+                if dep["undrawable"]:
+                    st.caption("not shown (no drawable structure): " + ", ".join(dep["undrawable"]))
+            else:
+                st.markdown(f"### {head.get('reaction_equation') or rhea_id or '(reaction)'}")
+            if head.get("rhea_url"):
+                st.caption(f"[{rhea_id}]({head['rhea_url']})")
+            for c in group:
+                text, color = grounding_badge(c.get("grounding"))
+                with st.container(border=True):
+                    st.markdown(
+                        f"**{c.get('protein_name') or '(unnamed)'}** — {c.get('organism') or '?'}  "
+                        f"· <span style='color:{color}'>{text}</span>  "
+                        f"· {'reviewed' if c.get('reviewed') else 'TrEMBL'}",
+                        unsafe_allow_html=True)
+                    ec_claim = c.get("ec") or c.get("reaction_ec")
+                    st.markdown(
+                        f"Accession: {claim_link_md(c.get('accession'))} &nbsp;·&nbsp; "
+                        f"EC: {claim_link_md(ec_claim)}")

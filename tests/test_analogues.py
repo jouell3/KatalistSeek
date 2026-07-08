@@ -68,3 +68,38 @@ def test_orchestrator_degrades_when_reasoning_backend_fails(monkeypatch):
     assert out["reasoning_error"] and "ollama down" in out["reasoning_error"]
     assert all(it.transformation is None for it in out["analogues"])   # analogues still render
     assert out["shown"] == 2
+
+
+import dataclasses
+
+
+def test_fetch_analogues_populates_cards_without_transformations(monkeypatch):
+    monkeypatch.setattr(A, "similar_molecules", _fake_similar)
+    out = A.fetch_analogues("c1ccccc1", target_organisms=["Vitis vinifera"])
+    assert out["shown"] == 2
+    for a in out["analogues"]:
+        assert a.transformation is None            # no reasoning in fetch
+        assert isinstance(a.delta, dict)           # delta computed
+        assert a.label in ("grounded", "inferred")
+    assert out["analogues"][0].organism_overlap == ["Vitis vinifera"]
+
+
+def test_classify_analogues_yields_indexed_transformations(monkeypatch):
+    monkeypatch.setattr(A, "similar_molecules", _fake_similar)
+    records = A.fetch_analogues("c1ccccc1")["analogues"]
+    llm = _FakeLLM([
+        {"index": 0, "direction": "either", "reaction_class": "hydroxylation", "rationale": "x", "one_step": True},
+        {"index": 1, "direction": "either", "reaction_class": "oxidation", "rationale": "y", "one_step": True}])
+    got = dict(A.classify_analogues(records, "c1ccccc1", llm=llm, batch_size=15))
+    assert got[0].reaction_class == "hydroxylation" and got[0].claim.label == "inferred"
+    assert got[1].reaction_class == "oxidation"
+    assert got[0].reasoning["backend"] == "ollama"
+
+
+def test_analogue_transformations_still_composes(monkeypatch):
+    monkeypatch.setattr(A, "similar_molecules", _fake_similar)
+    llm = _FakeLLM([{"index": 0, "direction": "either", "reaction_class": "hydroxylation", "rationale": "x", "one_step": True},
+                    {"index": 1, "direction": "either", "reaction_class": "oxidation", "rationale": "y", "one_step": True}])
+    out = A.analogue_transformations("c1ccccc1", llm=llm)
+    assert [a.transformation.reaction_class for a in out["analogues"]] == ["hydroxylation", "oxidation"]
+    assert out["reasoning_error"] is None
