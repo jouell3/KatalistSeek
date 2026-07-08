@@ -1,8 +1,9 @@
 import json
 from dataclasses import dataclass
 from katalistseek.provenance import Provenance, Claim, now_iso
-from katalistseek.serialize import dossier_to_dict, homologues_to_dict, analogues_to_dict
+from katalistseek.serialize import dossier_to_dict, homologues_to_dict, analogues_to_dict, pocket_to_dict
 from katalistseek.core.analogues import AnalogueTransformation, Transformation
+from katalistseek.core.pocket import PocketResidue, Pocket
 
 
 def test_provenance_to_dict():
@@ -70,11 +71,6 @@ def test_analogues_to_dict_strips_claims_and_dataclasses():
     assert out[0]["transformation"]["reaction_class"] == "oxidation"
     assert out[0]["transformation"]["claim"]["label"] == "inferred"
     assert out[0]["label"] == "inferred"
-
-
-# Tests for Pocket/PocketResidue serialization
-from katalistseek.core.pocket import PocketResidue, Pocket
-from katalistseek.serialize import pocket_to_dict
 
 
 def _grounded_pocket():

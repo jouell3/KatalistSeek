@@ -9,7 +9,8 @@ from .core.pocket import Pocket, PocketResidue
 
 def _convert(obj):
     if isinstance(obj, (Claim, Provenance, Pocket, PocketResidue)):
-        return _convert(obj.to_dict())   # to_dict may nest Claims -> recurse; idempotent on dicts
+        # to_dict() may still nest Claim/Provenance objects -> recurse (idempotent on plain dicts)
+        return _convert(obj.to_dict())
     if isinstance(obj, dict):
         return {k: _convert(v) for k, v in obj.items()}
     if isinstance(obj, list):
