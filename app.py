@@ -5,6 +5,14 @@ import streamlit as st
 from katalistseek.core.modes import run_mode1
 from katalistseek.serialize import dossier_to_dict
 from katalistseek.ui import draw_molecule, grounding_badge, natural_signal_badge, claim_link_md
+from katalistseek.depict import reaction_depiction
+from katalistseek.ui import draw_reaction
+
+
+@st.cache_data(show_spinner=False)
+def _depiction(rhea_num: str):
+    return reaction_depiction(rhea_num)
+
 
 st.set_page_config(page_title="KatalistSeek", layout="wide")
 st.title("KatalistSeek — Mode 1: how do I make this molecule?")
@@ -82,7 +90,16 @@ if not groups:
 
 for rhea_id, group in groups.items():
     head = group[0]
-    st.markdown(f"### {head.get('reaction_equation') or rhea_id or '(reaction)'}")
+    rhea_num = str(rhea_id).split(":")[-1] if rhea_id else ""
+    dep = _depiction(rhea_num) if rhea_num else None
+    img = draw_reaction(dep["reactant_smiles"], dep["product_smiles"]) if dep and dep["drawable"] else None
+    if img is not None:
+        st.image(img)
+        st.markdown(f"**{head.get('reaction_equation') or rhea_id}**")
+        if dep["undrawable"]:
+            st.caption("not shown (no drawable structure): " + ", ".join(dep["undrawable"]))
+    else:
+        st.markdown(f"### {head.get('reaction_equation') or rhea_id or '(reaction)'}")
     if head.get("rhea_url"):
         st.caption(f"[{rhea_id}]({head['rhea_url']})")
     for c in group:
