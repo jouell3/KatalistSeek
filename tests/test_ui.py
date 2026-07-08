@@ -1,4 +1,5 @@
-from katalistseek.ui import draw_molecule, grounding_badge, natural_signal_badge, claim_link_md
+from katalistseek.ui import (draw_molecule, grounding_badge, natural_signal_badge,
+                             claim_link_md, draw_reaction)
 
 
 def test_draw_molecule_valid_returns_sized_image():
@@ -32,9 +33,6 @@ def test_claim_link_md():
     assert claim_link_md(None) == "-"
 
 
-from katalistseek.ui import draw_reaction
-
-
 def test_draw_reaction_valid_returns_image():
     img = draw_reaction(["CCO"], ["CCC"])
     assert img is not None
@@ -44,3 +42,8 @@ def test_draw_reaction_valid_returns_image():
 def test_draw_reaction_empty_side_returns_none():
     assert draw_reaction([], ["CCC"]) is None
     assert draw_reaction(["CCO"], []) is None
+
+
+def test_draw_reaction_bad_smiles_returns_none():
+    # An unparseable participant SMILES must degrade to None, never raise.
+    assert draw_reaction(["NOTSMILES"], ["CCC"]) is None

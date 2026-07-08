@@ -1,4 +1,5 @@
 import httpx
+import pytest
 from katalistseek.clients.chebi import chebi_smiles
 
 
@@ -29,9 +30,6 @@ def test_chebi_smiles_none_on_http_error():
     def handler(req):
         return httpx.Response(404, text="nope")
     assert chebi_smiles("CHEBI:111", client=_client(handler)) is None
-
-
-import pytest
 
 
 @pytest.mark.live

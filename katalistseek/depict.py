@@ -33,10 +33,10 @@ def _htmlequation(rhea_num: str, client=None) -> str | None:
     try:
         data = get_json(_RHEA_URL, params={"query": f"RHEA:{num}",
                         "columns": "rhea-id,equation,htmlequation", "format": "json"}, client=client)
+        results = data.get("results") or []
+        return results[0].get("htmlequation") if results else None
     except Exception:
         return None
-    results = data.get("results") or []
-    return results[0].get("htmlequation") if results else None
 
 
 def _resolve(participants: list[dict], client) -> tuple[list[str], list[str]]:

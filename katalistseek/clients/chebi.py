@@ -18,9 +18,9 @@ def chebi_smiles(chebi_id: str, client: httpx.Client | None = None) -> str | Non
         return None
     try:
         data = get_json(_OLS_TERM.format(iri=_iri(num)), client=client)
+        smi = (data.get("annotation") or {}).get("smiles_string")
     except Exception:
         return None
-    smi = (data.get("annotation") or {}).get("smiles_string")
     if isinstance(smi, list):
         smi = smi[0] if smi else None
     return smi or None
