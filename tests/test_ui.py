@@ -1,5 +1,5 @@
 from katalistseek.ui import (draw_molecule, grounding_badge, natural_signal_badge,
-                             claim_link_md, draw_reaction)
+                             claim_link_md, draw_reaction, pocket_tier_badge)
 
 
 def test_draw_molecule_valid_returns_sized_image():
@@ -47,3 +47,10 @@ def test_draw_reaction_empty_side_returns_none():
 def test_draw_reaction_bad_smiles_returns_none():
     # An unparseable participant SMILES must degrade to None, never raise.
     assert draw_reaction(["NOTSMILES"], ["CCC"]) is None
+
+
+def test_pocket_tier_badge():
+    assert pocket_tier_badge("grounded")[0] == "grounded"
+    assert pocket_tier_badge("homology")[0].startswith("inferred")
+    assert pocket_tier_badge("none")[0] == "no pocket"
+    assert pocket_tier_badge("weird") == ("weird", "#57606a")

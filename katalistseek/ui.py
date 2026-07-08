@@ -10,6 +10,12 @@ _GROUNDING = {
     "ec": ("via EC", "#bf8700"),
 }
 
+_POCKET_TIER = {
+    "grounded": ("grounded", "#1a7f37"),
+    "homology": ("inferred — by homology", "#bf8700"),
+    "none": ("no pocket", "#57606a"),
+}
+
 
 def draw_reaction(reactant_smiles, product_smiles, subimg=(300, 260)):
     """Compose a reaction image reactants >> products from participant SMILES.
@@ -36,6 +42,10 @@ def draw_molecule(smiles: str, size: tuple[int, int] = (320, 240)):
 
 def grounding_badge(grounding: str) -> tuple[str, str]:
     return _GROUNDING.get(grounding, (str(grounding), "#57606a"))
+
+
+def pocket_tier_badge(tier: str) -> tuple[str, str]:
+    return _POCKET_TIER.get(tier, (str(tier), "#57606a"))
 
 
 def natural_signal_badge(signal: dict) -> tuple[str, str]:
