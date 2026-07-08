@@ -168,5 +168,9 @@ def resolve_pocket(accession: str, template: str | None = None,
             continue   # template residue fell in a target deletion — honestly dropped
         residues.append(_residue(qpos, a["role"], target_seq, plddt,
                                  Claim(qpos, "inferred", tprov)))
+    if not residues:
+        return Pocket(accession, "none", [], structure, tacc,
+                      f"template {tacc} aligned but all its annotated positions fall in "
+                      "target gaps; no residues to transfer. Enable Tier 3 to explore.")
     return Pocket(accession, "homology", residues, structure, tacc,
                   _note("homology", accession, tacc, residues, identity))

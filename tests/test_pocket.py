@@ -229,6 +229,7 @@ def test_resolve_pocket_tier2_no_template_stops():
         return httpx.Response(404, text="unexpected")
     p = resolve_pocket("X-TARGET", client=_client(no_tmpl_handler))   # no template, no candidates
     assert p.tier == "none"
+    assert p.residues == []
     assert "template" in p.note.lower() or "geometr" in p.note.lower()
 
 
@@ -249,3 +250,51 @@ def test_select_template_prefers_same_ec_reviewed():
 
 def test_select_template_none_without_candidates():
     assert select_template("TARGET", None) is None
+
+
+def test_resolve_pocket_tier2_all_positions_in_gaps():
+    """Test Tier 2 when template's annotated positions all fall in target gaps.
+
+    Template: MKTAYIAKQRQ with binding positions at 5,6,7 (Y,I,A)
+    Target:   MKTAKQRQ     (deletes positions 5,6,7 in the alignment)
+
+    This passes the identity cutoff (7/11 = 0.636 > 0.30) but yields
+    zero transferrable residues, triggering Finding 1's guard."""
+    def all_gaps_handler(req):
+        host, path = req.url.host, req.url.path
+        if "alphafold.ebi.ac.uk" in host and path.startswith("/api/prediction"):
+            acc = _acc_from_prediction_path(path)
+            if acc == "X-TMPL-GAPS":
+                pred = [{"entryId": "AF-X-TMPL-GAPS-F1",
+                         "cifUrl": "https://alphafold.ebi.ac.uk/files/AF-X-TMPL-GAPS-F1-model_v6.cif",
+                         "uniprotSequence": "MKTAYIAKQRQ", "globalMetricValue": 90.0, "latestVersion": 6}]
+            elif acc == "X-TARGET-GAPS":
+                pred = [{"entryId": "AF-X-TARGET-GAPS-F1",
+                         "cifUrl": "https://alphafold.ebi.ac.uk/files/AF-X-TARGET-GAPS-F1-model_v6.cif",
+                         "uniprotSequence": "MKTAKQRQ", "globalMetricValue": 75.0, "latestVersion": 6}]
+            else:
+                return httpx.Response(404, text="unexpected acc")
+            return httpx.Response(200, json=pred)
+        if "alphafold.ebi.ac.uk" in host and path.endswith(".cif"):
+            return httpx.Response(200, text=_CIF8)
+        if "rest.uniprot.org" in host:
+            acc = path.rsplit("/", 1)[-1]
+            if acc == "X-TMPL-GAPS":
+                # Template has annotated positions 5, 6, 7 — all in the gap
+                return httpx.Response(200, json={"features": [
+                    {"type": "Binding site", "location": {"start": {"value": 5}, "end": {"value": 5}},
+                     "ligand": {"name": "substrate"}},
+                    {"type": "Binding site", "location": {"start": {"value": 6}, "end": {"value": 6}},
+                     "ligand": {"name": "substrate"}},
+                    {"type": "Binding site", "location": {"start": {"value": 7}, "end": {"value": 7}},
+                     "ligand": {"name": "substrate"}},
+                ]})
+            else:
+                return httpx.Response(200, json={"features": []})
+        return httpx.Response(404, text="unexpected")
+
+    p = resolve_pocket("X-TARGET-GAPS", template="X-TMPL-GAPS", client=_client(all_gaps_handler))
+    assert p.tier == "none", f"Expected tier='none', got tier='{p.tier}'"
+    assert p.residues == [], f"Expected empty residues, got {p.residues}"
+    assert "gap" in p.note.lower(), f"Expected 'gap' in note, got: {p.note}"
+    assert "transfer" in p.note.lower(), f"Expected 'transfer' in note, got: {p.note}"
