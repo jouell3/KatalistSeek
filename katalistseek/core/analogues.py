@@ -105,6 +105,37 @@ def fetch_analogues(target_smiles, *, target_organisms=None, target_rhea_matches
             "total": sim.get("total"), "shown": sim.get("shown", len(items))}
 
 
+# Local models (Ollama/qwen) are stochastically unreliable at forced tool calls: an
+# identical request intermittently returns an EMPTY completion (no tool_use/text) OR a
+# tool call whose `results` payload is malformed (garbage strings instead of the expected
+# {index, ...} dicts). Retry the batch a few times before failing — both failure modes are
+# fast and independent, so a handful of attempts recovers the vast majority; and skip any
+# individual malformed item so a partly-good response is still used.
+_CLASSIFY_MAX_ATTEMPTS = 4
+
+
+def _valid_result(r) -> bool:
+    return (isinstance(r, dict) and isinstance(r.get("index"), int)
+            and isinstance(r.get("reaction_class"), str) and isinstance(r.get("direction"), str))
+
+
+def _classify_batch_results(llm, target_smiles, deltas):
+    """Call the model for one batch, retrying on an empty / no-tool-call / all-malformed
+    response. Returns the well-formed result items only, or raises after exhausting attempts."""
+    for _ in range(_CLASSIFY_MAX_ATTEMPTS):
+        result = llm.respond(_SYSTEM, [{"role": "user", "content": _prompt(target_smiles, deltas)}],
+                             [CLASSIFY_TOOL], max_tokens=min(150 * len(deltas) + 1024, 8000))
+        calls = [b for b in result["content"] if b.get("type") == "tool_use"]
+        if calls:
+            raw = (calls[0].get("input") or {}).get("results")
+            valid = [r for r in raw if _valid_result(r)] if isinstance(raw, list) else []
+            if valid:
+                return valid
+        # empty, no tool call, or no usable results -> retry
+    raise ValueError(
+        f"model did not return a usable classify_transformations call after {_CLASSIFY_MAX_ATTEMPTS} attempts")
+
+
 def classify_analogues(records, target_smiles, *, llm=None, batch_size=15):
     """Paid phase: classify transformations in batches. Yields (index, Transformation)
     for each record as its batch completes. Raises on backend failure."""
@@ -113,13 +144,9 @@ def classify_analogues(records, target_smiles, *, llm=None, batch_size=15):
         batch = list(range(start, min(start + batch_size, len(records))))
         deltas = [{"index": i, "analogue_smiles": records[i].smiles,
                    "delta_summary": records[i].delta.get("summary", "")} for i in batch]
-        result = llm.respond(_SYSTEM, [{"role": "user", "content": _prompt(target_smiles, deltas)}],
-                             [CLASSIFY_TOOL], max_tokens=min(150 * len(deltas) + 1024, 8000))
-        calls = [b for b in result["content"] if b.get("type") == "tool_use"]
-        if not calls:
-            raise ValueError("model did not call classify_transformations")
+        results = _classify_batch_results(llm, target_smiles, deltas)
         stamp = {"backend": llm.backend, "model": llm.model, "at": now_iso()}
-        for r in calls[0]["input"].get("results", []):
+        for r in results:
             i = r["index"]
             if i in batch:
                 yield i, Transformation(
