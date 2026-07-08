@@ -2,6 +2,7 @@ import pytest
 import httpx
 from katalistseek.core.modes import run_mode1
 from katalistseek.provenance import Claim
+from katalistseek.core.pocket import Pocket
 
 _PROP = {"PropertyTable": {"Properties": [{
     "CID": 99999, "SMILES": "CCO", "CanonicalSMILES": "CCO", "IUPACName": "t",
@@ -233,7 +234,6 @@ def test_mode1_ec_bridge_error_fails_loud():
 # ---------------------------------------------------------------------------
 # with_pockets integration tests
 # ---------------------------------------------------------------------------
-from katalistseek.core.pocket import Pocket
 
 # The default _make_handler serves uniprot enzyme SEARCH but not entry-features or
 # AlphaFold; extend a handler that also serves those so pockets can resolve.

@@ -112,6 +112,8 @@ def run_mode1(name: str, client: httpx.Client | None = None,
             "EC-linked enzymes were returned (retrieval succeeded; genuinely empty result)."
         )
 
+    # Attach a pocket to every surfaced candidate; candidates only exist on a
+    # grounded result, so no separate grounded-check is needed.
     if with_pockets and out["candidates"]:
         for cand in out["candidates"]:
             try:
