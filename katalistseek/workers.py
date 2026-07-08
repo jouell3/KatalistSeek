@@ -6,7 +6,9 @@ import dataclasses
 import time
 from .clients import blast
 from .core.analogues import fetch_analogues, classify_analogues
+from .core.pocket import resolve_representative_pockets
 from .model import make_llm
+from .serialize import pocket_to_dict
 
 _PHASES = [("Swiss-Prot", "uniprotkb_swissprot"), ("UniProtKB (incl. TrEMBL)", "uniprotkb")]
 
@@ -40,6 +42,14 @@ def analogue_fetch_worker(handle, target, target_organisms, target_rhea_matches,
     handle.set_result(fetch_analogues(target, target_organisms=target_organisms,
                                       target_rhea_matches=target_rhea_matches,
                                       max_analogues=max_analogues))
+
+
+def pocket_worker(handle, candidates) -> None:
+    """Fetch job: resolve ONE representative pocket per EC class, store serialized dicts.
+    Headless — no st.*. resolve_representative_pockets is the tested unit."""
+    groups = resolve_representative_pockets(candidates)
+    handle.set_result([{**g, "pocket": pocket_to_dict(g["pocket"])} for g in groups])
+    handle.set_progress(len(groups), len(groups))
 
 
 def analogue_reason_worker(handle, target, records, backend) -> None:

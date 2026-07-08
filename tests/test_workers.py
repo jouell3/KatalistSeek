@@ -1,6 +1,9 @@
 import dataclasses
+import json
 from katalistseek import workers
 from katalistseek.core import analogues as A
+from katalistseek.core import pocket as P
+from katalistseek.provenance import Provenance, Claim, now_iso
 
 
 class _Handle:
@@ -40,3 +43,32 @@ def test_analogue_reason_worker_fills_transformations(monkeypatch):
     h = _Handle(); workers.analogue_reason_worker(h, "c1ccccc1", records, "ollama")
     classes = [r.transformation.reaction_class if r.transformation else None for r in h.result]
     assert classes == ["hydroxylation", "oxidation"] and h.progress == (2, 2)
+
+
+def test_pocket_worker_resolves_one_representative_per_ec(monkeypatch):
+    def fake_resolve(acc, client=None):
+        up = Provenance("UniProt", acc, f"http://u/{acc}", now_iso())
+        af = Provenance("AlphaFold", acc, f"http://af/{acc}", now_iso())
+        res = P.PocketResidue(59, "T", "binding", 97.0, Claim(59, "grounded", up))
+        return P.Pocket(acc, "grounded", [res], Claim(f"AF-{acc}", "grounded", af), None, "ok")
+    monkeypatch.setattr(P, "resolve_pocket", fake_resolve)
+
+    prov = Provenance("UniProt", "A1", "http://u/A1", now_iso())
+    cands = [
+        {"accession": Claim("A1", "grounded", prov), "ec": Claim("5.5.1.6", "grounded", prov),
+         "reaction_ec": None, "reviewed": True, "protein_name": "CHI"},
+        {"accession": Claim("A2", "grounded", prov), "ec": Claim("5.5.1.6", "grounded", prov),
+         "reaction_ec": None, "reviewed": False, "protein_name": "CHI-b"},
+        {"accession": Claim("G1", "grounded", prov), "ec": Claim("3.2.1.108", "grounded", prov),
+         "reaction_ec": None, "reviewed": True, "protein_name": "glyc"},
+    ]
+    h = _Handle()
+    workers.pocket_worker(h, cands)
+
+    assert isinstance(h.result, list) and len(h.result) == 2   # one group per EC class
+    by_ec = {g["ec"]: g for g in h.result}
+    assert by_ec["5.5.1.6"]["pocket"]["tier"] == "grounded"
+    assert by_ec["5.5.1.6"]["pocket"]["residues"][0]["role"] == "binding"  # plain dict, serialized
+    assert by_ec["5.5.1.6"]["representative"] == "A1"                       # reviewed member
+    json.dumps(h.result)                                                    # fully serialized, no dataclass
+    assert h.progress == (2, 2)
