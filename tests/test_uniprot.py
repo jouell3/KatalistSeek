@@ -1,6 +1,6 @@
 import pytest
 import httpx
-from katalistseek.clients.uniprot import enzymes_by_ec
+from katalistseek.clients.uniprot import enzymes_by_ec, binding_residues
 from katalistseek.provenance import Claim
 
 _UNIPROT = {"results": [{
@@ -44,4 +44,34 @@ def test_enzymes_by_ec_propagates_transport_error():
 def test_enzymes_by_ec_genuine_empty_returns_empty_list():
     """A successful call returning zero results yields [] (not an error)."""
     out = enzymes_by_ec("9.9.9.9", client=_client(lambda r: httpx.Response(200, json={"results": []})))
+    assert out == []
+
+
+_FEATURES = {"features": [
+    {"type": "Binding site", "location": {"start": {"value": 106}, "end": {"value": 106}},
+     "ligand": {"name": "substrate"}},
+    {"type": "Binding site", "location": {"start": {"value": 190}, "end": {"value": 192}},
+     "ligand": {"name": "substrate"}},
+    {"type": "Active site", "location": {"start": {"value": 111}, "end": {"value": 111}},
+     "ligand": None},
+]}
+
+
+def test_binding_residues_grounded_role_mapped_and_range_expanded():
+    out = binding_residues("X99999", client=_client(lambda r: httpx.Response(200, json=_FEATURES)))
+    # 106 (binding) + 190,191,192 (binding range) + 111 (active) = 5 residues
+    assert [r["position"] for r in out] == [106, 190, 191, 192, 111]
+    assert all(isinstance(r["residue"], Claim) and r["residue"].label == "grounded" for r in out)
+    assert out[0]["residue"].provenance.source == "UniProt"
+    assert sum(r["role"] == "binding" for r in out) == 4
+    assert sum(r["role"] == "catalytic" for r in out) == 1
+
+
+def test_binding_residues_empty_when_no_features():
+    out = binding_residues("X99999", client=_client(lambda r: httpx.Response(200, json={"features": []})))
+    assert out == []
+
+
+def test_binding_residues_empty_accession_returns_empty():
+    out = binding_residues("", client=_client(lambda r: httpx.Response(200, json={})))
     assert out == []
