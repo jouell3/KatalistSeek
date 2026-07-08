@@ -22,6 +22,8 @@ NARINGENIN = {"target": "naringenin",
     "smiles": Claim("C1[C@H](OC2=CC(=CC(=C2C1=O)O)O)C3=CC=C(C=C3)O", "grounded",
                     Provenance("PubChem", "CID:439246", "https://pubchem.ncbi.nlm.nih.gov/compound/439246", "t")),
     "grounded": True,
+    "message": "2 reactions match naringenin in Rhea",
+    "natural_signal": {"label": "natural", "organisms": ["Arabidopsis thaliana"]},
     "candidates": [  # grounded order out of Mode 1: lactases (rhea-reaction) first, CHIs (ec) second
         _cand("P09848", "Lactase/phlorizin hydrolase", "RHEA:69671", None, True, "Homo sapiens"),
         _cand("Q02401", "Lactase/phlorizin hydrolase", "RHEA:69671", None, True, "Rattus norvegicus"),
