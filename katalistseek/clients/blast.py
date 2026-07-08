@@ -106,3 +106,10 @@ def find_homologues(accession: str = "", sequence: str = "", *, database: str = 
                 "n_hits": len(hits), "hits": hits}
     except Exception as e:
         return {"error": f"BLAST failed: {e}"}
+
+
+def merge_homologues(primary: list[dict], extra: list[dict]) -> list[dict]:
+    """Union of two search phases, deduped by accession. `primary` (Swiss-Prot,
+    reviewed) wins on collision; only accessions new in `extra` (TrEMBL) are added."""
+    seen = {h["accession"].value for h in primary}
+    return list(primary) + [h for h in extra if h["accession"].value not in seen]

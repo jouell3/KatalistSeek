@@ -4,7 +4,7 @@ from pathlib import Path
 import httpx
 
 from katalistseek.clients import blast
-from katalistseek.provenance import Claim
+from katalistseek.provenance import Claim, Provenance
 
 _FIXTURE = json.loads((Path(__file__).parent / "fixtures" / "ebi_blast_chi.json").read_text())
 
@@ -80,3 +80,18 @@ def test_find_homologues_reports_terminal_error_status():
         return httpx.Response(200, text="ERROR")
     out = blast.find_homologues(sequence="MAAT", client=_client(handler))
     assert "error" in out
+
+
+def _hit(acc, reviewed):
+    prov = Provenance("EBI BLASTp vs UniProtKB", acc, f"u/{acc}/entry", "t")
+    return {"accession": Claim(acc, "grounded", prov), "reviewed": reviewed,
+            "label": "inferred", "grounding": "homology"}
+
+
+def test_merge_dedupes_by_accession_keeping_reviewed():
+    primary = [_hit("P1", True), _hit("P2", True)]          # Swiss-Prot
+    extra = [_hit("P1", False), _hit("T9", False)]          # full: re-returns P1, adds T9
+    merged = blast.merge_homologues(primary, extra)
+    accs = [h["accession"].value for h in merged]
+    assert accs == ["P1", "P2", "T9"]                       # order preserved, no dup
+    assert merged[0]["reviewed"] is True                    # kept the reviewed P1, not the extra one
