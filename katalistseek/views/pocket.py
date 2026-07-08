@@ -10,13 +10,13 @@ _ROLE_ORDER = {"binding": 0, "catalytic": 1, "site": 2}
 
 def _render_group(g):
     pk = g.get("pocket") or {}
-    st.markdown(f"### EC {g['ec']} — {g.get('protein_name') or '(unnamed)'} · {len(g['members'])} member(s)")
+    st.markdown(f"### EC {g.get('ec', '?')} — {g.get('protein_name') or '(unnamed)'} · {len(g.get('members') or [])} member(s)")
     text, color = pocket_tier_badge(pk.get("tier"))
     bits = [f"<span style='color:{color}'>**{text}**</span>"]
     struct = pk.get("structure")
-    if isinstance(struct, dict) and (struct.get("provenance") or {}).get("url"):
-        p = struct["provenance"]
-        bits.append(f"[AlphaFold {p.get('record_id')}]({p['url']})")
+    prov = struct.get("provenance") if isinstance(struct, dict) else None
+    if prov and prov.get("url"):
+        bits.append(f"[AlphaFold {prov.get('record_id')}]({prov['url']})")
     if pk.get("template_accession"):
         bits.append(f"template: {pk['template_accession']}")
     st.markdown(" · ".join(bits), unsafe_allow_html=True)
@@ -51,9 +51,9 @@ def render():
                "conserved across the fold. 3D viewer coming later.")
     for g in job.get("result") or []:
         _render_group(g)
-    if job["status"] == "error":
-        st.error(job["error"])
-    elif job["status"] == "running":
+    if job.get("status") == "error":
+        st.error(job.get("error"))
+    elif job.get("status") == "running":
         with st.spinner("Resolving pockets…"):
             time.sleep(1.0)
         st.rerun()
