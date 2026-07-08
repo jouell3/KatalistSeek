@@ -42,3 +42,8 @@ def analogues_to_dict(items: list) -> list:
 def pocket_to_dict(pocket) -> dict:
     """Serialize one Pocket to plain JSON-able dicts for the UI/job result."""
     return _convert(pocket)
+
+
+def ranked_to_dict(ranked: dict) -> dict:
+    """Deep-convert a rank_candidates result so the UI/job sees only plain dicts."""
+    return _convert(ranked)

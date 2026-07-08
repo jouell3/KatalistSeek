@@ -7,8 +7,9 @@ import time
 from .clients import blast
 from .core.analogues import fetch_analogues, classify_analogues
 from .core.pocket import resolve_representative_pockets
+from .core.relevance import rank_candidates
 from .model import make_llm
-from .serialize import pocket_to_dict
+from .serialize import pocket_to_dict, ranked_to_dict
 
 _PHASES = [("Swiss-Prot", "uniprotkb_swissprot"), ("UniProtKB (incl. TrEMBL)", "uniprotkb")]
 
@@ -64,3 +65,12 @@ def analogue_reason_worker(handle, target, records, backend) -> None:
         done += 1
         handle.set_result(list(work))
         handle.set_progress(done, len(work))
+
+
+def rank_worker(handle, result, backend) -> None:
+    """Reason step: rank grounded Mode-1 candidates by relevance. Headless — no st.*.
+    rank_candidates is the tested unit; it fails loud into ranking_error, never raises here."""
+    handle.set_progress(0, 1)
+    ranked = rank_candidates(result, llm=make_llm(backend=backend))
+    handle.set_result(ranked_to_dict(ranked))
+    handle.set_progress(1, 1)

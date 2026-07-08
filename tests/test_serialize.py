@@ -91,3 +91,25 @@ def test_convert_recurses_into_pocket_inside_a_structure():
     assert isinstance(out["groups"][0]["pocket"], dict)
     assert out["groups"][0]["pocket"]["residues"][0]["residue"]["label"] == "grounded"
     json.dumps(out)
+
+
+from katalistseek.serialize import ranked_to_dict
+from katalistseek.core import relevance as _R
+from tests.test_relevance_eval import NARINGENIN, _CorrectLLM
+
+
+def test_ranked_to_dict_leaves_no_claim_objects():
+    from katalistseek.provenance import Claim
+    ranked = _R.rank_candidates(NARINGENIN, llm=_CorrectLLM())
+    d = ranked_to_dict(ranked)
+    first = d["reactions"][0]
+    assert first["relevance"]["tier"] == "on_pathway_biosynthesis"
+    assert first["relevance"]["claim"]["label"] == "inferred"            # Claim -> dict
+    acc = first["members"][0]["accession"]
+    assert isinstance(acc, dict) and acc["label"] == "grounded"          # nested Claim -> dict
+
+    def _no_claims(o):
+        assert not isinstance(o, Claim)
+        if isinstance(o, dict): [_no_claims(v) for v in o.values()]
+        if isinstance(o, list): [_no_claims(v) for v in o]
+    _no_claims(d)
