@@ -1,4 +1,5 @@
 # tests/test_analogues.py
+from katalistseek.core import analogues as A
 from katalistseek.core import analogues
 from katalistseek.provenance import Provenance, Claim
 
@@ -17,9 +18,9 @@ def _fake_similar(*_a, **_k):
         return Claim(cid, "grounded", Provenance("COCONUT", f"COCONUT:{cid}", f"u/{cid}", "t"))
     return {"analogues": [
         {"analogue": cl("CNP1"), "smiles": "Oc1ccccc1", "name": "phenol",
-         "organisms": ["Vitis vinifera", "Homo sapiens"], "block": "B1"},
+         "organisms": ["Vitis vinifera", "Homo sapiens"], "block": "ISWSIDIOOBJBQZ"},
         {"analogue": cl("CNP2"), "smiles": "CC=O", "name": "acetaldehyde",
-         "organisms": ["Zymomonas"], "block": "B2"}],
+         "organisms": ["Zymomonas"], "block": "IKHGUXGNUITLKF"}],
         "total": 42, "shown": 2}
 
 
@@ -40,6 +41,22 @@ def test_orchestrator_labels_transformations_inferred_and_computes_overlap(monke
     assert items[0].organism_overlap == ["Vitis vinifera"]     # intersection with target orgs
     assert items[0].label == "inferred"                        # no Rhea grounding in this task
     assert out["reasoning_error"] is None
+
+
+def test_rhea_backed_analogue_is_grounded_and_first(monkeypatch):
+    monkeypatch.setattr(A, "similar_molecules", _fake_similar)
+    # target's Rhea reaction whose opposite side is analogue B2's structure
+    monkeypatch.setattr(A, "chebi_smiles", lambda cid, client=None: "CC=O" if cid == "CHEBI:X" else None)
+    matches = [{"rhea_id": "RHEA:1", "rhea_url": "u/1", "equation": "eq", "direction": "produces",
+                "left_chebis": {"CHEBI:X"}, "right_chebis": set()}]
+    llm = _FakeLLM([{"index": 0, "direction": "either", "reaction_class": "hydroxylation",
+                     "rationale": "r", "one_step": True},
+                    {"index": 1, "direction": "either", "reaction_class": "oxidation",
+                     "rationale": "r", "one_step": True}])
+    out = A.analogue_transformations("c1ccccc1", target_rhea_matches=matches, llm=llm)
+    first = out["analogues"][0]
+    assert first.smiles == "CC=O" and first.label == "grounded"
+    assert first.rhea["rhea_id"] == "RHEA:1"
 
 
 def test_orchestrator_degrades_when_reasoning_backend_fails(monkeypatch):

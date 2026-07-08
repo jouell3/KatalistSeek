@@ -3,7 +3,8 @@ LLM classification (chemistry only, never identifiers) -> organism overlap -> or
 Rhea grounding is layered in a later step; here every transformation is inferred."""
 from __future__ import annotations
 from dataclasses import dataclass
-from ..clients.coconut import similar_molecules
+from ..clients.coconut import similar_molecules, _connectivity_block
+from ..clients.chebi import chebi_smiles
 from ..chem import structural_delta
 from ..model import make_llm, CLASSIFY_TOOL
 from ..provenance import Claim, now_iso
@@ -44,6 +45,29 @@ class AnalogueTransformation:
     label: str
 
 
+def _rhea_partner_blocks(target_rhea_matches, client=None) -> dict:
+    """Connectivity blocks of the target's curated one-step partners (opposite reaction side),
+    each mapped to its Rhea reaction. Bounded by participants across the target's reactions."""
+    partners = {}
+    for m in target_rhea_matches or []:
+        d = m.get("direction")
+        if d == "produces":
+            opposite = m.get("left_chebis") or set()
+        elif d == "consumes":
+            opposite = m.get("right_chebis") or set()
+        else:
+            opposite = (m.get("left_chebis") or set()) | (m.get("right_chebis") or set())
+        for chebi in opposite:
+            try:
+                block = _connectivity_block(chebi_smiles(chebi, client=client))
+            except Exception:
+                block = None
+            if block and block not in partners:
+                partners[block] = {"rhea_id": m["rhea_id"], "rhea_url": m["rhea_url"],
+                                   "equation": m.get("equation"), "direction": d}
+    return partners
+
+
 def _prompt(target_smiles: str, deltas: list) -> str:
     lines = [f"Target: {target_smiles}", "", "Analogues:"]
     for d in deltas:
@@ -56,17 +80,17 @@ def analogue_transformations(target_smiles, *, target_organisms=None, target_rhe
     sim = similar_molecules(target_smiles, max_analogues=max_analogues, client=client)
     if "error" in sim:
         return sim
-    analogues = sim["analogues"]
-    for a in analogues:
+    analogue_list = sim["analogues"]
+    for a in analogue_list:
         try:
             a["delta"] = structural_delta(target_smiles, a["smiles"])
         except Exception as e:
             a["delta"] = {"summary": f"delta unavailable: {e}"}
     deltas = [{"index": i, "analogue_smiles": a["smiles"], "delta_summary": a["delta"].get("summary", "")}
-              for i, a in enumerate(analogues)]
+              for i, a in enumerate(analogue_list)]
 
     transformations, reasoning_error = {}, None
-    if analogues:
+    if analogue_list:
         llm = llm or make_llm()
         try:
             result = llm.respond(_SYSTEM, [{"role": "user", "content": _prompt(target_smiles, deltas)}],
@@ -77,7 +101,7 @@ def analogue_transformations(target_smiles, *, target_organisms=None, target_rhe
             stamp = {"backend": llm.backend, "model": llm.model, "at": now_iso()}
             for r in calls[0]["input"].get("results", []):
                 i = r["index"]
-                if not (0 <= i < len(analogues)):
+                if not (0 <= i < len(analogue_list)):
                     continue
                 transformations[i] = Transformation(
                     direction=r["direction"], reaction_class=r["reaction_class"],
@@ -87,13 +111,17 @@ def analogue_transformations(target_smiles, *, target_organisms=None, target_rhe
         except Exception as e:
             reasoning_error = str(e)
 
+    partners = _rhea_partner_blocks(target_rhea_matches, client=client)
     tset = set(target_organisms or [])
     items = []
-    for i, a in enumerate(analogues):
+    for i, a in enumerate(analogue_list):
+        rhea = partners.get(a["block"])
         items.append(AnalogueTransformation(
             analogue=a["analogue"], smiles=a["smiles"], name=a.get("name"), similarity=None,
             organisms=a.get("organisms", []),
             organism_overlap=sorted(set(a.get("organisms", [])) & tset),
-            delta=a["delta"], transformation=transformations.get(i), rhea=None, label="inferred"))
+            delta=a["delta"], transformation=transformations.get(i),
+            rhea=rhea, label="grounded" if rhea else "inferred"))
+    items.sort(key=lambda it: it.rhea is None)   # stable: grounded first, similarity order kept within groups
     return {"target": target_smiles, "analogues": items, "total": sim.get("total"),
             "shown": sim.get("shown", len(items)), "reasoning_error": reasoning_error}

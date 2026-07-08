@@ -1,5 +1,6 @@
 import pytest
 import httpx
+from katalistseek.clients import rhea
 from katalistseek.clients.rhea import query_rhea
 from katalistseek.provenance import Claim
 
@@ -114,6 +115,25 @@ def test_query_rhea_surfaces_error_when_reaction_ec_tsv_fails():
     out = query_rhea("CCO", client=httpx.Client(transport=httpx.MockTransport(handler)))
     assert "error" in out
     assert "rhea" in out["error"].lower() or "failed" in out["error"].lower()
+
+
+def test_match_carries_side_chebis():
+    html = '<span data-molid="chebi:15377"></span> = <span data-molid="chebi:57776"></span>'
+    left, right = rhea._sides_chebis(html)
+    assert left == {"CHEBI:15377"} and right == {"CHEBI:57776"}
+
+
+def test_query_rhea_matches_carry_left_right_chebis():
+    """Each match dict from query_rhea must include left_chebis and right_chebis sets."""
+    out = query_rhea("CCO", client=_client())
+    assert out["n_matches"] == 2
+    for m in out["matches"]:
+        assert "left_chebis" in m and isinstance(m["left_chebis"], set)
+        assert "right_chebis" in m and isinstance(m["right_chebis"], set)
+    # RXN-11111: target (CHEBI:99999) is on the RIGHT -> produces; left has CHEBI:88888
+    produces = next(m for m in out["matches"] if m["direction"] == "produces")
+    assert "CHEBI:88888" in produces["left_chebis"]
+    assert "CHEBI:99999" in produces["right_chebis"]
 
 
 @pytest.mark.live
