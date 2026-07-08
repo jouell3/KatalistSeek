@@ -89,13 +89,15 @@ def discovery_reason_worker(handle, target, backend, max_analogues) -> None:
     """REASON job (gated): re-derive raw routes (no Claim objects cross session_state), then
     Stage-1 triage and Stage-2 transfer on survivors. Progressive. Fails loud into
     reasoning_error; never raises out of the thread."""
-    llm = make_llm(backend=backend)
-    fetched = discover_routes(target, max_analogues=max_analogues)
-    routes = fetched.get("routes", [])
-    base = {"target": target, "substrate_only": fetched.get("substrate_only", []),
-            "refused": fetched.get("refused", False), "message": fetched.get("message", "")}
     handle.set_progress(0, 2)
+    routes = []
+    base = None
     try:
+        llm = make_llm(backend=backend)
+        fetched = discover_routes(target, max_analogues=max_analogues)
+        routes = fetched.get("routes", [])
+        base = {"target": target, "substrate_only": fetched.get("substrate_only", []),
+                "refused": fetched.get("refused", False), "message": fetched.get("message", "")}
         triaged = triage_routes(routes, target, llm=llm)
         survivors = [r for r in triaged if r.get("survivor")]
         implausible = [r for r in triaged if not r.get("survivor")]
@@ -107,6 +109,8 @@ def discovery_reason_worker(handle, target, backend, max_analogues) -> None:
                                              "implausible": implausible, "reasoning_error": None}))
         handle.set_progress(2, 2)
     except Exception as e:
+        if base is None:
+            base = {"target": target, "substrate_only": [], "refused": False, "message": ""}
         handle.set_result(discovery_to_dict({**base, "survivors": routes, "implausible": [],
                                              "reasoning_error": str(e)}))
         handle.set_progress(2, 2)

@@ -102,6 +102,26 @@ def test_discovery_reason_worker_serializes_and_degrades(monkeypatch):
     assert isinstance(h.result["survivors"][0]["analog"], dict)   # serialized, no Claim leak
 
 
+def test_discovery_reason_worker_catches_discover_routes_failure(monkeypatch):
+    """Verify discover_routes failure (early exception) is caught and stored with reasoning_error."""
+    class _LLM:
+        backend = "ollama"; model = "m"
+        def respond(self, *a, **k): raise RuntimeError("should not reach")
+    monkeypatch.setattr(W, "make_llm", lambda backend=None: _LLM())
+    monkeypatch.setattr(W, "discover_routes", lambda target, **k: (_ for _ in ()).throw(ValueError("network error")))
+
+    class _H:
+        def __init__(self): self.result = None; self.progress = None
+        def set_result(self, v): self.result = v
+        def set_progress(self, d, t): self.progress = (d, t)
+
+    h = _H()
+    W.discovery_reason_worker(h, "Oc1ccccc1", "ollama", 15)
+    assert h.result is not None and h.result["reasoning_error"] and "network error" in h.result["reasoning_error"]
+    assert h.result["survivors"] == [] and h.result["implausible"] == []  # fallback result
+    assert h.result["target"] == "Oc1ccccc1"
+
+
 from tests.test_relevance_eval import NARINGENIN, _CorrectLLM
 
 
