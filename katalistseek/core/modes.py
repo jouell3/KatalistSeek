@@ -111,3 +111,21 @@ def run_mode1(name: str, client: httpx.Client | None = None,
             "EC-linked enzymes were returned (retrieval succeeded; genuinely empty result)."
         )
     return out
+
+
+def _acc_value(cand: dict):
+    acc = cand.get("accession")
+    return getattr(acc, "value", acc)
+
+
+def seed_from_mode1(result: dict) -> str | None:
+    """Pick the accession to BLAST from a Mode-1 result: a reviewed candidate
+    bearing an EC first, then any reviewed, then any candidate. Never invents one."""
+    cands = result.get("candidates") or []
+    for c in cands:
+        if c.get("reviewed") and c.get("ec") is not None:
+            return _acc_value(c)
+    for c in cands:
+        if c.get("reviewed"):
+            return _acc_value(c)
+    return _acc_value(cands[0]) if cands else None
