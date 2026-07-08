@@ -1,0 +1,99 @@
+"""Analogue-transformation orchestrator: COCONUT similar NPs -> RDKit deltas -> ONE batched
+LLM classification (chemistry only, never identifiers) -> organism overlap -> ordered dossier.
+Rhea grounding is layered in a later step; here every transformation is inferred."""
+from __future__ import annotations
+from dataclasses import dataclass
+from ..clients.coconut import similar_molecules
+from ..chem import structural_delta
+from ..model import make_llm, CLASSIFY_TOOL
+from ..provenance import Claim, now_iso
+
+_SYSTEM = (
+    "You are an enzymology-aware organic chemist. For each analogue, classify the single most "
+    "likely ONE-STEP biochemical transformation that would inter-convert it with the target "
+    "molecule. Report the direction (is the target the substrate or the product, or 'either'), a "
+    "short reaction_class (oxidation, reduction, hydroxylation, deamination, methylation, "
+    "glycosylation, hydrolysis, isomerization, ...), a one-line rationale, and whether it is "
+    "plausibly a single enzymatic step. Direction is a LABEL, not a second reaction (oxidation one "
+    "way is reduction the other) — give ONE classification per analogue. Do NOT name any enzyme, "
+    "EC number, gene, accession, or organism. Call classify_transformations exactly once."
+)
+
+
+@dataclass(frozen=True)
+class Transformation:
+    direction: str
+    reaction_class: str
+    rationale: str
+    one_step: bool
+    claim: Claim            # value=reaction_class, label="inferred", provenance=None
+    reasoning: dict         # {backend, model, at, delta_summary}
+
+
+@dataclass(frozen=True)
+class AnalogueTransformation:
+    analogue: Claim
+    smiles: str
+    name: str | None
+    similarity: float | None
+    organisms: list
+    organism_overlap: list
+    delta: dict
+    transformation: Transformation | None
+    rhea: dict | None
+    label: str
+
+
+def _prompt(target_smiles: str, deltas: list) -> str:
+    lines = [f"Target: {target_smiles}", "", "Analogues:"]
+    for d in deltas:
+        lines.append(f"[{d['index']}] {d['analogue_smiles']} — {d['delta_summary']}")
+    return "\n".join(lines)
+
+
+def analogue_transformations(target_smiles, *, target_organisms=None, target_rhea_matches=None,
+                             max_analogues=None, llm=None, client=None) -> dict:
+    sim = similar_molecules(target_smiles, max_analogues=max_analogues, client=client)
+    if "error" in sim:
+        return sim
+    analogues = sim["analogues"]
+    for a in analogues:
+        try:
+            a["delta"] = structural_delta(target_smiles, a["smiles"])
+        except Exception as e:
+            a["delta"] = {"summary": f"delta unavailable: {e}"}
+    deltas = [{"index": i, "analogue_smiles": a["smiles"], "delta_summary": a["delta"].get("summary", "")}
+              for i, a in enumerate(analogues)]
+
+    transformations, reasoning_error = {}, None
+    if analogues:
+        llm = llm or make_llm()
+        try:
+            result = llm.respond(_SYSTEM, [{"role": "user", "content": _prompt(target_smiles, deltas)}],
+                                 [CLASSIFY_TOOL])
+            calls = [b for b in result["content"] if b.get("type") == "tool_use"]
+            if not calls:
+                raise ValueError("model did not call classify_transformations")
+            stamp = {"backend": llm.backend, "model": llm.model, "at": now_iso()}
+            for r in calls[0]["input"].get("results", []):
+                i = r["index"]
+                if not (0 <= i < len(analogues)):
+                    continue
+                transformations[i] = Transformation(
+                    direction=r["direction"], reaction_class=r["reaction_class"],
+                    rationale=r.get("rationale", ""), one_step=bool(r.get("one_step")),
+                    claim=Claim(r["reaction_class"], "inferred", None),
+                    reasoning={**stamp, "delta_summary": deltas[i]["delta_summary"]})
+        except Exception as e:
+            reasoning_error = str(e)
+
+    tset = set(target_organisms or [])
+    items = []
+    for i, a in enumerate(analogues):
+        items.append(AnalogueTransformation(
+            analogue=a["analogue"], smiles=a["smiles"], name=a.get("name"), similarity=None,
+            organisms=a.get("organisms", []),
+            organism_overlap=sorted(set(a.get("organisms", [])) & tset),
+            delta=a["delta"], transformation=transformations.get(i), rhea=None, label="inferred"))
+    return {"target": target_smiles, "analogues": items, "total": sim.get("total"),
+            "shown": sim.get("shown", len(items)), "reasoning_error": reasoning_error}
