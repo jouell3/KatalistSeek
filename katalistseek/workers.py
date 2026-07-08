@@ -6,10 +6,11 @@ import dataclasses
 import time
 from .clients import blast
 from .core.analogues import fetch_analogues, classify_analogues
+from .core.discovery import discover_routes, triage_routes, transfer_feasibility
 from .core.pocket import resolve_representative_pockets
 from .core.relevance import rank_candidates
 from .model import make_llm
-from .serialize import pocket_to_dict, ranked_to_dict
+from .serialize import pocket_to_dict, ranked_to_dict, discovery_to_dict
 
 _PHASES = [("Swiss-Prot", "uniprotkb_swissprot"), ("UniProtKB (incl. TrEMBL)", "uniprotkb")]
 
@@ -74,3 +75,38 @@ def rank_worker(handle, result, backend) -> None:
     ranked = rank_candidates(result, llm=make_llm(backend=backend))
     handle.set_result(ranked_to_dict(ranked))
     handle.set_progress(1, 1)
+
+
+def discovery_fetch_worker(handle, target, max_analogues) -> None:
+    """FETCH job (free): analog bridge, no reasoning. Stores serialized routes."""
+    handle.set_progress(0, 1)
+    fetched = discover_routes(target, max_analogues=max_analogues)
+    handle.set_result(discovery_to_dict(fetched))
+    handle.set_progress(1, 1)
+
+
+def discovery_reason_worker(handle, target, backend, max_analogues) -> None:
+    """REASON job (gated): re-derive raw routes (no Claim objects cross session_state), then
+    Stage-1 triage and Stage-2 transfer on survivors. Progressive. Fails loud into
+    reasoning_error; never raises out of the thread."""
+    llm = make_llm(backend=backend)
+    fetched = discover_routes(target, max_analogues=max_analogues)
+    routes = fetched.get("routes", [])
+    base = {"target": target, "substrate_only": fetched.get("substrate_only", []),
+            "refused": fetched.get("refused", False), "message": fetched.get("message", "")}
+    handle.set_progress(0, 2)
+    try:
+        triaged = triage_routes(routes, target, llm=llm)
+        survivors = [r for r in triaged if r.get("survivor")]
+        implausible = [r for r in triaged if not r.get("survivor")]
+        handle.set_result(discovery_to_dict({**base, "survivors": survivors,
+                                             "implausible": implausible, "reasoning_error": None}))
+        handle.set_progress(1, 2)
+        survivors = transfer_feasibility(survivors, target, llm=llm)
+        handle.set_result(discovery_to_dict({**base, "survivors": survivors,
+                                             "implausible": implausible, "reasoning_error": None}))
+        handle.set_progress(2, 2)
+    except Exception as e:
+        handle.set_result(discovery_to_dict({**base, "survivors": routes, "implausible": [],
+                                             "reasoning_error": str(e)}))
+        handle.set_progress(2, 2)
