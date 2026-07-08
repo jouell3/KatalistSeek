@@ -61,6 +61,19 @@ def natural_signal_badge(signal: dict) -> tuple[str, str]:
     return ("unknown", "#57606a")
 
 
+_TIER_BADGES = {
+    "on_pathway_biosynthesis": ("on-pathway biosynthesis", "#1a7f37"),
+    "peripheral_modification": ("peripheral modification", "#9a6700"),
+    "incidental_release": ("incidental release", "#b35900"),
+    "unclear": ("unclear", "#57606a"),
+}
+
+
+def relevance_tier_badge(tier: str) -> tuple:
+    """(label, color) for a relevance tier; unknown tiers degrade to a neutral badge."""
+    return _TIER_BADGES.get(tier, (str(tier).replace("_", " "), "#57606a"))
+
+
 def claim_link_md(claim) -> str:
     """A serialized claim dict -> Markdown. [value](url) when grounded with a url,
     else 'value [label]'. '-' for None / non-dict."""

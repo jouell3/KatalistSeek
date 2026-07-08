@@ -2,13 +2,50 @@
 Filters (grounding type + organism) live in the page body, not the sidebar."""
 import streamlit as st
 from collections import OrderedDict
-from ..ui import draw_molecule, draw_reaction, grounding_badge, natural_signal_badge, claim_link_md
+from ..ui import draw_molecule, draw_reaction, grounding_badge, natural_signal_badge, claim_link_md, relevance_tier_badge
 from ..depict import reaction_depiction
+from .. import ui_jobs, workers
 
 
 @st.cache_data(show_spinner=False)
 def _depiction(rhea_num: str):
     return reaction_depiction(rhea_num)
+
+
+def _render_reaction_group(head, group, relevance=None):
+    """Render one producing-reaction and its candidate cards. `relevance` is a serialized
+    ReactionRelevance dict (or None) — when present, show the tier badge + role + rationale."""
+    rhea_id = head.get("rhea_id")
+    rhea_num = str(rhea_id).split(":")[-1] if rhea_id else ""
+    dep = _depiction(rhea_num) if rhea_num else None
+    img = draw_reaction(dep["reactant_smiles"], dep["product_smiles"]) if dep and dep["drawable"] else None
+    if relevance:
+        label, color = relevance_tier_badge(relevance["tier"])
+        role = f" · {relevance['role']}" if relevance.get("role") else ""
+        st.markdown(f"<span style='color:{color};font-weight:600'>{label}</span>{role}",
+                    unsafe_allow_html=True)
+    if img is not None:
+        st.image(img)
+        st.markdown(f"**{head.get('reaction_equation') or rhea_id}**")
+        if dep["undrawable"]:
+            st.caption("not shown (no drawable structure): " + ", ".join(dep["undrawable"]))
+    else:
+        st.markdown(f"### {head.get('reaction_equation') or rhea_id or '(reaction)'}")
+    if head.get("rhea_url"):
+        st.caption(f"[{rhea_id}]({head['rhea_url']})")
+    if relevance and relevance.get("rationale"):
+        st.caption(f"_{relevance['rationale']}_ — inferred by {relevance['reasoning']['model']}")
+    for c in group:
+        text, color = grounding_badge(c.get("grounding"))
+        with st.container(border=True):
+            st.markdown(
+                f"**{c.get('protein_name') or '(unnamed)'}** — {c.get('organism') or '?'}  "
+                f"· <span style='color:{color}'>{text}</span>  "
+                f"· {'reviewed' if c.get('reviewed') else 'TrEMBL'}",
+                unsafe_allow_html=True)
+            ec_claim = c.get("ec") or c.get("reaction_ec")
+            st.markdown(f"Accession: {claim_link_md(c.get('accession'))} &nbsp;·&nbsp; "
+                        f"EC: {claim_link_md(ec_claim)}")
 
 
 def render():
@@ -51,48 +88,49 @@ def render():
     else:
         st.success(dossier.get("message", ""))
 
-        # --- Filters (grounding type + organism) in body, not sidebar ---
-        cands = dossier.get("candidates", [])
-        groundings = sorted({c.get("grounding") for c in cands if c.get("grounding")})
-        organisms = sorted({c.get("organism") for c in cands if c.get("organism")})
-        sel_g = st.multiselect("Grounding", groundings, default=groundings)
-        sel_o = st.multiselect("Organism", organisms, default=organisms)
+        # --- Relevance ranking: gated reason job (local auto / cloud manual) ---
+        raw = st.session_state.get("dossier_raw")
+        rank = ui_jobs.get_job("rank")
+        if raw and raw.get("grounded") and raw.get("candidates"):
+            auto = st.session_state.get("rank_auto", False)
+            if rank is None:
+                if auto or st.button("Rank by relevance"):
+                    backend = "ollama" if st.session_state.get("backend", "local") == "local" else "anthropic"
+                    result = raw                                   # capture on the script thread
+                    ui_jobs.start_job("rank", raw.get("target", ""),
+                                      lambda h: workers.rank_worker(h, result, backend))
+                    st.rerun()
+            elif rank["status"] == "error":
+                st.warning(f"Ranking unavailable ({rank['error']}) — showing grounded order.")
 
-        filtered = [c for c in cands
-                    if c.get("grounding") in sel_g
-                    and (not c.get("organism") or c.get("organism") in sel_o)]
+        ranked = rank.get("result") if rank else None
+        if ranked and not ranked.get("ranking_error") and ranked.get("reactions"):
+            for r in ranked["reactions"]:
+                members = r.get("members", [])
+                if members:
+                    _render_reaction_group(members[0], members, relevance=r.get("relevance"))
+            if rank and rank["status"] == "running":
+                st.caption("Ranking…")
+        else:
+            if ranked and ranked.get("ranking_error"):
+                st.warning(f"Ranking unavailable — showing grounded order. ({ranked['ranking_error']})")
+            cands = dossier.get("candidates", [])
+            groundings = sorted({c.get("grounding") for c in cands if c.get("grounding")})
+            organisms = sorted({c.get("organism") for c in cands if c.get("organism")})
+            sel_g = st.multiselect("Grounding", groundings, default=groundings)
+            sel_o = st.multiselect("Organism", organisms, default=organisms)
+            filtered = [c for c in cands if c.get("grounding") in sel_g
+                        and (not c.get("organism") or c.get("organism") in sel_o)]
+            groups = OrderedDict()
+            for c in filtered:
+                groups.setdefault(c.get("rhea_id"), []).append(c)
+            if not groups:
+                st.info("No candidates match the current filters.")
+            for rhea_id, group in groups.items():
+                _render_reaction_group(group[0], group)
 
-        # --- Candidate cards, grouped by producing reaction ---
-        groups = OrderedDict()
-        for c in filtered:
-            groups.setdefault(c.get("rhea_id"), []).append(c)
-
-        if not groups:
-            st.info("No candidates match the current filters.")
-
-        for rhea_id, group in groups.items():
-            head = group[0]
-            rhea_num = str(rhea_id).split(":")[-1] if rhea_id else ""
-            dep = _depiction(rhea_num) if rhea_num else None
-            img = draw_reaction(dep["reactant_smiles"], dep["product_smiles"]) if dep and dep["drawable"] else None
-            if img is not None:
-                st.image(img)
-                st.markdown(f"**{head.get('reaction_equation') or rhea_id}**")
-                if dep["undrawable"]:
-                    st.caption("not shown (no drawable structure): " + ", ".join(dep["undrawable"]))
-            else:
-                st.markdown(f"### {head.get('reaction_equation') or rhea_id or '(reaction)'}")
-            if head.get("rhea_url"):
-                st.caption(f"[{rhea_id}]({head['rhea_url']})")
-            for c in group:
-                text, color = grounding_badge(c.get("grounding"))
-                with st.container(border=True):
-                    st.markdown(
-                        f"**{c.get('protein_name') or '(unnamed)'}** — {c.get('organism') or '?'}  "
-                        f"· <span style='color:{color}'>{text}</span>  "
-                        f"· {'reviewed' if c.get('reviewed') else 'TrEMBL'}",
-                        unsafe_allow_html=True)
-                    ec_claim = c.get("ec") or c.get("reaction_ec")
-                    st.markdown(
-                        f"Accession: {claim_link_md(c.get('accession'))} &nbsp;·&nbsp; "
-                        f"EC: {claim_link_md(ec_claim)}")
+        if rank and rank["status"] == "running":
+            import time
+            with st.spinner("Ranking candidates by relevance…"):
+                time.sleep(1.5)
+            st.rerun()

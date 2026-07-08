@@ -21,8 +21,10 @@ def render():
     # Only reset the toggle when the backend selection actually changes; let manual overrides stick.
     if st.session_state.get("_last_backend") != backend:
         st.session_state["analogue_auto"] = (backend == "local")
+        st.session_state["rank_auto"] = (backend == "local")
         st.session_state["_last_backend"] = backend
-    auto = st.toggle("Auto-run analogue reasoning on Run", key="analogue_auto")
+    st.toggle("Auto-run analogue reasoning on Run", key="analogue_auto")
+    st.toggle("Auto-rank candidates by relevance on Run", key="rank_auto")
     st.session_state["max_analogues"] = st.slider("Max analogues to classify", 5, 100,
                                                   st.session_state.get("max_analogues", 15))
 

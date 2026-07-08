@@ -54,3 +54,16 @@ def test_pocket_tier_badge():
     assert pocket_tier_badge("homology")[0].startswith("inferred")
     assert pocket_tier_badge("none")[0] == "no pocket"
     assert pocket_tier_badge("weird") == ("weird", "#57606a")
+
+
+from katalistseek.ui import relevance_tier_badge
+
+
+def test_relevance_tier_badge_covers_all_tiers_and_unknown():
+    for tier in ("on_pathway_biosynthesis", "peripheral_modification",
+                 "incidental_release", "unclear"):
+        label, color = relevance_tier_badge(tier)
+        assert isinstance(label, str) and label and color.startswith("#")
+    # unknown tier degrades gracefully, never raises
+    label, color = relevance_tier_badge("something_else")
+    assert label and color.startswith("#")
