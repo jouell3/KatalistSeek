@@ -183,3 +183,36 @@ def transfer_feasibility(survivors, target_smiles, *, llm, client=None, resolver
                 pocket_features=features, claim=Claim(v["feasible"], "inferred", None), reasoning=dict(stamp))
         r["classes"] = classes
     return survivors
+
+
+_FEASIBLE_RANK = {"plausible": 0, "uncertain": 1, "unlikely": 2}
+
+
+def _best_feasible_rank(route):
+    verdicts = [c.get("verdict") for c in route.get("classes", []) if c.get("verdict")]
+    if not verdicts:
+        return 3
+    return min(_FEASIBLE_RANK.get(v.feasible, 3) for v in verdicts)
+
+
+def run_discovery(target_smiles, *, llm=None, client=None, max_analogues=None, tau=0.5) -> dict:
+    """Compose FETCH -> Stage-1 triage -> Stage-2 transfer. Fails loud into reasoning_error,
+    dropping no route. Non-UI/CLI/back-compat convenience."""
+    fetched = discover_routes(target_smiles, client=client, max_analogues=max_analogues, tau=tau)
+    if "error" in fetched:
+        return fetched
+    base = {"target": target_smiles, "substrate_only": fetched["substrate_only"],
+            "refused": fetched["refused"], "message": fetched["message"]}
+    routes = fetched["routes"]
+    if fetched["refused"]:
+        return {**base, "survivors": [], "implausible": [], "reasoning_error": None}
+    llm = llm or make_llm()
+    try:
+        triaged = triage_routes(routes, target_smiles, llm=llm)
+        survivors = [r for r in triaged if r.get("survivor")]
+        implausible = [r for r in triaged if not r.get("survivor")]
+        survivors = transfer_feasibility(survivors, target_smiles, llm=llm, client=client)
+        survivors.sort(key=lambda r: (_best_feasible_rank(r), -r["core_fraction"]))
+        return {**base, "survivors": survivors, "implausible": implausible, "reasoning_error": None}
+    except Exception as e:
+        return {**base, "survivors": routes, "implausible": [], "reasoning_error": str(e)}

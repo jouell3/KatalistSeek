@@ -47,3 +47,8 @@ def pocket_to_dict(pocket) -> dict:
 def ranked_to_dict(ranked: dict) -> dict:
     """Deep-convert a rank_candidates result so the UI/job sees only plain dicts."""
     return _convert(ranked)
+
+
+def discovery_to_dict(result: dict) -> dict:
+    """Deep-convert a run_discovery result so the UI/job sees only plain dicts."""
+    return _convert(result)

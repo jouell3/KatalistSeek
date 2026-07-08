@@ -182,3 +182,32 @@ def test_transfer_resolves_pockets_only_for_survivors(monkeypatch):
     survivors = [_survivor_with_candidates()]
     _D.transfer_feasibility(survivors, "Oc1ccccc1", llm=llm)
     assert calls["n"] == 1                                                 # one survivor -> one resolve
+
+
+def test_run_discovery_end_to_end_tiers(monkeypatch):
+    monkeypatch.setattr(D, "similar_molecules", lambda s, **k: {"analogues": [_analog("A1", "c1ccccc1")], "total": 1, "shown": 1})
+    monkeypatch.setattr(D, "query_rhea", lambda s, client=None: _rhea_producing())
+    monkeypatch.setattr(_D, "resolve_representative_pockets", _fake_resolver)
+    classify = _ClassifyLLM([{"index": 0, "direction": "target_is_product", "reaction_class": "hydroxylation", "rationale": "x", "one_step": True}])
+    transfer = _TransferLLM([{"index": 0, "feasible": "plausible", "confidence": "medium", "rationale": "room", "pocket_features": "cleft"}])
+
+    class _Router:
+        backend = "ollama"; model = "stub"
+        def respond(self, system, messages, tools, **k):
+            return (transfer if tools and tools[0]["name"] == "assess_transfer" else classify).respond(system, messages, tools, **k)
+    out = D.run_discovery("Oc1ccccc1", llm=_Router())
+    assert out["refused"] is False and out["reasoning_error"] is None
+    assert len(out["survivors"]) == 1
+    assert out["survivors"][0]["classes"][0]["verdict"].feasible == "plausible"
+
+
+def test_run_discovery_reasoning_failure_degrades(monkeypatch):
+    monkeypatch.setattr(D, "similar_molecules", lambda s, **k: {"analogues": [_analog("A1", "c1ccccc1")], "total": 1, "shown": 1})
+    monkeypatch.setattr(D, "query_rhea", lambda s, client=None: _rhea_producing())
+    class _Boom:
+        backend = "ollama"; model = "stub"
+        def respond(self, *a, **k): raise RuntimeError("llm down")
+    out = D.run_discovery("Oc1ccccc1", llm=_Boom())
+    assert out["reasoning_error"] and "llm down" in out["reasoning_error"]
+    # routes preserved (nothing dropped) even though reasoning failed
+    assert len(out["survivors"]) + len(out["implausible"]) == 1

@@ -6,14 +6,37 @@ from __future__ import annotations
 import sys
 from .core.modes import run_mode1
 from .core.relevance import rank_candidates
+from .core import discovery as _discovery_mod
 
 
 def _fmt_claim(c) -> str:
     if c is None:
         return "-"
-    if c.provenance is None:
-        return f"{c.value} [{c.label}]"
-    return f"{c.value} [{c.label}: {c.provenance.source} {c.provenance.record_id} -> {c.provenance.url}]"
+    prov = getattr(c, "provenance", None)
+    label = getattr(c, "label", "?")
+    if prov is None:
+        return f"{c.value} [{label}]"
+    return f"{c.value} [{label}: {prov.source} {prov.record_id} -> {prov.url}]"
+
+
+def _discover_and_print(smiles: str) -> None:
+    r = _discovery_mod.run_discovery(smiles)
+    if r.get("error"):
+        print(f"\n[discovery unavailable] {r['error']}"); return
+    if r["refused"]:
+        print(f"\n[discovery] {r['message']}"); return
+    print(f"\n# Discovery — hypotheses to make this target (via grounded analogs)\n")
+    for route in r.get("survivors", []):
+        t = route.get("transformation") or {}
+        print(f"analog {route['analog'].value} ({route.get('analog_name') or '?'}) "
+              f"· core {route['core_fraction']:.0%} · {t.get('reaction_class', '?')}")
+        for c in route.get("classes", []):
+            v = c.get("verdict")
+            if v:
+                print(f"   [{v.feasible} · {v.confidence}] EC {c.get('ec')} (rep {c.get('representative')}): {v.rationale}")
+        print()
+    if r.get("reasoning_error"):
+        print(f"[reasoning unavailable — routes shown without verdicts] {r['reasoning_error']}")
 
 
 def _rank_and_print(result) -> None:
@@ -57,6 +80,10 @@ def main(argv=None) -> int:
     print()
     if not r["grounded"]:
         print("RESULT: NOT GROUNDED —", r["message"])
+        if "--discover" in flags:
+            smi = r.get("smiles")
+            if smi is not None:
+                _discover_and_print(smi.value)
         return 1
     print("RESULT:", r["message"], "\n")
     for i, c in enumerate(r["candidates"], 1):
@@ -73,6 +100,10 @@ def main(argv=None) -> int:
         print("     EC:", _fmt_claim(ec_to_show), "| reaction:", c["rhea_id"], "->", c["rhea_url"])
     if "--rank" in flags:
         _rank_and_print(r)
+    if "--discover" in flags:
+        smi = r.get("smiles")
+        if smi is not None:
+            _discover_and_print(smi.value)
     return 0
 
 
