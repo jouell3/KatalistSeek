@@ -47,6 +47,7 @@ def analogue_fetch_worker(handle, target, target_organisms, target_rhea_matches,
 def pocket_worker(handle, candidates) -> None:
     """Fetch job: resolve ONE representative pocket per EC class, store serialized dicts.
     Headless — no st.*. resolve_representative_pockets is the tested unit."""
+    handle.set_progress(0, len(candidates))    # show progress immediately
     groups = resolve_representative_pockets(candidates)
     handle.set_result([{**g, "pocket": pocket_to_dict(g["pocket"])} for g in groups])
     handle.set_progress(len(groups), len(groups))

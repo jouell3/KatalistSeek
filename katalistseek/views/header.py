@@ -38,6 +38,8 @@ def render():
             seed = seed_from_mode1(raw)
             if seed:
                 ui_jobs.start_job("blast", target, lambda h: workers.blast_worker(h, seed))
+            cands = raw["candidates"]                     # capture on script thread
+            ui_jobs.start_job("pocket", target, lambda h: workers.pocket_worker(h, cands))
         if target:
             # Capture all values on the script thread — worker lambdas run in daemon
             # threads with no Streamlit context, so session_state reads inside them

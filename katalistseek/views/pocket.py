@@ -1,0 +1,59 @@
+"""Pocket / fit-discrimination view: read the background 'pocket' fetch job and render
+one representative pocket per EC class as a residue table. Polls only while running."""
+import time
+import streamlit as st
+from .. import ui_jobs
+from ..ui import pocket_tier_badge
+
+_ROLE_ORDER = {"binding": 0, "catalytic": 1, "site": 2}
+
+
+def _render_group(g):
+    pk = g.get("pocket") or {}
+    st.markdown(f"### EC {g['ec']} — {g.get('protein_name') or '(unnamed)'} · {len(g['members'])} member(s)")
+    text, color = pocket_tier_badge(pk.get("tier"))
+    bits = [f"<span style='color:{color}'>**{text}**</span>"]
+    struct = pk.get("structure")
+    if isinstance(struct, dict) and (struct.get("provenance") or {}).get("url"):
+        p = struct["provenance"]
+        bits.append(f"[AlphaFold {p.get('record_id')}]({p['url']})")
+    if pk.get("template_accession"):
+        bits.append(f"template: {pk['template_accession']}")
+    st.markdown(" · ".join(bits), unsafe_allow_html=True)
+
+    residues = pk.get("residues") or []
+    if residues:
+        rows = sorted(residues, key=lambda r: _ROLE_ORDER.get(r.get("role"), 3))
+        st.dataframe(
+            [{"pos": r.get("position"), "aa": r.get("amino_acid"), "role": r.get("role"),
+              "pLDDT": r.get("plddt"),
+              "confidence": "⚠ low" if (r.get("plddt") or 100) < 70 else "",
+              "label": (r.get("residue") or {}).get("label"),
+              "cites": ((r.get("residue") or {}).get("provenance") or {}).get("url")}
+             for r in rows],
+            column_config={"pLDDT": st.column_config.NumberColumn("pLDDT", format="%.1f"),
+                           "cites": st.column_config.LinkColumn("cites")},
+            hide_index=True)
+    if pk.get("note"):
+        st.caption(pk["note"])
+
+
+def render():
+    if not st.session_state.get("dossier_raw"):
+        st.info("Run Mode 1 first — pocket resolution needs grounded candidates.")
+        return
+    job = ui_jobs.get_job("pocket")
+    if job is None:
+        st.info("No pocket job — Mode 1 found no candidates.")
+        return
+    st.caption("Representative pocket per EC class (AlphaFold structure + UniProt-annotated "
+               "residues). Binding residues discriminate substrate fit; catalytic residues are "
+               "conserved across the fold. 3D viewer coming later.")
+    for g in job.get("result") or []:
+        _render_group(g)
+    if job["status"] == "error":
+        st.error(job["error"])
+    elif job["status"] == "running":
+        with st.spinner("Resolving pockets…"):
+            time.sleep(1.0)
+        st.rerun()
