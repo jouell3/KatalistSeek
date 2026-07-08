@@ -1,0 +1,1035 @@
+{
+  "@context": "https://schema.org",
+  "@type": "Dataset",
+  "name": "naringenin",
+  "description": "Natural product in the COCONUT database with details of source organisms, geolocations and citations.",
+  "license": "https://creativecommons.org/licenses/by/4.0/",
+  "includedInDataCatalog": [
+    {
+      "@type": "DataCatalog",
+      "name": "KNApSaCK",
+      "additionalType": "collection",
+      "description": "KNApSAcK-3D is a database that expands on the original KNApSAcK metabolite database by incorporating 3D structural information. The 3D structures were meticulously generated using computational methods, ensuring their accuracy and potential for further research. These structures provide a valuable resource for researchers to investigate potential interactions between metabolites and proteins, estimate biological activities, and potentially uncover novel insights in various fields of study. The database is accessible through the KNApSAcK Family website.",
+      "url": "http://www.knapsackfamily.com/knapsack_core/top.php",
+      "@id": "CNPC0023"
+    },
+    {
+      "@type": "DataCatalog",
+      "name": "NPCARE",
+      "additionalType": "collection",
+      "description": "NPCARE, is a comprehensive online database of natural products and fractional extracts with verified anticancer activities. It serves as a valuable resource for researchers exploring potential anticancer medicines derived from natural sources. The database encompasses compounds and extracts isolated from a diverse range of biological species, including plants, marine organisms, fungi, and bacteria. Each entry in NPCARE provides detailed information about the cancer type, biological source, cell lines used for testing, and associated target genes or proteins. The database has been expanded to include a wider variety of non-traditional biological resources, enhancing its utility for researchers. With its extensive collection of natural compounds and fractional extracts, NPCARE aims to facilitate the discovery and development of novel anticancer treatments derived from nature.\n\nLicense: No licensing information (Cite paper)",
+      "url": "http://silver.sejong.ac.kr/npcare",
+      "@id": "CNPC0032"
+    },
+    {
+      "@type": "DataCatalog",
+      "name": "PubChem NPs",
+      "additionalType": "collection",
+      "description": "Natural Products subset of PubChem.",
+      "url": "https://pubchem.ncbi.nlm.nih.gov",
+      "@id": "CNPC0037"
+    },
+    {
+      "@type": "DataCatalog",
+      "name": "ZINC NP",
+      "additionalType": "collection",
+      "description": "Subset of Natural Products from ZINC 15 database.",
+      "url": "https://zinc15.docking.org/",
+      "@id": "CNPC0052"
+    },
+    {
+      "@type": "DataCatalog",
+      "name": "AfroDB",
+      "additionalType": "collection",
+      "description": "A Select Highly Potent and Diverse Natural Product Library from African Medicinal Plants.\n\nLicense: Creative Commons Attribution License (Paper supplementary)",
+      "url": "https://journals.plos.org/plosone/article?id=10.1371/journal.pone.0078085",
+      "@id": "CNPC0002"
+    },
+    {
+      "@type": "DataCatalog",
+      "name": "NPEdia",
+      "additionalType": "collection",
+      "description": "RIKEN Natural Products Encyclopedia (RIKEN NPEdia) is a comprehensive natural products database developed as part of the RIKEN Natural Products Depository (RIKEN NPDepo) chemical resource bank. This database primarily catalogs secondary metabolites isolated from diverse organisms such as actinomycetes, fungi, and plants. Each entry in NPEdia provides detailed information including molecular structure, origin, and various properties of the compounds. The database offers functionality for searching compounds, registering new data, and facilitating a compound-order system. Future plans include integrating metabolites with metabolic pathway maps, protein-protein interaction maps, and chemical genomics maps. NPEdia aims to serve as a valuable resource for researchers across various fields, offering a user-friendly interface and comprehensive information. For the most up-to-date information and details about NPEdia, interested parties can visit the official website.\n\nLicense: No Licensing information (Cite paper)",
+      "url": "http://www.cbrg.riken.jp/npedia/",
+      "@id": "CNPC0033"
+    },
+    {
+      "@type": "DataCatalog",
+      "name": "UNPD (Universal Natural Products Database)",
+      "additionalType": "collection",
+      "description": "The Universal Natural Products Database provides a comprehensive collection of natural product structures, their reported biological activities, and virtual screening results. This database offers valuable insights into the chemical diversity and potential pharmaceutical applications of natural compounds. Analysis reveals significant overlap between natural products and FDA-approved drugs in chemical space, suggesting a wealth of potential lead compounds for drug discovery. The database also highlights the polypharmacology of natural products, with many compounds demonstrating interactions with multiple target proteins. To complement existing experimental data, high-throughput virtual screening was conducted against a wide range of target proteins associated with FDA-approved drugs. This approach enabled predictions of the most promising natural products for drug discovery and their potential therapeutic indications. Overall, the Natural Products Database demonstrates that natural compounds possess vast chemical diversity, favourable drug-like properties, and the ability to interact with multiple cellular targets, making them a rich source for pharmaceutical research and development.\n\n\nLicense: No Licensing information (Cite paper)",
+      "url": "http://pkuxxj.pku.edu.cn/UNPD",
+      "@id": "CNPC0050"
+    },
+    {
+      "@type": "DataCatalog",
+      "name": "DrugBankNP",
+      "additionalType": "collection",
+      "description": "DrugBank is a vital resource for your pharmaceutical research, offering comprehensive & reliable drug data, structured for immediate use or easy software integration.",
+      "url": "https://go.drugbank.com/releases/latest?",
+      "@id": "CNPC0054"
+    },
+    {
+      "@type": "DataCatalog",
+      "name": "ChEBI NPs",
+      "additionalType": "collection",
+      "description": "ChEBI is a constantly growing database and ontology of chemical entities of biological interest. It has been expanding steadily in content and has added new features, such as incorporating all user-requested compounds and emphasizing immunology, natural products, and metabolites in various species. Additional data types, including reference citations, species, and components for metabolites, have been incorporated. ",
+      "url": "http://www.ebi.ac.uk/chebi",
+      "@id": "CNPC0008"
+    },
+    {
+      "@type": "DataCatalog",
+      "name": "GNPS (Global Natural Products Social Molecular Networking)",
+      "additionalType": "collection",
+      "description": "The Global Natural Products Social Molecular Networking (GNPS) dataset consists of raw, processed, and identified tandem mass spectrometry (MS/MS) data from natural products. This comprehensive dataset supports the study and characterization of the diverse chemistries present in natural products, which have significant potential for biotechnology and medicine. The data include various spectra that facilitate the identification and analysis of natural compounds.",
+      "url": "https://gnps.ucsd.edu/ProteoSAFe/static/gnps-splash.jsp",
+      "@id": "CNPC0016"
+    },
+    {
+      "@type": "DataCatalog",
+      "name": "InterBioScreen Ltd",
+      "additionalType": "collection",
+      "description": "InterBioScreen Ltd's Natural Compound collection is globally recognized for its vast size, serving as a key resource for screening programs. Initially sourced from research institutes in the former Soviet Union, the NC collection has expanded to include natural products from Asia, Latin America, and Europe. The collection comprises a diverse range of compounds, including strictly natural compounds, derivatives, and mimetics. The majority of compounds originate from plants, with smaller percentages from microorganisms, marine species, and other sources. All compounds are rigorously analyzed to ensure high purity and structural accuracy.\n\nLicense: Chemical Vendor Catalogue (no direct license given)",
+      "url": "https://www.ibscreen.com/bases",
+      "@id": "CNPC0022"
+    },
+    {
+      "@type": "DataCatalog",
+      "name": "ReSpect",
+      "additionalType": "collection",
+      "description": "ReSpect (RIKEN tandem mass spectral database) is a web-based database of MS/MS data for phytochemicals. It was developed to aid in the structural characterization of metabolites using fragment pattern analysis from tandem mass spectrometry. ReSpect contains metabolites sourced from both literature reports and authentic standards. The database features a fragment search application based on m/z values, and uses an MS/MS fragmentation association rule to manage annotation confidence levels. A case study demonstrated ReSpect's utility in annotating untargeted MS/MS data from Lotus japonicus accessions, successfully narrowing down unknown metabolites to putative structures. This resource aims to facilitate the identification of complex phytochemical structures by providing plant-specific MS/MS data for comparison and analysis.\n\n\nLicense: Attribution-NonCommercial 2.1 Japan (CC BY-NC 2.1 JP)",
+      "url": "http://www.spectra.psc.riken.jp",
+      "@id": "CNPC0038"
+    },
+    {
+      "@type": "DataCatalog",
+      "name": "Specs Natural Products",
+      "additionalType": "collection",
+      "description": "Specs Natural Products is a chemical vendor catalogue specializing in natural products. Their collection showcases the chemical diversity found in nature, reflecting the vast biological and geographical variety of our planet. Through a global sourcing program, Specs offers a unique and diverse array of natural products. These compounds are either isolated or synthesized from various sources including plants, fungi, marine organisms, and bacteria. The catalogue also includes natural product derivatives. Importantly, Specs focuses on providing well-characterized, pure compounds rather than extracts. Their rigorous standards ensure that all products maintain a high level of purity. The catalogue offers flexibility in product availability, with options for individual vials or pre-plated sets. This comprehensive approach allows Specs to cater to a wide range of research needs in the field of natural product chemistry.\n\nLicense: Chemical Vendor Catalogue (no direct license given)",
+      "url": "https://www.specs.net/index.php?page=2019041215290210#naturalproducts",
+      "@id": "CNPC0041"
+    },
+    {
+      "@type": "DataCatalog",
+      "name": "TCMID (Traditional Chinese Medicine Integrated Database)",
+      "additionalType": "collection",
+      "description": "Traditional Chinese Medicine Integrated Database (TCMID) is a comprehensive resource bridging Traditional Chinese Medicine (TCM) and modern Western medicine. It aims to modernize TCM by focusing on the shared molecular-level interactions between compounds and human physiology. TCMID collects TCM-related information from various sources and through text-mining methods, linking it to common drug and disease databases like Drugbank, OMIM, and PubChem. The database covers a wide range of TCM elements, including prescriptions, herbs, compounds, drugs, diseases, and related targets. TCMID's web-based interface presents a network of relationships between herbs, treated diseases, active ingredients, and their targets. This integrated approach facilitates research into combination therapies and deepens understanding of TCM's underlying mechanisms at the molecular level. By connecting traditional practices with modern scientific knowledge, TCMID serves as a valuable tool for researchers and practitioners seeking to explore the potential of TCM in contemporary healthcare settings.\n\nLicense: No Licensing information (Cite paper).",
+      "url": "http://47.100.169.139/tcmid",
+      "@id": "CNPC0046"
+    },
+    {
+      "@type": "DataCatalog",
+      "name": "EMNPD",
+      "additionalType": "collection",
+      "description": "EMNPD, a comprehensive endophytic microorganism natural products database, has been developed to fill the gap in open-access resources for this field. It currently contains data on over 6,000 natural products from endophytic microorganisms, including their physico-chemical properties, bioactivity, and source organism information. EMNPD aims to be a valuable tool for drug discovery and research into bioactive substances by providing a free and accessible repository of knowledge. \n\nLicense: EMNPD aims to function as an open-access knowledge repository for the study of endophytic microorganisms and their natural products, thereby facilitating drug discovery research and exploration of bioactive substances. The database can be accessed at http://emnpd.idrblab.cn/ without the need for registration, enabling researchers to freely download the data.",
+      "url": "http://emnpd.idrblab.cn/download/",
+      "@id": "CNPC0056"
+    },
+    {
+      "@type": "DataCatalog",
+      "name": "BitterDB",
+      "additionalType": "collection",
+      "description": "BitterDB, introduced in 2012, is a comprehensive resource containing information on bitter-tasting molecules and their receptors. The database has undergone a major upgrade, now featuring over 1000 bitter molecules, including quantitative sensory and toxicity data. It also includes information on bitter taste receptors for multiple species, such as human, mouse, cat, and chicken. BitterDB serves as a valuable platform for structure-based studies, providing high-quality homology models, known ligands, and data from mutagenesis experiments.",
+      "url": "http://bitterdb.agri.huji.ac.il/",
+      "@id": "CNPC0006"
+    },
+    {
+      "@type": "DataCatalog",
+      "name": "ChemSpider NPs",
+      "additionalType": "collection",
+      "description": "ChemSpider is a free, online chemical database offering access to physical and chemical properties, molecular structure, spectral data, synthetic methods, safety information, and nomenclature for almost 25 million unique chemical compounds sourced and linked to almost 400 separate data sources on the Web.",
+      "url": "https://www.chemspider.com",
+      "@id": "CNPC0010"
+    },
+    {
+      "@type": "DataCatalog",
+      "name": "FooDB",
+      "additionalType": "collection",
+      "description": "FooDB is a resource for information on food constituents, chemistry and biology. It contains information on many constituents that give foods their flavour, color, taste, texture and aroma. FooDB is offered as a freely available resource. However, using and redistributing the data for commercial purposes requires permission from the authors and acknowledgment of the source.",
+      "url": "https://foodb.ca/",
+      "@id": "CNPC0015"
+    },
+    {
+      "@type": "DataCatalog",
+      "name": "VietHerb",
+      "additionalType": "collection",
+      "description": "VIETHERB is a comprehensive database of Vietnamese traditional medicinal herbs. It aims to organize and digitize information that was previously scattered across handwritten records and text-based systems. The database provides detailed data on various herb species, including their metabolites, therapeutic effects, morphological characteristics, and geographical distributions. VIETHERB serves as a valuable resource for researchers, practitioners, and others interested in traditional Vietnamese medicine. Users can easily search for specific herbs using scientific names or explore connections between different species based on shared attributes. This centralized repository of herbal knowledge supports efforts to modernize traditional medicine, aids in drug discovery research, and contributes to the conservation of plant biodiversity. By making this wealth of information readily accessible, VIETHERB facilitates the study, evaluation, and potential integration of Vietnamese herbal remedies with modern medical practices.\n\nLicense: No Licensing information (Cite paper)",
+      "@id": "CNPC0051"
+    },
+    {
+      "@type": "DataCatalog",
+      "name": "Exposome-explorer",
+      "additionalType": "collection",
+      "description": "Exposome-Explorer is a comprehensive database focused on biomarkers of exposure to environmental risk factors. It includes detailed information on biomarker types, their concentrations in various human biospecimens, the study populations where they were measured, and the analytical techniques used for these measurements. The dataset also provides correlations with external exposure measurements and data on biological reproducibility over time.\n\nThe data was meticulously collected from 480 peer-reviewed publications, resulting in 10,510 concentration values in blood, urine, and other biospecimens for 692 dietary and pollutant biomarkers. Additionally, the dataset includes over 8000 correlation values between dietary biomarker levels and food intake, as well as 536 values of biological reproducibility over time. This extensive compilation enables the comparison of biomarker performance and their applications, making it especially valuable for epidemiologists and clinicians engaged in biomonitoring and exposome-wide association studies.",
+      "url": "http://exposome-explorer.iarc.fr",
+      "@id": "CNPC0014"
+    },
+    {
+      "@type": "DataCatalog",
+      "name": "NPACT",
+      "additionalType": "collection",
+      "description": "The Naturally Occurring Plant-based Anti-cancer Compound-Activity-Target database (NPACT) is a comprehensive resource for biomedical researchers and pharmaceutical companies interested in plant-derived molecules for drug development. This centralized database, accessible at crdd.osdd.net/raghava/npact/, compiles information on experimentally validated plant-based compounds with anti-cancer properties. NPACT offers detailed records for each compound, including structural data, curated experimental results from both in vitro and in vivo studies, and references for further investigation. The database provides a wealth of information on the compounds' properties, their effects on various cancer types and cell lines, identified protein targets, and commercial availability. To enhance its utility, NPACT features user-friendly browsing and querying options, as well as an online similarity tool. The database is also interconnected with other relevant resources in the field, facilitating broader access to related information and supporting comprehensive research in plant-derived anti-cancer compounds.\n\nLicense: No Licensing information (Cite paper)",
+      "url": "http://crdd.osdd.net/raghava/npact/",
+      "@id": "CNPC0029"
+    },
+    {
+      "@type": "DataCatalog",
+      "name": "Phyto4Health",
+      "additionalType": "collection",
+      "description": "Phyto4Health is a comprehensive database focusing on medicinal plants native to Russia, addressing the need for specialized resources in phytochemical research. This valuable collection encompasses a wide array of biologically active compounds derived from plants recognized in the Russian Pharmacopoeia. The database provides detailed information on each phytocomponent, including physical-chemical properties and predicted biological activities determined through computational methods. Notably, Phyto4Health offers unique content when compared to similar databases from other countries, enhancing its value for researchers in the field. By consolidating this wealth of information into an easily accessible format, Phyto4Health facilitates the exploration of potential pharmacological applications for these natural compounds. Researchers can freely access this resource online, opening new avenues for drug discovery and development based on Russia's rich botanical heritage.",
+      "url": "https://www.way2drug.com/phyto4health/",
+      "@id": "CNPC0058"
+    },
+    {
+      "@type": "DataCatalog",
+      "name": "HIT (Herbal Ingredients Targets)",
+      "additionalType": "collection",
+      "description": "The Herb Ingredients' Targets (HIT) database is a comprehensive and curated resource detailing the protein targets of herbal active ingredients. The database includes information on 586 herbal compounds from over 1300 reputable Chinese herbs, affecting 1301 known protein targets. Among these, 221 are direct targets. The dataset is derived from more than 3250 literatures and provides 5208 entries, overlapping with 280 therapeutic targets from the Therapeutic Targets Database (TTD) and 445 protein targets from DrugBank, corresponding to 1488 drug agents.\n\nHIT includes data on proteins directly or indirectly activated or inhibited by herbal compounds, as well as protein binders and enzymes that interact with these compounds. Additionally, the dataset features information on up/down-regulated genes in response to individual ingredients, along with experimental conditions, observed bioactivity, and various references. Crosslinks to other databases such as TTD, DrugBank, KEGG, PDB, Uniprot, Pfam, NCBI, and TCM-ID are also provided for extensive research opportunities.\n\nLicense: HIT is strictly for academic use only. Any commercial application should contact us at zwcao@tongji.edu.cn",
+      "url": "http://lifecenter.sgst.cn/hit/",
+      "@id": "CNPC0018"
+    },
+    {
+      "@type": "DataCatalog",
+      "name": "InPACdb",
+      "additionalType": "collection",
+      "description": "InPACdb, the Indian Plant Anticancer Compounds Database, is a free online resource cataloging phytochemicals. The goal is to highlight the anticancer potential of plant-based compounds from traditional Indian medicine. This database uniquely provides details about cancer types, molecular targets, 3D structures, and chemical properties for each entry, facilitating in-depth analysis. The complete dataset, with extensive information for each compound, can be freely downloaded from the InPACdb website.\n\nLicense: Data available on Github no license",
+      "url": "https://github.com/inpacdb/Indian-Plant-Anticancer-Compound-DB-inpacdb-/blob/master/inpacdb_latest.rar",
+      "@id": "CNPC0021"
+    },
+    {
+      "@type": "DataCatalog",
+      "name": "UEFS (Natural Products Databse of the UEFS)",
+      "additionalType": "collection",
+      "description": "Natural Products Database of the UEFS, maintained by the State University of Feira de Santana in Bahia, Brazil, is a comprehensive collection of natural samples. This valuable resource compiles information from various published sources, providing a centralized repository for researchers and scientists interested in natural products. While the database itself has not been formally published as a standalone paper, its contents represent a wealth of separately published research. The creators and curators of this database have made a significant contribution to the field by assembling this information. Their work has been further recognized and utilized through its integration into the ZINC database, expanding its reach and utility for the scientific community. \n\n\nLicense: ZINC 12 subset",
+      "url": "https://zinc12.docking.org/catalogs/uefsnp",
+      "@id": "CNPC0049"
+    },
+    {
+      "@type": "DataCatalog",
+      "name": "SANCDB",
+      "additionalType": "collection",
+      "description": "SANCDB is a pioneering South African natural compound database, representing a significant advancement in natural products research within the country. This curated and fully-referenced resource contains detailed information on natural products extracted from indigenous sources, compiled from various academic publications. The database features a user-friendly web interface that facilitates easy searching and browsing of compounds. Each entry in SANCDB is meticulously linked to its original source, ensuring transparency and credibility. Additionally, the platform incorporates a submission system, enabling researchers to contribute their own findings, thus fostering collaborative growth of the database. As the first of its kind in Africa, SANCDB aims to bolster in silico screening of South African natural products for drug discovery purposes. This freely accessible resource marks a crucial step towards establishing a community-driven platform to enhance natural products research in South Africa, with potential to significantly impact the field of drug discovery.",
+      "url": "https://sancdb.rubi.ru.ac.za",
+      "@id": "CNPC0039"
+    },
+    {
+      "@type": "DataCatalog",
+      "name": "Super Natural II",
+      "additionalType": "collection",
+      "description": "Super Natural II is a comprehensive natural product database that serves as a valuable resource for drug discovery and development. This updated version significantly expands upon its predecessor, offering a vast collection of natural compounds along with their structural and physicochemical properties. The database facilitates the exploration of topological pharmacophore patterns shared between natural products and commercial drugs, contributing to a deeper understanding of their potential therapeutic applications. Super Natural II provides users with advanced search capabilities, including template-based similarity searches and substructure queries. Additionally, it offers predicted toxicity information for many compounds and includes vendor details for easy sourcing. The database also integrates pathway information related to the synthesis and degradation of natural products, as well as insights into their mechanisms of action compared to structurally similar drugs and their target proteins. By consolidating this wealth of information into a freely accessible platform, Super Natural II addresses the challenges of scattered or restricted natural product data, supporting researchers in their quest for novel drug candidates inspired by nature.\n\nLicense: No Licensing information (Cite paper)",
+      "@id": "CNPC0044"
+    },
+    {
+      "@type": "DataCatalog",
+      "name": "Watermelon",
+      "additionalType": "collection",
+      "description": "The Watermelon Database presents a comprehensive catalog of small molecules found in watermelon (Citrullus lanatus), a widely consumed and nutritionally valuable vegetable crop. This resource compiles information on phytochemicals present in various parts of the watermelon plant, including the flesh, seeds, leaves, roots, and rind. The database provides detailed information for each compound, such as chemical classes, molecular properties, and structural data. By offering a precise inventory of watermelon's chemical composition, this catalog supports research in precision nutrition and plant breeding efforts aimed at developing varieties with enhanced phytochemical profiles. Furthermore, this accessible collection of natural products serves as a valuable tool for researchers across multiple disciplines, including nutrition, cheminformatics, bioinformatics, and drug development, contributing to a deeper understanding of watermelon's nutritional value and potential health benefits.",
+      "url": "https://watermelon.naturalproducts.net",
+      "@id": "CNPC0060"
+    },
+    {
+      "@type": "DataCatalog",
+      "name": "PhytoLab phyproof\u00ae Reference Substances",
+      "additionalType": "collection",
+      "description": "A collection of more than 1,500 comprehensively documented phytochemicals provided by PhytoLab, manufactured as ultrapure herbal reference standards. The range covers diverse classes of natural products, from absinthin to ziyuglycoside. These reference substances are applied in the quality control of herbal raw materials, extracts, finished herbal medicinal products, dietary supplements, and food products, and are also used in academic research and pharmaceutical screening for new drug candidates.",
+      "url": "https://phyproof.phytolab.com/en/",
+      "@id": "CNPC0070"
+    },
+    {
+      "@type": "DataCatalog",
+      "name": "StreptomeDB",
+      "additionalType": "collection",
+      "description": "StreptomeDB is a pioneering online database that facilitates interactive phylogenetic exploration of streptomycetes and their natural products (NPs). As the first and only public resource of its kind, it serves as a vital tool in the quest for novel antimicrobials to combat the growing threat of antimicrobial resistance. The database focuses on NPs isolated from or mutasynthesized by streptomycetes, soil bacteria that have been the source of many existing antibiotics. In its third release, StreptomeDB has undergone significant enhancements, particularly in terms of data content. The database now includes a wealth of newly annotated NPs, curated from recent scientific literature. To improve its utility and integration with other resources, entries in StreptomeDB have been linked to various spectral, biochemical, and chemical vendor databases, as well as a genome-based NP prediction server. Additionally, the database now provides predicted pharmacokinetic and toxicity profiles for the compounds. StreptomeDB's real-world applications in life sciences underscore its importance as a source of inspiration for the rational design of new antibiotics, potentially unlocking the vast, untapped reservoir of streptomycetes NPs.\n\nLicense: No license information (Cite Paper)",
+      "url": "http://132.230.102.198:8000/streptomedb/",
+      "@id": "CNPC0043"
+    },
+    {
+      "@type": "DataCatalog",
+      "name": "TIPdb (database of Taiwan indigenous plants)",
+      "additionalType": "collection",
+      "description": "TIPdb-3D is a comprehensive three-dimensional chemical structure database derived from the original TIPdb, which catalogs bioactive phytochemicals found in Taiwan's indigenous plants. This new database enhances the potential for discovering novel pharmacologically active compounds by providing 3D structures of the phytochemicals. These structures were generated using the Merck Molecular Force Field, a widely-respected method in computational chemistry. The 3D format offers significant advantages for researchers, enabling more sophisticated analyses of structure-activity relationships and facilitating the exploration of chemical space. Additionally, it allows for more accurate protein-ligand docking simulations, a crucial step in identifying potential drug candidates. By leveraging Taiwan's rich biodiversity and the wealth of indigenous and endemic plant species, TIPdb-3D serves as a valuable resource for researchers in the fields of pharmacology, natural product chemistry, and drug discovery.\n\nLicense: No Licensing information (Cite paper).",
+      "url": "https://cwtung.kmu.edu.tw/tipdb/",
+      "@id": "CNPC0047"
+    },
+    {
+      "@type": "DataCatalog",
+      "name": "Wikidata Natural Products",
+      "additionalType": "collection",
+      "description": "Wikidata - Natural Products represents natural products as chemical compounds produced by living organisms and occurring in nature, semantically linked to their source organisms, geographical origins, and supporting literature references. This broad, multilingual, community-curated knowledge graph serves as an open hub for connecting chemistry with biodiversity and other domains. The LOTUS initiative (Linked Open natural producTs Universal Standards) builds on this concept by providing a curated, harmonised framework for open natural products research.",
+      "url": "https://lotus.nprod.net",
+      "@id": "CNPC0069"
+    },
+    {
+      "@type": "DataCatalog",
+      "name": "AnalytiCon Discovery NPs",
+      "additionalType": "collection",
+      "description": "AnalytiCon's natural product database showcases their expertise in natural product chemistry. Since the turn of the millennium, they have successfully isolated a vast array of different natural products, all with high purity and fully elucidated chemical structures. AnalytiCon presently offers a substantial collection of diverse natural products, with their library continuously expanding each year. A significant portion of these newly isolated compounds are novel, highlighting the company's innovative approach. What sets AnalytiCon's substance library apart is its unique composition, featuring a high proportion of microbial substances that are exclusively accessible to the company. This distinctive database not only demonstrates AnalytiCon's proficiency in the field but also provides an invaluable resource for researchers and industries relying on natural product chemistry.\n\nLicense: Not specified",
+      "url": "https://ac-discovery.com/screening-libraries/",
+      "@id": "CNPC0004"
+    },
+    {
+      "@type": "DataCatalog",
+      "name": "CMAUP (cCollective molecular activities of useful plants)",
+      "additionalType": "collection",
+      "description": "CMAUP, the Collective Molecular Activities of Useful Plants database, provides comprehensive insights into the multi-target activities of diverse plant species. It details the collective landscapes of multiple targets, activity levels, and regulated biological pathways, processes, and diseases for over 5,000 plants. These landscapes are derived from extensive data on plant ingredients active against various targets. This freely accessible resource allows users to search and explore the complex interactions between plants and their biological effects, aiding mechanistic studies and expanding potential applications. \n\nLicense: If you use the database in your research, please cite: (https://bidd.group/CMAUP)",
+      "url": "https://bidd.group/CMAUP/",
+      "@id": "CNPC0011"
+    },
+    {
+      "@type": "DataCatalog",
+      "name": "ConMedNP",
+      "additionalType": "collection",
+      "description": "ConMedNP evaluates the medicinal potential and \"drug-likeness\" of roughly 3200 natural compounds and their hemisynthetic derivatives from the Central African flora. The research focuses on 376 medicinal plant species across 79 families, using literature data and 3D structure analysis to assess oral availability based on Lipinski's \"Rule of Five.\" The compounds were categorized into \"drug-like,\" \"lead-like,\" and \"fragment-like\" subsets and compared with existing databases like CamMedNP and the Dictionary of Natural products. A diversity analysis was also performed against the ChemBridge DIVERSet\u2122 Database. The findings suggest that Central African flora holds promise for drug discovery, and the available 3D structures could be valuable resources for virtual screening and natural product lead generation. ",
+      "url": "https://www.rsc.org/suppdata/ra/c3/c3ra43754j/c3ra43754j.rar",
+      "@id": "CNPC0012"
+    },
+    {
+      "@type": "DataCatalog",
+      "name": "ETM (Ethiopian Traditional Medicine) DB",
+      "additionalType": "collection",
+      "description": "The ETM-DB (Ethiopian Traditional Medicine Database) is a comprehensive dataset that includes detailed information on 1054 Ethiopian medicinal herbs and their 1465 traditional therapeutic uses. It contains data on 573 multi-herb prescriptions, 4285 compounds, 11,621 human target genes/proteins, covering various relationships such as herb-phenotype, prescription-herb, herb-compound, compound-phenotype, compound-gene/protein, and phenotype-gene/protein interactions.\n\nPhysicochemical and ADMET (absorption, distribution, metabolism, excretion, and toxicity) properties of the compounds were predicted using cheminformatics tools. Additionally, drug-likeness properties were evaluated, resulting in 876 compounds with acceptable drug-likeness out of the 4080 that passed initial curation. This dataset aims to facilitate drug discovery and development from Ethiopian natural products by providing structured and interconnected data on traditional herbal medicine and their bioactive compounds.\n\nLicense: Freely Accessible no License information",
+      "url": "http://biosoft.kaist.ac.kr/etm.",
+      "@id": "CNPC0013"
+    },
+    {
+      "@type": "DataCatalog",
+      "name": "HIM (Herbal Ingredients in-vivo Metabolism database)",
+      "additionalType": "collection",
+      "description": "The Herbal Ingredients' Metabolites (HIM) database is the most comprehensive collection of in-vivo metabolism information for active herbal ingredients. It includes detailed data on 361 herbal ingredients and their 1104 corresponding in-vivo metabolites derived from 673 reputable herbs. The dataset encompasses information on bioactivity, organ and tissue distribution, toxicity, ADME (absorption, distribution, metabolism, and excretion), and clinical research profiles of these metabolites. The database integrates various tools for structural similarity, substructure search, and Lipinski's Rule of Five. It also includes links to external databases such as PubChem, PubMed, TCM-ID (Traditional Chinese Medicine Information Database), and HIT (Herbal Ingredients\u2019 Targets Database).\n\nLicense: HIM is strictly for academic use only. Any commercial application should contact us at zwcao@tongji.edu.cn",
+      "url": "http://www.bioinformatics.org.cn/",
+      "@id": "CNPC0017"
+    },
+    {
+      "@type": "DataCatalog",
+      "name": "NANPDB (Natural Products from Northern African Sources)",
+      "additionalType": "collection",
+      "description": "NANPDB, the Northern African Natural Products Database, is a comprehensive online repository of natural products sourced from Northern Africa. This extensive library encompasses compounds derived from plants, animals, fungi, and bacteria. The database was meticulously compiled by gathering information from a wide range of sources, including prominent natural product journals, local African publications, and doctoral theses found in university libraries. NANPDB covers an extensive period, showcasing the rich diversity of natural products in the region. The database primarily focuses on plant-derived compounds but also includes contributions from endophytes, animals (such as corals), fungi, and bacteria. To enhance its utility for researchers, NANPDB incorporates computed physicochemical properties for each compound, which are valuable for predicting drug metabolism and pharmacokinetics. This feature makes NANPDB an invaluable resource for scientists exploring potential new drugs and other applications of natural products from Northern Africa.\n\nLicense: This database is freely accessible. Terms and rights are at the sole discretion of the prospective user, and as agreed with the scientific author(s) or publishing house.",
+      "url": "https://african-compounds.org/anpdb/downloads/",
+      "@id": "CNPC0027"
+    },
+    {
+      "@type": "DataCatalog",
+      "name": "NPASS",
+      "additionalType": "collection",
+      "description": "The NPASS natural product activity and species source database has been updated with significant enhancements to support drug discovery, medicinal plant research, and microbial investigations. This update expands the database's coverage of natural products (NPs), their activities against specific targets, and their composition in various species. The database now includes new data on composition and concentration values of NPs in different species, as well as extended information on NP activities against various targets. NPASS has also broadened its species source data, incorporating new types such as co-cultured and engineered microbes. Additionally, the update introduces estimated activity profiles for NPs without experimental data, utilizing the Chemical Checker tool. To further aid researchers, the database now provides computed drug-likeness properties and ADMET (absorption, distribution, metabolism, excretion, and toxicity) information for all NPs. These comprehensive updates make NPASS an even more valuable resource for researchers in the fields of natural product discovery and medicinal research. The updated version of NPASS is freely accessible online, promoting open access to this crucial scientific data.\n\nLicense: No Licensing information (Cite paper)",
+      "url": "https://bidd.group/NPASS/downloadnpass.html",
+      "@id": "CNPC0030"
+    },
+    {
+      "@type": "DataCatalog",
+      "name": "NuBBEDB",
+      "additionalType": "collection",
+      "description": "The Nuclei of Bioassays, Ecophysiology and Biosynthesis of Natural Products Database (NuBBEDB) is a pioneering library of natural products from Brazilian biodiversity. Created to uncover the chemistry of Brazilian natural products, it has become an essential resource for drug design and dereplication studies since its launch. The NuBBEDB aims to be a comprehensive compendium of biogeochemical information about Brazilian biodiversity, continuously expanding its contents to include a greater diversity of natural sources. Freely accessible online, the database provides validated multidisciplinary information, including chemical descriptors, species sources, geographic locations, spectroscopic data, and pharmacological properties. Recent advancements have improved the interface, content, and functionality of the NuBBEDB. This valuable resource highlights the intrinsic value of biodiversity beyond species diversity, genetic heritage, and ecosystem variability, showcasing its potential as a source of molecules and products beneficial to human well-being.",
+      "url": "https://nubbe.iq.unesp.br/portal/nubbe-search.html",
+      "@id": "CNPC0034"
+    },
+    {
+      "@type": "DataCatalog",
+      "name": "p-ANAPL",
+      "additionalType": "collection",
+      "description": "The p-ANAPL database contains a significant collection of natural products derived from African medicinal plants, serving as a valuable resource for drug discovery programs. This library comprises physical samples of compounds donated by researchers across the continent, making it directly available for screening purposes. Additionally, a virtual library of 3D structures has been generated to complement the physical collection. The compounds in p-ANAPL predominantly consist of flavonoids, with a majority complying with Lipinski's \"Rule of Five\" for potential oral availability. Selected compounds from the collection have undergone pharmacological profiling, providing insights into their potential therapeutic applications. The p-ANAPL library stands out as the largest physical collection of natural products from African medicinal plants specifically assembled for screening in drug discovery efforts. Furthermore, the availability of the virtual library enhances its utility by enabling virtual screening campaigns, thus expanding the potential for identifying promising drug candidates from this unique resource of African natural products.",
+      "url": "https://journals.plos.org/plosone/article/file?type=supplementary&id=10.1371/journal.pone.0090655.s001",
+      "@id": "CNPC0035"
+    },
+    {
+      "@type": "DataCatalog",
+      "name": "Phenol-explorer",
+      "additionalType": "collection",
+      "description": "Phenol-Explorer, launched in 2009, is the premier freely accessible web-based database focusing on polyphenols in food, their metabolism, and pharmacokinetics. This comprehensive resource is invaluable for studying bioactive phytochemicals that may help prevent chronic diseases like cardiovascular issues and cancers. The third release, Phenol-Explorer 3.0, introduces crucial data on how food processing affects polyphenol content in various foods. This update includes information on numerous foods and polyphenols, compiled from peer-reviewed publications. The database uses retention factor coefficients to express how processing impacts polyphenol levels, accounting for changes in water content. Maintaining its commitment to transparency, all data in Phenol-Explorer can be traced back to original sources. This latest version enables researchers to more accurately estimate polyphenol exposure from dietary surveys, furthering our understanding of these important compounds in human health.\n\nLicense: Freely available resource for non commercial use",
+      "url": "http://phenol-explorer.eu",
+      "@id": "CNPC0036"
+    },
+    {
+      "@type": "DataCatalog",
+      "name": "TCMDB-Taiwan (Traditional Chinese Medicine database)",
+      "additionalType": "collection",
+      "description": "TCM Database@Taiwan is a groundbreaking resource in the field of computer-aided drug design, focusing on traditional Chinese medicine. This free, web-based database addresses the previous lack of a comprehensive 3D small molecular structure database for TCM compounds. It contains a vast collection of pure compounds isolated from TCM ingredients, offering both 2D and 3D formats for download and virtual screening. The database features advanced search options, allowing users to query based on molecular properties, substructures, TCM ingredients, and classifications. Developed through extensive volunteer efforts over several years, TCM Database@Taiwan represents a significant step towards modernizing traditional Chinese medicine. It provides researchers worldwide with easy access to a wealth of TCM compound information, facilitating the discovery of novel lead compounds and advancing the integration of traditional Chinese medicine with modern pharmaceutical research methods.\n\nLicense: Traditional Chinese Medicine Database @ Taiwan Copyright \u00a9 2010 All Rights Reserved.",
+      "url": "http://tcm.cmu.edu.tw",
+      "@id": "CNPC0045"
+    },
+    {
+      "@type": "DataCatalog",
+      "name": "Australian natural products",
+      "additionalType": "collection",
+      "description": "The ongoing enhancement of the \"Phytochemistry of Australian Plants\" database, originally compiled by David Collins and Don McGilvery, represents a significant advancement in the field of natural product chemistry. This comprehensive resource now incorporates a wealth of information, including chemical structures, bibliographic references, and species names, all linked to persistent identifiers. These identifiers connect to the relevant scientific literature and the Atlas of Living Australia (ALA), providing users with access to detailed geographical distribution data. The current curation effort has substantially improved the database's utility and accessibility. Approximately 80% of the references now include DOIs, ISBNs, or ISSNs, ensuring easier location and verification of source materials. Furthermore, all species and genera entries are now associated with persistent identifiers linking to the ALA or other authoritative datasets. Notably, about 70% of the chemical structures have been validated and are presented in SMILES format, enhancing the database's value for computational chemistry and cheminformatics applications.",
+      "url": "https://data.csiro.au/collection/csiro%3A58665v4",
+      "@id": "CNPC0055"
+    },
+    {
+      "@type": "DataCatalog",
+      "name": "ANPDB",
+      "additionalType": "collection",
+      "description": "The African Natural Products Database (ANPDB) is a comprehensive collection of natural products extracted from African flora. This database combines information from various regions of Africa, currently including the Northern African Natural Products Database and the Eastern African Natural Products Database. ANPDB stands as the largest repository of natural products isolated from native African organisms, covering a wide range of sources including plants, microorganisms, animals, and marine life. The database provides detailed information on each compound, including names, molecular structures, source organisms, references, biological activities, and modes of action when available. Users can access ANPDB through various search options, such as compound names, chemical structures, organisms, or keywords. Additionally, the database offers region-specific data access and allows for downloading of chemical structures for virtual screening experiments. ANPDB serves as a valuable resource for researchers exploring the potential of African natural products in drug discovery and development, and it is freely accessible to the public.\n\nLicense: This database is freely accessible. Terms and rights are at the sole discretion of the prospective user, and as agreed with the scientific author(s) or publishing house.",
+      "url": "https://african-compounds.org/anpdb/",
+      "@id": "CNPC0057"
+    },
+    {
+      "@type": "DataCatalog",
+      "name": "Latin America dataset",
+      "additionalType": "collection",
+      "description": "The number of databases of natural products (NPs) has increased substantially. Latin America is extraordinarily rich in biodiversity, enabling the identification of novel NPs, which has encouraged both the development of databases and the implementation of those that are being created or are under development. In a collective effort from several Latin American countries, herein we introduce the first version of the Latin American Natural Products Database (LANaPDB), a public compound collection that gathers the chemical information of NPs contained in diverse databases from this geographical region. The current version of LANaPDB unifies the information from six countries and contains 12,959 chemical structures. The structural classification showed that the most abundant compounds are the terpenoids (63.2%), phenylpropanoids (18%) and alkaloids (11.8%). From the analysis of the distribution of properties of pharmaceutical interest, it was observed that many LANaPDB compounds satisfy some drug-like rules of thumb for physicochemical properties. The concept of the chemical multiverse was employed to generate multiple chemical spaces from two different fingerprints and two dimensionality reduction techniques. Comparing LANaPDB with FDA-approved drugs and the major open-access repository of NPs, COCONUT, it was concluded that the chemical space covered by LANaPDB completely overlaps with COCONUT and, in some regions, with FDA-approved drugs. LANaPDB will be updated, adding more compounds from each database, plus the addition of databases from other Latin American countries.\n\nLicense: Data available on GitHub no license provided.",
+      "url": "https://github.com/alexgoga21/LaNaPDB",
+      "@id": "CNPC0061"
+    }
+  ],
+  "about": {
+    "@type": "MolecularEntity",
+    "@id": "CNP0218028.0",
+    "dct:conformsTo": {
+      "@type": "CreativeWork",
+      "@id": "https://bioschemas.org/profiles/MolecularEntity/0.5-RELEASE"
+    },
+    "name": "naringenin",
+    "url": "https://coconut.naturalproducts.net/compound/CNP0218028.0",
+    "inChI": "InChI=1S/C15H12O5/c16-9-3-1-8(2-4-9)13-7-12(19)15-11(18)5-10(17)6-14(15)20-13/h1-6,13,16-18H,7H2",
+    "inChIKey": "FTVWIRXFELQLPI-UHFFFAOYSA-N",
+    "iupacName": "5,7-dihydroxy-2-(4-hydroxyphenyl)chroman-4-one",
+    "molecularFormula": "C15H12O5",
+    "molecularWeight": 272.26,
+    "monoisotopicMolecularWeight": 272.06847,
+    "smiles": "O=C1CC(C2=CC=C(O)C=C2)OC2=CC(O)=CC(O)=C12",
+    "alternateName": {
+      "0": "4',5,7-Trihydroxyflavanone",
+      "1": "67604-48-2",
+      "2": "5,7-Dihydroxy-2-(4-hydroxyphenyl)chroman-4-one",
+      "3": "(+/-)-Naringenin",
+      "5": "naringetol",
+      "6": "93602-28-9",
+      "7": "rac Naringenin",
+      "8": "( inverted exclamation markA)-Naringenin",
+      "9": "(+)-naringenin",
+      "10": "5,7-dihydroxy-2-(4-hydroxyphenyl)-2,3-dihydrochromen-4-one",
+      "11": "CHEMBL32571",
+      "12": "MLS000028739",
+      "13": "MLS000738094",
+      "14": "CHEBI:50202",
+      "15": "5,7-dihydroxy-2-(4-hydroxyphenyl)-3,4-dihydro-2H-1-benzopyran-4-one",
+      "16": "NSC11855",
+      "17": "NSC34875",
+      "18": "(R,S)-Naringenin",
+      "19": "MFCD00006844",
+      "20": "SMR000059039",
+      "21": "Flavanone,5,7-trihydroxy-",
+      "22": "BE-14348A",
+      "23": "Narngenn",
+      "24": "Naringenin?",
+      "25": "CCRIS 8135",
+      "26": "4H-1-Benzopyran-4-one,3-dihydro-5,7-dihydroxy-2-(4-hydroxyphenyl)-",
+      "27": "Naringenin (NAR)",
+      "28": "Prestwick_531",
+      "29": "(??)-Naringenin",
+      "30": "EINECS 266-769-1",
+      "31": "Opera_ID_106",
+      "32": "Prestwick0_000466",
+      "33": "(R,S)-Naringenin 1000 microg/mL in Acetone",
+      "34": "Oprea1_194140",
+      "35": "SCHEMBL20571",
+      "36": "BSPBio_000572",
+      "37": "MLS001146907",
+      "38": "SPBio_002511",
+      "39": "BPBio1_000630",
+      "40": "MEGxp0_000358",
+      "41": "SCHEMBL1934259",
+      "42": "SCHEMBL25894738",
+      "43": "ACon1_000582",
+      "44": "BDBM19461",
+      "45": "GTPL10298",
+      "46": "DTXSID50274239",
+      "47": "(+/-)-Naringenin, >=95%",
+      "48": "HMS1569M14",
+      "49": "HMS2096M14",
+      "50": "HMS2231O18",
+      "51": "HMS3352B08",
+      "52": "HMS3373N07",
+      "53": "HMS3656G15",
+      "54": "Naringenin, natural (US), 98%",
+      "55": "BCP31780",
+      "56": "MFCD00870553",
+      "57": "NSC815094",
+      "58": "AKOS015895052",
+      "59": "(+/-)-Naringenin, analytical standard",
+      "60": "CS-W012357",
+      "61": "HY-W011641",
+      "62": "KS-5142",
+      "63": "SB17305",
+      "64": "(+/-)-Naringenin, ~95% (HPCE)",
+      "65": "SMP1_000060",
+      "66": "NCGC00017346-02",
+      "67": "NCGC00095963-01",
+      "68": "AC-20273",
+      "69": "SY049933",
+      "70": "SY075819",
+      "71": "DB-057415",
+      "72": "N0072",
+      "73": "NS00003069",
+      "74": "EN300-717813",
+      "75": "S00279",
+      "76": "A867234",
+      "77": "J-523457",
+      "78": "Q-100521",
+      "79": "BRD-A94669766-001-02-6",
+      "80": "Q57826857",
+      "81": "Z1741982267",
+      "82": "EC19096C-4404-4A16-9BF9-92F9F358E005",
+      "83": "( )-Naringenin;   4?,5,7-Trihydroxyflavanone; H-1-benzopyran-4-one",
+      "84": "5,7-Dihydroxy-2-(4-hydroxyphenyl)-2,3-dihydro-4H-chromen-4-one, (S)- #",
+      "85": "(+/-)-2,3-Dihydro-5,7-dihydroxy-2-(4-hydroxyphenyl)-4H-1-benzopyran-4- one",
+      "86": "Naringenin fructoside",
+      "87": [
+        "67604-48-2",
+        "93602-28-9"
+      ]
+    },
+    "taxonomicRange": [
+      "Solanum lycopersicum",
+      "Citrus reticulata",
+      "Crocus sativus",
+      "Citrus unshiu",
+      "Citrus sinensis",
+      "Citrus paradisi",
+      "Foeniculum vulgare",
+      "Trigonella foenum-graecum",
+      "Senna sophera",
+      "Citrullus lanatus",
+      "Aloe barbadensis",
+      "Chrysanthemum morifolium",
+      "Centaurea calcitrapa",
+      "Citrus aurantium",
+      "Citruslimonum",
+      "Rhododendron dauricum",
+      "Citrus sp.",
+      "Citrus maxima",
+      "Lespedeza cyrtobotrya",
+      "Sophora japonica",
+      "Humulus lupulus",
+      "Dendrobium moniliforme",
+      "Smilax glabra",
+      "Dendrobium nobile",
+      "Citrus grandis",
+      "Citrus limon",
+      "Glycyrrhiza uralensis",
+      "Garcinia multiflora",
+      "Vitex negundo",
+      "Prunus avium",
+      "Prunus mume",
+      "Glycyrrhiza inflata",
+      "Artemisia absinthium",
+      "Glycyrrhiza glabra",
+      "Scutellaria barbata",
+      "Lysimachia christinae",
+      "Desmodium styracifolium",
+      "Thymus vulgaris",
+      "Zingiber officinale",
+      "Brosimum acutifolium",
+      "Prunus yedoensis",
+      "Smilax china",
+      "Dalbergia odorifera",
+      "Anacardium occidentale",
+      "Prunus persica",
+      "Paeonia lactiflora",
+      "Solanum nigrum",
+      "Glycyrrhiza sp.",
+      "Dalbergia parviflora",
+      "Vigna angularis",
+      "Prunus davidiana",
+      "Chrysanthemum x morifolium",
+      "Aloe vera",
+      "Spatholobus suberectus",
+      "Helichrysum sp.",
+      "Typha angustifolia",
+      "Ageratina havanensis",
+      "Xanthorrhoea australis",
+      "Dendrobium candidum",
+      "Helichrysum arenarium",
+      "Streptomyces clavuligerus",
+      "Euonymus alatus",
+      "Maclura tricuspidata",
+      "Euphorbia amygdaloides",
+      "Thymus sp.",
+      "Pistacia vera",
+      "Thymus quinquecostatus",
+      "Citrus natsudaidai",
+      "Rhynchosia beddomei",
+      "Hedysarum polybotrys",
+      "Alpinia katsumadai",
+      "Cirsium setosum",
+      "Euphorbia hirta",
+      "Dendrobium loddigesii",
+      "Xanthorrhoea preissii",
+      "Prunus dulcis",
+      "Erigeron breviscapus",
+      "Inula sp.",
+      "Artemisia glutinosa",
+      "Centaurea sp.",
+      "Dendrobium chrysanthum",
+      "Acacia sp.",
+      "Helichrysum cephaloideum",
+      "Drynaria fortunei",
+      "Senecio isatideus",
+      "Corymbia torelliana",
+      "Xanthorrhoea resinosa",
+      "Breea segeta",
+      "Citrus aurantiifolia",
+      "Citrus trifoliata",
+      "Helichrysum graveolens",
+      "Paeonia rockii",
+      "Fallopia multiflora",
+      "Maclura cochinchinensis",
+      "Dendrobium fimbriatum",
+      "Prunus serrulata var. spontanea",
+      "Persicaria orientalis",
+      "A new engineered strain of Yarrowia lipolytica [n.a.]",
+      "A new engineered strain of Saccharomyces cerevisiae [n.a.]",
+      "Daphne aurantiaca",
+      "Typha orientalis",
+      "Dendrobium chrysotoxum",
+      "Senecio adenophyllus",
+      "Escherichia coli + Escherichia coli coculture",
+      "Camellia sinensis var. assamica (masters) kitamura",
+      "Turpinia arguta",
+      "Salix sp.",
+      "Dendrobium catenatum",
+      "Tanacetum sp.",
+      "A new engineered strain of Saccharomyces cerevisiae BY-OA [CaCYP716C49]",
+      "Cadophora gregata",
+      "A new engineered strain of Schizosaccharomyces pombe ARC010-1 [CpFAH12]",
+      "Saccharomyces cerevisiae + Saccharomyces cerevisiae coculture",
+      "Corynebacterium glutamicum Sorn10 [argR argF argCJBD]",
+      "A new engineered strain of Saccharomyces cerevisiae [SmFPS AtSQS2 AtSQE2]",
+      "A new engineered strain of Saccharomyces cerevisiae [GFP; EcCFS]",
+      "Corynebacterium crenatum CCM02 [putP]",
+      "Corynebacterium glutamicum CgS1/pEC-SB-rhtA [hemA RhtA]",
+      "Escherichia coli + Saccharomyces cerevisiae coculture",
+      "Saccharomyces cerevisiae + Escherichia coli",
+      "Pichia pastoris GSA-Aor-OCH1 [OCH1 \u221a\u00c9\u221a\u00c7\u00ac\u2264-galactosidase gene]",
+      "Pterocarpus sp.",
+      "Phyllanthus",
+      "Trifoliate orange",
+      "Citrus \u00d7 deliciosa",
+      "pomelo",
+      "Dendrobium officinale",
+      "Artemisia obtusiloba var. glabra",
+      "Artemisia crithmifolia",
+      "Drynaria roosii",
+      "Mandevilla pavonii",
+      "Dalbergia forbesii",
+      "Centaurea pallescens",
+      "Centaurea hyalolepis",
+      "Prunus lycioides",
+      "Prunus serrulata f. spontanea",
+      "Prunus itosakura",
+      "Broussonetia",
+      "Centaurea",
+      "Prunus campanulata",
+      "Intsia",
+      "Dendrobium trigonopus",
+      "Dendrobium longicornu",
+      "Silybum sp.",
+      "Lippia sp.",
+      "Cochlospermum sp.",
+      "Equisetum sp.",
+      "Eriodictyon sp.",
+      "Smilax Bracteata"
+    ],
+    "additionalProperty": [
+      {
+        "@type": "PropertyValue",
+        "name": "Annotation level",
+        "value": 5
+      },
+      {
+        "@type": "PropertyValue",
+        "name": "Total atom count",
+        "value": 32
+      },
+      {
+        "@type": "PropertyValue",
+        "name": "Aromatic rings count",
+        "value": 2
+      },
+      {
+        "@type": "PropertyValue",
+        "name": "QED drug likeliness",
+        "value": "0.74"
+      },
+      {
+        "@type": "PropertyValue",
+        "name": "Formal charge",
+        "value": 0
+      },
+      {
+        "@type": "PropertyValue",
+        "name": "Contains sugar",
+        "value": false
+      },
+      {
+        "@type": "PropertyValue",
+        "name": "NP likeness",
+        "value": "1.76"
+      },
+      {
+        "@type": "PropertyValue",
+        "name": "Chemical class",
+        "value": "Flavonoids"
+      },
+      {
+        "@type": "PropertyValue",
+        "name": "Chemical sub class",
+        "value": "Flavans"
+      },
+      {
+        "@type": "PropertyValue",
+        "name": "Chemical super class",
+        "value": "Phenylpropanoids and polyketides"
+      },
+      {
+        "@type": "PropertyValue",
+        "name": "Geographic location",
+        "value": [
+          "El Salvador",
+          "Australia"
+        ]
+      }
+    ]
+  },
+  "citation": [
+    {
+      "@type": "CreativeWork",
+      "headline": "Naringenin induces apoptosis through downregulation of Akt and caspase-3 activation in human leukemia THP-1 cells.",
+      "author": "Park JH, Jin CY, Lee BK, Kim GY, Choi YH, Jeong YK.",
+      "@id": "10.1016/j.fct.2008.09.056"
+    },
+    {
+      "@type": "CreativeWork",
+      "headline": "Naringenin reduces tumor size and weight lost in N-methyl-N'-nitro-N-nitrosoguanidine-induced gastric carcinogenesis in rats.",
+      "author": "Ekambaram G, Rajendran P, Magesh V, Sakthisekaran D.",
+      "@id": "10.1016/j.nutres.2007.12.002"
+    },
+    {
+      "@type": "CreativeWork",
+      "headline": "Widely targeted metabolomics based on large-scale MS/MS data for elucidating metabolite accumulation patterns in plants.",
+      "author": "Sawada Y, Akiyama K, Sakata A, Kuwahara A, Otsuki H, Sakurai T, Saito K, Hirai MY.",
+      "@id": "10.1093/pcp/pcn183"
+    },
+    {
+      "@type": "CreativeWork",
+      "headline": "Systematic pathway engineering of Corynebacterium glutamicum S9114 for L-ornithine production.",
+      "author": "Zhang B, Yu M, Zhou Y, Li Y, Ye BC.",
+      "@id": "10.1186/s12934-017-0776-8"
+    },
+    {
+      "@type": "CreativeWork",
+      "headline": "Systematic assessment of <i>Pichia pastoris</i> system for optimized \u03b2 -galactosidase production.",
+      "author": "Sun H, Bankefa OE, Ijeoma IO, Miao L, Zhu T, Li Y.",
+      "@id": "10.1016/j.synbio.2017.04.001"
+    },
+    {
+      "@type": "CreativeWork",
+      "headline": "Rerouting of NADPH synthetic pathways for increased protopanaxadiol production in Saccharomyces cerevisiae.",
+      "author": "Kim JE, Jang IS, Sung BH, Kim SC, Lee JY.",
+      "@id": "10.1038/s41598-018-34210-3"
+    },
+    {
+      "@type": "CreativeWork",
+      "headline": "A New Strategy for Production of 5-Aminolevulinic Acid in Recombinant Corynebacterium glutamicum with High Yield.",
+      "author": "Yang P, Liu W, Cheng X, Wang J, Wang Q, Qi Q.",
+      "@id": "10.1128/AEM.00224-16"
+    },
+    {
+      "@type": "CreativeWork",
+      "headline": "Phytochemicals screening, antioxidant capacity and chemometric characterization of four edible flowers from Brazil.",
+      "author": "Barros RGC, Andrade JKS, Pereira UC, de Oliveira CS, Rafaella Ribeiro Santos Rezende Y, Oliveira Matos Silva T, Pedreira Nogueira J, Carvalho Gualberto N, Caroline Santos Araujo H, Narain N.",
+      "@id": "10.1016/j.foodres.2019.108899"
+    },
+    {
+      "@type": "CreativeWork",
+      "headline": "Some Constituents of the Resins of Xanthorrhoea preissii, australis and hastile",
+      "author": "AJ Birch, CJ Dahl",
+      "@id": "10.1071/ch9740331"
+    },
+    {
+      "@type": "CreativeWork",
+      "headline": "Chemical constituents of kino extract from Corymbia torelliana.",
+      "author": "Nobakht M, Grkovic T, Trueman SJ, Wallace HM, Katouli M, Quinn RJ, Brooks PR.",
+      "@id": "10.3390/molecules191117862"
+    },
+    {
+      "@type": "CreativeWork",
+      "headline": "Molecular genetics of naringenin biosynthesis, a typical plant secondary metabolite produced by Streptomyces clavuligerus.",
+      "author": "\u00c1lvarez-\u00c1lvarez R, Botas A, Albillos SM, Rumbero A, Mart\u00edn JF, Liras P.",
+      "@id": "10.1186/S12934-015-0373-7"
+    },
+    {
+      "@type": "CreativeWork",
+      "headline": "Chemical constituents from Dendrobium densiflorum",
+      "author": "Chengqi Fan, Wei Wang, Yiping Wang, Guowei Qin, Weimin Zhao",
+      "@id": "10.1016/S0031-9422(01)00168-6"
+    },
+    {
+      "@type": "CreativeWork",
+      "headline": "Some Constituents of the Resins of Xanthorrhoea preissii, australis and hastile",
+      "author": "AJ Birch, CJ Dahl",
+      "@id": "10.1071/CH9740331"
+    },
+    {
+      "@type": "CreativeWork",
+      "headline": "Melanin synthesis inhibitors from Lespedeza floribunda.",
+      "author": "Mori-Hongo M, Takimoto H, Katagiri T, Kimura M, Ikeda Y, Miyase T.",
+      "@id": "10.1021/NP800395J"
+    },
+    {
+      "@type": "CreativeWork",
+      "headline": "Acutifolins A-F, a new flavan-derived constituent and five new flavans from Brosimum acutifolium.",
+      "author": "Takashima J, Ohsaki A.",
+      "@id": "10.1021/NP010389J"
+    },
+    {
+      "@type": "CreativeWork",
+      "headline": "[Naturally occurring terpene derivatives. XXII. A new azulene from Helichrysum bracteatum (Vent.) Willd].",
+      "author": "Bohlmann F, Zdero C.",
+      "@id": "10.1002/CBER.19731060432"
+    },
+    {
+      "@type": "CreativeWork",
+      "headline": "5,7,3\u2032,4\u20325\u2032-pentahydroxyflavanone in the bracts of helichrysum bracteatum",
+      "author": "Gert Forkmann",
+      "@id": "10.1515/ZNC-1983-11-1201"
+    },
+    {
+      "@type": "CreativeWork",
+      "headline": "Polyacetylenverbindungen, 223. \u00dcber die Inhaltsstoffe von <i>Chrysanthemum crassifolium</i> (Lange) P. Fourn",
+      "author": "Ferdinand Bohlmann, Christa Zdero, Jean Kocur",
+      "@id": "10.1002/CBER.19731061202"
+    },
+    {
+      "@type": "CreativeWork",
+      "headline": "Ein neues cis,cis-germacrolid aus Chrysanthemum poteriifolium",
+      "author": "Ferdinand Bohlmann, Dorothea Ehlers",
+      "@id": "10.1016/0031-9422(77)83035-5"
+    },
+    {
+      "@type": "CreativeWork",
+      "headline": "High-performance liquid chromatography methods for the analysis of adrenergic amines and flavanones in Citrus aurantium L. var. amara.",
+      "author": "Pellati F, Benvenuti S, Melegari M.",
+      "@id": "10.1002/PCA.771"
+    },
+    {
+      "@type": "CreativeWork",
+      "headline": "Composition and inheritance of flavanones in citrus fruit",
+      "author": "R.F. Albach, G.H. Redman",
+      "@id": "10.1016/S0031-9422(00)85805-7"
+    },
+    {
+      "@type": "CreativeWork",
+      "headline": "Guaiane dimers and germacranolide from Artemisia caruifolia.",
+      "author": "Ma C, Nakamura N, Hattori M, Zhu S, Komatsu K.",
+      "@id": "10.1021/NP000005+"
+    },
+    {
+      "@type": "CreativeWork",
+      "headline": "Nat\u00fcrlich vorkommende Terpenderivate, XXVI. \u00dcber die Inhaltsstoffe von\n            <i>Artemisia fragrans</i>\n            Willd",
+      "author": "Ferdinand Bohlmann, Christa Zdero, Ursula Faass",
+      "@id": "10.1002/CBER.19731060919"
+    },
+    {
+      "@type": "CreativeWork",
+      "headline": "Nutritional Composition, Bioactive Compounds and Antioxidant Activity of Wild Edible Flowers Consumed in Semiarid Regions of Mexico.",
+      "author": "Pinedo-Espinoza JM, Guti\u00e9rrez-Tlahque J, Santiago-Saenz YO, Aguirre-Mancilla CL, Reyes-Fuentes M, L\u00f3pez-Palestina CU.",
+      "@id": "10.1007/S11130-020-00822-2"
+    },
+    {
+      "@type": "CreativeWork",
+      "headline": "Antioxidant chalcone glycosides and flavanones from Maclura (Chlorophora) tinctoria.",
+      "author": "Cioffi G, Morales Escobar L, Braca A, De Tommasi N.",
+      "@id": "10.1021/NP030127C"
+    },
+    {
+      "@type": "CreativeWork",
+      "headline": "Antifungal Stress Compounds from Adzuki Bean,<i>Vigna angularis</i>,Treated with<i>Cephalosporium gregatum</i>Type B",
+      "author": "Naoki Abe, Hiroji Sato, Sadao Sakamura",
+      "@id": "10.1080/00021369.1987.10868021"
+    },
+    {
+      "@type": "CreativeWork",
+      "headline": "Flavonoids and a prenylated xanthone from Cudrania cochinchinensis var. gerontogea",
+      "author": "Cheng-Hsiung Chang, Chun-Ching Lin, Shigetosfi Kadota, Masao Hattori, Tsuneo Namba",
+      "@id": "10.1016/0031-9422(95)00277-E"
+    },
+    {
+      "@type": "CreativeWork",
+      "headline": "Bitetrahydroanthracenes from flowers of Cassia torosa Cav.",
+      "author": "Kitanaka S, Takido M.",
+      "@id": "10.1248/CPB.42.2588"
+    },
+    {
+      "@type": "CreativeWork",
+      "headline": "Antioxidant phenylpropanoid glycosides from Smilax bracteata.",
+      "author": "Zhang L, Liao CC, Huang HC, Shen YC, Yang LM, Kuo YH.",
+      "@id": "10.1016/J.PHYTOCHEM.2008.01.002"
+    },
+    {
+      "@type": "CreativeWork",
+      "headline": "Dalbergia species. Part IX. Phytochemical examination of Dalbergia stevensonii standl",
+      "author": "Dervilla M. X. Donnelly, John C. Thompson, W. B. Whalley, Saboor Ahmad",
+      "@id": "10.1039/P19730001737"
+    },
+    {
+      "@type": "CreativeWork",
+      "headline": "Phenylpropanoid and flavonoids from osteoprotective fraction of Drynaria fortunei.",
+      "author": "Wang XL, Wang NL, Gao H, Zhang G, Qin L, Wong MS, Yao XS.",
+      "@id": "10.1080/14786410902991860"
+    },
+    {
+      "@type": "CreativeWork",
+      "headline": "Flavonoids of the epigeal part of Glycyrrhiza glabra",
+      "author": "\ufffd. Kh. Batirov, F. Kiyamitdinova, V. M. Malikov",
+      "@id": "10.1007/BF00574601"
+    },
+    {
+      "@type": "CreativeWork",
+      "headline": "Flavonoids from Daphne aurantiaca and their inhibitory activities against nitric oxide production.",
+      "author": "Liang S, Tian JM, Feng Y, Liu XH, Xiong Z, Zhang WD.",
+      "@id": "10.1248/CPB.59.653"
+    },
+    {
+      "@type": "CreativeWork",
+      "headline": "Chemical constituents of Echites hirsuta (Apocynaceae).",
+      "author": "Chien MM, Svoboda GH, Schiff PL, Slatkin DJ, Knapp JE.",
+      "@id": "10.1002/JPS.2600680236"
+    },
+    {
+      "@type": "CreativeWork",
+      "headline": "Flavonoids from the heartwood of the Thai medicinal plant Dalbergia parviflora and their effects on estrogenic-responsive human breast cancer cells.",
+      "author": "Umehara K, Nemoto K, Matsushita A, Terada E, Monthakantirat O, De-Eknamkul W, Miyase T, Warashina T, Degawa M, Noguchi H.",
+      "@id": "10.1021/NP900676Y"
+    },
+    {
+      "@type": "CreativeWork",
+      "headline": "Flavone O- and C-glycosides of Rhynchosia beddomei",
+      "author": "Dama Adinarayana, Duvvuru Gunasekar, Otto Seligmann, Hildebert Wagner",
+      "@id": "10.1016/0031-9422(80)83211-0"
+    },
+    {
+      "@type": "CreativeWork",
+      "headline": "The flavonoid constituents of certain Centaurea species grown in Egypt",
+      "author": "Z.F. Ahmed, H. Rimpler, A.M. Rizk, F.M. Hammouda, S.I. Ismail",
+      "@id": "10.1016/S0031-9422(00)85282-6"
+    },
+    {
+      "@type": "CreativeWork",
+      "headline": "Inhaltsstoffe s\u00fcdamerikanischer Senecio-arten",
+      "author": "Ferdinand Bohlmann, Christa Zdero",
+      "@id": "10.1016/0031-9422(77)83033-1"
+    },
+    {
+      "@type": "CreativeWork",
+      "headline": "Chiral flavanones from Amygdalus lycioides Spach: structural elucidation and identification of TNFalpha inhibitors by bioactivity-guided fractionation.",
+      "author": "Gaggeri R, Rossi D, Christodoulou MS, Passarella D, Leoni F, Azzolina O, Collina S.",
+      "@id": "10.3390/MOLECULES17021665"
+    },
+    {
+      "@type": "CreativeWork",
+      "headline": "2-Methyl-2-hydroxymethylchromenes from Artemisia campestris subsp. glutinosa",
+      "author": "J.T. de Pascual, M.S. Gonzalez, M.R. Muriel, I.S. Bellido",
+      "@id": "10.1016/0031-9422(83)80171-X"
+    },
+    {
+      "@type": "CreativeWork",
+      "@id": "10.1016/S0031-9422(98)00180-0"
+    },
+    {
+      "@type": "CreativeWork",
+      "headline": "Antioxidant polyphenols from tart cherries (Prunus cerasus).",
+      "author": "Wang H, Nair MG, Strasburg GM, Booren AM, Gray JI.",
+      "@id": "10.1021/JF980936F"
+    },
+    {
+      "@type": "CreativeWork",
+      "headline": "<i>Dendrobium officinale</i> Kimura et Migo: A Review on Its Ethnopharmacology, Phytochemistry, Pharmacology, and Industrialization.",
+      "author": "Tang H, Zhao T, Sheng Y, Zheng T, Fu L, Zhang Y, Zhang Y.",
+      "@id": "10.1155/2017/7436259"
+    },
+    {
+      "@type": "CreativeWork",
+      "headline": "Flavonoids of Various Prunus Species. VI. The Flavonoids in the Wood of Prunus aequinoctialis, P. nipponica, P. Maximowiczii and P. avium",
+      "author": "Masao Hasegawa",
+      "@id": "10.1021/JA01564A056"
+    },
+    {
+      "@type": "CreativeWork",
+      "headline": "Chemical studies on the constituents of the chinese medicinal herb Euphorbia helioscopia L.",
+      "author": "Zhang W, Guo YW.",
+      "@id": "10.1248/CPB.54.1037"
+    },
+    {
+      "@type": "CreativeWork",
+      "headline": "Antifungal stress compounds from Adzuki bean, Vigna angularis, treated with Cephalosporium gregatum type B.",
+      "author": "Abe N, Sato H, Sakamura S.",
+      "@id": "10.1271/BBB1961.51.349"
+    },
+    {
+      "@type": "CreativeWork",
+      "headline": "Two new acylated flavanone glycosides from the leaves and branches of Phyllanthus emblica.",
+      "author": "Zhang YJ, Abe T, Tanaka T, Yang CR, Kouno I.",
+      "@id": "10.1248/CPB.50.841"
+    },
+    {
+      "@type": "CreativeWork",
+      "headline": "Aromatase inhibitors from Broussonetia papyrifera.",
+      "author": "Lee D, Bhat KP, Fong HH, Farnsworth NR, Pezzuto JM, Kinghorn AD.",
+      "@id": "10.1021/NP010288L"
+    },
+    {
+      "@type": "CreativeWork",
+      "headline": "Dihydrostilbene derivatives from Glycyrrhiza glabra leaves.",
+      "author": "Biondi DM, Rocco C, Ruberto G.",
+      "@id": "10.1021/NP050034Q"
+    },
+    {
+      "@type": "CreativeWork",
+      "headline": "Polyacetylenverbindungen, 216. \u00dcber weitere Inhaltsstoffe von <i>Centaurea ruthenica</i> Lam",
+      "author": "Ferdinand Bohlmann, Christa Zdero",
+      "@id": "10.1002/CBER.19731060707"
+    },
+    {
+      "@type": "CreativeWork",
+      "headline": "Flavonoids of Various Prunus Species. III. The Flavonoids in the Wood of Prunus campanulata",
+      "author": "Masao Hasegawa, Teruo Shirato",
+      "@id": "10.1021/JA01650A088"
+    },
+    {
+      "@type": "CreativeWork",
+      "headline": "Polyphenols of Intsia heartwoods",
+      "author": "William Edwin Hillis, Yoshikazu Yazaki",
+      "@id": "10.1016/0031-9422(73)80461-3"
+    },
+    {
+      "@type": "CreativeWork",
+      "headline": "Two novel bibenzyls from Dendrobium trigonopus.",
+      "author": "Hu JM, Chen JJ, Yu H, Zhao YX, Zhou J.",
+      "@id": "10.1080/10286020802133605"
+    },
+    {
+      "@type": "CreativeWork",
+      "headline": "Five new compounds from Dendrobium longicornu.",
+      "author": "Hu JM, Chen JJ, Yu H, Zhao YX, Zhou J.",
+      "@id": "10.1055/S-2008-1074492"
+    },
+    {
+      "@type": "CreativeWork",
+      "headline": "Flavonoids from Ageratina saltillensis",
+      "author": "Sanggong Yu, Nianbai Fang, Tom J. Mabry",
+      "@id": "10.1021/NP50048A063"
+    }
+  ],
+  "creator": {
+    "@type": "Organization",
+    "url": "https://coconut.naturalproducts.net/",
+    "name": "COCONUT - COlleCtion of Open Natural prodUcTs",
+    "contactPoint": {
+      "@type": "ContactPoint",
+      "contactType": "research inquiries",
+      "email": "info.coconut@uni-jena.de"
+    }
+  }
+}
