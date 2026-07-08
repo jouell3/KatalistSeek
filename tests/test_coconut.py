@@ -1,5 +1,12 @@
+import json
+from pathlib import Path
 import httpx
-from katalistseek.clients.coconut import is_natural_product
+from katalistseek.clients.coconut import is_natural_product, similar_molecules
+from katalistseek.provenance import Claim
+
+_FX = Path(__file__).parent / "fixtures"
+_SIM = json.loads((_FX / "coconut_similarity_naringenin.json").read_text())
+_REC = json.loads((_FX / "coconut_record.json").read_text())
 
 
 def _client(handler):
@@ -52,4 +59,34 @@ def test_hit_without_identifier_is_error():
     def handler(req):
         return httpx.Response(200, json={"data": {"data": [{"name": "no-id"}]}})
     out = is_natural_product("CCO", client=_client(handler))
+    assert "error" in out
+
+
+def test_similar_molecules_dedupes_and_wraps_provenance():
+    def handler(req):
+        if req.url.path.endswith("/api/search"):
+            return httpx.Response(200, json=_SIM)
+        return httpx.Response(200, json=_REC)  # bioschemas record for organisms
+    out = similar_molecules("C1C(OC2=CC(=CC(=C2C1=O)O)O)C3=CC=C(C=C3)O", client=_client(handler))
+    assert "error" not in out
+    assert out["shown"] == len(out["analogues"])
+    blocks = [a["block"] for a in out["analogues"]]
+    assert len(blocks) == len(set(blocks))                 # deduped
+    a0 = out["analogues"][0]
+    assert isinstance(a0["analogue"], Claim) and a0["analogue"].label == "grounded"
+    assert a0["analogue"].provenance.source == "COCONUT"
+    assert isinstance(a0["organisms"], list)
+
+
+def test_similar_molecules_respects_max_analogues():
+    def handler(req):
+        if req.url.path.endswith("/api/search"):
+            return httpx.Response(200, json=_SIM)
+        return httpx.Response(200, json=_REC)
+    out = similar_molecules("C1C(OC2=CC(=CC(=C2C1=O)O)O)C3=CC=C(C=C3)O", max_analogues=3, client=_client(handler))
+    assert out["shown"] <= 3
+
+
+def test_similar_molecules_error_on_bad_target():
+    out = similar_molecules("not-a-smiles((", client=_client(lambda r: httpx.Response(200, json={})))
     assert "error" in out

@@ -41,6 +41,7 @@ def run_mode1(name: str, client: httpx.Client | None = None,
     if "error" in rhea:
         out["message"] = f"Rhea retrieval failed: {rhea['error']}"
         return out
+    out["rhea_matches"] = rhea.get("matches", [])   # reused by the analogue tab for grounding
     producing = [m for m in rhea.get("matches", []) if m["direction"] == "produces"]
     if not producing:
         out["message"] = (f"Could not ground a curated reaction that PRODUCES '{name}' in Rhea. "

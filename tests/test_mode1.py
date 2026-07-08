@@ -98,6 +98,14 @@ def test_mode1_coconut_error_gate_on_fails_loudly():
     assert "unavailable" in msg or "cannot" in msg
 
 
+def test_mode1_result_carries_rhea_matches():
+    """Successful run must expose rhea_matches (a list) so the analogue tab can reuse them."""
+    out = run_mode1("test-compound", client=_client(_make_handler(_RHEA_PRODUCES)))
+    assert "rhea_matches" in out
+    assert isinstance(out["rhea_matches"], list)
+    assert len(out["rhea_matches"]) >= 1
+
+
 def test_mode1_refuses_when_name_unresolved():
     def handler(req):
         return httpx.Response(200, json={"PropertyTable": {"Properties": []}})

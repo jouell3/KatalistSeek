@@ -1,0 +1,283 @@
+{
+  "data": {
+    "current_page": 1,
+    "data": [
+      {
+        "identifier": "CNP0218028.1",
+        "canonical_smiles": "O=C1C[C@@H](C2=CC=C(O)C=C2)OC2=CC(O)=CC(O)=C12",
+        "annotation_level": 5,
+        "name": "naringenin",
+        "iupac_name": "(2~{S})-5,7-dihydroxy-2-(4-hydroxyphenyl)chroman-4-one",
+        "organism_count": 269,
+        "citation_count": 31,
+        "geo_count": 3,
+        "collection_count": 26,
+        "active": true
+      },
+      {
+        "identifier": "CNP0218028.2",
+        "canonical_smiles": "O=C1C[C@H](C2=CC=C(O)C=C2)OC2=CC(O)=CC(O)=C12",
+        "annotation_level": 4,
+        "name": "(R)-naringenin",
+        "iupac_name": "(2~{R})-5,7-dihydroxy-2-(4-hydroxyphenyl)chroman-4-one",
+        "organism_count": 229,
+        "citation_count": 0,
+        "geo_count": 1,
+        "collection_count": 13,
+        "active": true
+      },
+      {
+        "identifier": "CNP0218028.0",
+        "canonical_smiles": "O=C1CC(C2=CC=C(O)C=C2)OC2=CC(O)=CC(O)=C12",
+        "annotation_level": 5,
+        "name": "naringenin",
+        "iupac_name": "5,7-dihydroxy-2-(4-hydroxyphenyl)chroman-4-one",
+        "organism_count": 85,
+        "citation_count": 10,
+        "geo_count": 2,
+        "collection_count": 44,
+        "active": true
+      },
+      {
+        "identifier": "CNP0282355.2",
+        "canonical_smiles": "O=C1C[C@@H](C2=CC=C(O)C=C2)OC2=CC(O)=C(C3=C(O)C=C4O[C@H](C5=CC=C(O)C=C5)CC(=O)C4=C3O)C(O)=C12",
+        "annotation_level": 5,
+        "name": "Succedaneaflavanone",
+        "iupac_name": "(2~{S})-6-[(2~{S})-5,7-dihydroxy-2-(4-hydroxyphenyl)-4-oxo-chroman-6-yl]-5,7-dihydroxy-2-(4-hydroxyphenyl)chroman-4-one",
+        "organism_count": 1,
+        "citation_count": 1,
+        "geo_count": 0,
+        "collection_count": 2,
+        "active": true
+      },
+      {
+        "identifier": "CNP0175595.2",
+        "canonical_smiles": "O=C1C[C@H](C2=CC=CC=C2)OC2=CC(O)=CC(O)=C12",
+        "annotation_level": 5,
+        "name": "206660-42-6",
+        "iupac_name": "(2~{R})-5,7-dihydroxy-2-phenyl-chroman-4-one",
+        "organism_count": 39,
+        "citation_count": 2,
+        "geo_count": 1,
+        "collection_count": 9,
+        "active": true
+      },
+      {
+        "identifier": "CNP0282355.1",
+        "canonical_smiles": "O=C1C[C@@H](C2=CC=C(O)C=C2)OC2=CC(O)=C(C3=C(O)C=C4O[C@@H](C5=CC=C(O)C=C5)CC(=O)C4=C3O)C(O)=C12",
+        "annotation_level": 3,
+        "name": "",
+        "iupac_name": "(2~{S})-6-[(2~{R})-5,7-dihydroxy-2-(4-hydroxyphenyl)-4-oxo-chroman-6-yl]-5,7-dihydroxy-2-(4-hydroxyphenyl)chroman-4-one",
+        "organism_count": 1,
+        "citation_count": 0,
+        "geo_count": 0,
+        "collection_count": 2,
+        "active": true
+      },
+      {
+        "identifier": "CNP0175595.0",
+        "canonical_smiles": "O=C1CC(C2=CC=CC=C2)OC2=CC(O)=CC(O)=C12",
+        "annotation_level": 4,
+        "name": "68745-38-0",
+        "iupac_name": "5,7-dihydroxy-2-phenyl-chroman-4-one",
+        "organism_count": 8,
+        "citation_count": 0,
+        "geo_count": 1,
+        "collection_count": 32,
+        "active": true
+      },
+      {
+        "identifier": "CNP0175595.1",
+        "canonical_smiles": "O=C1C[C@@H](C2=CC=CC=C2)OC2=CC(O)=CC(O)=C12",
+        "annotation_level": 5,
+        "name": "Pinocembrin",
+        "iupac_name": "(2~{S})-5,7-dihydroxy-2-phenyl-chroman-4-one",
+        "organism_count": 331,
+        "citation_count": 19,
+        "geo_count": 4,
+        "collection_count": 24,
+        "active": true
+      },
+      {
+        "identifier": "CNP0282355.0",
+        "canonical_smiles": "O=C1CC(C2=CC=C(O)C=C2)OC2=CC(O)=C(C3=C(O)C=C4OC(C5=CC=C(O)C=C5)CC(=O)C4=C3O)C(O)=C12",
+        "annotation_level": 2,
+        "name": "6-[5,7-dihydroxy-2-(4-hydroxyphenyl)-4-oxo-2,3-dihydrochromen-6-yl]-5,7-dihydroxy-2-(4-hydroxyphenyl)-2,3-dihydrochromen-4-one",
+        "iupac_name": "6-[5,7-dihydroxy-2-(4-hydroxyphenyl)-4-oxo-chroman-6-yl]-5,7-dihydroxy-2-(4-hydroxyphenyl)chroman-4-one",
+        "organism_count": 0,
+        "citation_count": 0,
+        "geo_count": 0,
+        "collection_count": 6,
+        "active": true
+      },
+      {
+        "identifier": "CNP0129663.2",
+        "canonical_smiles": "O=C1C[C@@H](C2=CC(O)=CC(O)=C2)OC2=CC(O)=CC(O)=C12",
+        "annotation_level": 5,
+        "name": "160436-10-2",
+        "iupac_name": "(2~{S})-2-(3,5-dihydroxyphenyl)-5,7-dihydroxy-chroman-4-one",
+        "organism_count": 11,
+        "citation_count": 3,
+        "geo_count": 1,
+        "collection_count": 5,
+        "active": true
+      },
+      {
+        "identifier": "CNP0129663.1",
+        "canonical_smiles": "O=C1C[C@H](C2=CC(O)=CC(O)=C2)OC2=CC(O)=CC(O)=C12",
+        "annotation_level": 1,
+        "name": "",
+        "iupac_name": "(2~{R})-2-(3,5-dihydroxyphenyl)-5,7-dihydroxy-chroman-4-one",
+        "organism_count": 0,
+        "citation_count": 0,
+        "geo_count": 0,
+        "collection_count": 1,
+        "active": true
+      },
+      {
+        "identifier": "CNP0129663.0",
+        "canonical_smiles": "O=C1CC(C2=CC(O)=CC(O)=C2)OC2=CC(O)=CC(O)=C12",
+        "annotation_level": 5,
+        "name": "5,7,3',5'-Tetrahydroxyflavanone",
+        "iupac_name": "2-(3,5-dihydroxyphenyl)-5,7-dihydroxy-chroman-4-one",
+        "organism_count": 1,
+        "citation_count": 1,
+        "geo_count": 1,
+        "collection_count": 10,
+        "active": true
+      },
+      {
+        "identifier": "CNP0399460.0",
+        "canonical_smiles": "CC1=CC(O)=C2C(=O)CC(C3=CC=C(O)C=C3)OC2=C1",
+        "annotation_level": 2,
+        "name": "5-hydroxy-2-(4-hydroxyphenyl)-7-methyl-3,4-dihydro-2H-1-benzopyran-4-one",
+        "iupac_name": "5-hydroxy-2-(4-hydroxyphenyl)-7-methyl-chroman-4-one",
+        "organism_count": 0,
+        "citation_count": 0,
+        "geo_count": 0,
+        "collection_count": 2,
+        "active": true
+      },
+      {
+        "identifier": "CNP0399460.2",
+        "canonical_smiles": "CC1=CC(O)=C2C(=O)C[C@@H](C3=CC=C(O)C=C3)OC2=C1",
+        "annotation_level": 1,
+        "name": "",
+        "iupac_name": "(2~{S})-5-hydroxy-2-(4-hydroxyphenyl)-7-methyl-chroman-4-one",
+        "organism_count": 0,
+        "citation_count": 0,
+        "geo_count": 0,
+        "collection_count": 1,
+        "active": true
+      },
+      {
+        "identifier": "CNP0399460.1",
+        "canonical_smiles": "CC1=CC(O)=C2C(=O)C[C@H](C3=CC=C(O)C=C3)OC2=C1",
+        "annotation_level": 1,
+        "name": "",
+        "iupac_name": "(2~{R})-5-hydroxy-2-(4-hydroxyphenyl)-7-methyl-chroman-4-one",
+        "organism_count": 0,
+        "citation_count": 0,
+        "geo_count": 0,
+        "collection_count": 1,
+        "active": true
+      }
+    ],
+    "first_page_url": "/?page=1",
+    "from": 1,
+    "last_page": 12,
+    "last_page_url": "/?page=12",
+    "links": [
+      {
+        "url": null,
+        "label": "&laquo; Previous",
+        "page": null,
+        "active": false
+      },
+      {
+        "url": "/?page=1",
+        "label": "1",
+        "page": 1,
+        "active": true
+      },
+      {
+        "url": "/?page=2",
+        "label": "2",
+        "page": 2,
+        "active": false
+      },
+      {
+        "url": "/?page=3",
+        "label": "3",
+        "page": 3,
+        "active": false
+      },
+      {
+        "url": "/?page=4",
+        "label": "4",
+        "page": 4,
+        "active": false
+      },
+      {
+        "url": "/?page=5",
+        "label": "5",
+        "page": 5,
+        "active": false
+      },
+      {
+        "url": "/?page=6",
+        "label": "6",
+        "page": 6,
+        "active": false
+      },
+      {
+        "url": "/?page=7",
+        "label": "7",
+        "page": 7,
+        "active": false
+      },
+      {
+        "url": "/?page=8",
+        "label": "8",
+        "page": 8,
+        "active": false
+      },
+      {
+        "url": "/?page=9",
+        "label": "9",
+        "page": 9,
+        "active": false
+      },
+      {
+        "url": "/?page=10",
+        "label": "10",
+        "page": 10,
+        "active": false
+      },
+      {
+        "url": "/?page=11",
+        "label": "11",
+        "page": 11,
+        "active": false
+      },
+      {
+        "url": "/?page=12",
+        "label": "12",
+        "page": 12,
+        "active": false
+      },
+      {
+        "url": "/?page=2",
+        "label": "Next &raquo;",
+        "page": 2,
+        "active": false
+      }
+    ],
+    "next_page_url": "/?page=2",
+    "path": "/",
+    "per_page": 100,
+    "prev_page_url": null,
+    "to": 99,
+    "total": 1114
+  }
+}

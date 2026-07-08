@@ -63,6 +63,13 @@ def _side_chebis(html_side: str) -> set[str]:
     return {"CHEBI:" + m for m in re.findall(r'data-molid="chebi:(\d+)"', html_side or "")}
 
 
+def _sides_chebis(htmlequation: str):
+    parts = (htmlequation or "").split(" = ")
+    if len(parts) != 2:
+        return set(), set()
+    return _side_chebis(parts[0]), _side_chebis(parts[1])
+
+
 def _direction(htmlequation: str, targets: set[str]) -> str:
     parts = (htmlequation or "").split(" = ")
     if len(parts) != 2:
@@ -126,10 +133,12 @@ def query_rhea(smiles: str, client: httpx.Client | None = None) -> dict:
                 direction = _direction(rx.get("htmlequation"), target_set)
                 enzymes = _enzymes_for_rhea(num, client=client)
                 ec_claim = reaction_ec(num, client=client)
+                left_chebis, right_chebis = _sides_chebis(rx.get("htmlequation"))
                 matches.append({
                     "rhea_id": rhea_id, "rhea_url": rhea_url,
                     "equation": rx.get("equation"), "direction": direction,
                     "ec": ec_claim, "enzymes": enzymes,
+                    "left_chebis": left_chebis, "right_chebis": right_chebis,
                 })
         matches.sort(key=lambda m: m["direction"] != "produces")  # produces first
         return {"query": smiles, "molecule_chebi": variants[0],

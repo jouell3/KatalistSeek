@@ -5,7 +5,7 @@ from __future__ import annotations
 import httpx
 from rdkit import Chem
 from ..http import post_json, get_json
-from ..provenance import Provenance, now_iso
+from ..provenance import Provenance, Claim, now_iso
 
 _SEARCH = "https://coconut.naturalproducts.net/api/search"
 _RECORD = "https://coconut.naturalproducts.net/api/schemas/bioschemas/{cid}"
@@ -48,3 +48,38 @@ def is_natural_product(smiles: str, client: httpx.Client | None = None) -> dict:
     except Exception:
         pass  # a search hit still stands even if the detail fetch fails
     return out
+
+
+def similar_molecules(smiles: str, *, page_limit: int = 100, max_analogues: int | None = None,
+                      client: httpx.Client | None = None) -> dict:
+    """COCONUT Tanimoto-similar natural products, deduped by connectivity (drops the target's
+    own stereoisomers/salts). COCONUT caps limit at 100/page and returns no score; results are
+    most-similar-first. Fetches producing organisms per surviving analogue."""
+    tblock = _connectivity_block(smiles)
+    if tblock is None:
+        return {"error": f"could not parse target molecule: {smiles!r}"}
+    try:
+        resp = post_json(_SEARCH, {"query": smiles, "type": "similarity", "limit": page_limit}, client=client)
+    except Exception as e:
+        return {"error": f"COCONUT similarity unavailable: {e}"}
+    data = resp.get("data") or {}
+    hits = data.get("data") or []
+    out, seen = [], {tblock}
+    for h in hits:
+        block = _connectivity_block(h.get("canonical_smiles"))
+        cid = h.get("identifier")
+        if block is None or block in seen or not cid:
+            continue
+        seen.add(block)
+        prov = Provenance("COCONUT", f"COCONUT:{cid}", _RECORD_URL.format(cid=cid), now_iso())
+        out.append({"analogue": Claim(cid, "grounded", prov), "smiles": h.get("canonical_smiles"),
+                    "name": h.get("name"), "organisms": [], "block": block})
+        if max_analogues and len(out) >= max_analogues:
+            break
+    for a in out:  # producing organisms per analogue (a search hit stands even if this fails)
+        try:
+            rec = get_json(_RECORD.format(cid=a["analogue"].value), client=client)
+            a["organisms"] = [o for o in ((rec.get("about") or {}).get("taxonomicRange") or []) if o][:ORG_CAP]
+        except Exception:
+            pass
+    return {"analogues": out, "total": data.get("total"), "shown": len(out)}
