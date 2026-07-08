@@ -66,6 +66,7 @@ def _render_homologues():
                 "full": None,
                 "sp_err": None,
                 "full_err": None,
+                "started": time.time(),
             }
             st.session_state["blast"] = bs
         except Exception as e:
@@ -86,6 +87,11 @@ def _render_homologues():
                     )
                 elif status in ("ERROR", "FAILURE", "NOT_FOUND"):
                     bs[err_key] = f"{phase} search {status}"
+                elif time.time() - bs["started"] > blast._MAX_WAIT:
+                    # Fail loud, don't spin forever: a stuck or unknown-status job
+                    # (RUNNING/QUEUED/unexpected) resolves to a rendered timeout warning.
+                    bs[err_key] = (f"{phase} search timed out after "
+                                   f"{int(blast._MAX_WAIT)}s (last status: {status})")
             except Exception as e:
                 bs[err_key] = f"{phase} search failed: {e}"
     st.session_state["blast"] = bs
