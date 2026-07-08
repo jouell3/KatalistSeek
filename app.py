@@ -4,7 +4,8 @@ import time
 from collections import OrderedDict
 import streamlit as st
 from katalistseek.core.modes import run_mode1, seed_from_mode1
-from katalistseek.serialize import dossier_to_dict, homologues_to_dict
+from katalistseek.serialize import dossier_to_dict, homologues_to_dict, analogues_to_dict
+from katalistseek.core.analogues import analogue_transformations
 from katalistseek.clients import blast
 from katalistseek.ui import draw_molecule, grounding_badge, natural_signal_badge, claim_link_md
 from katalistseek.depict import reaction_depiction
@@ -137,7 +138,53 @@ def _render_homologues():
         st.rerun()
 
 
-tab1, tab2 = st.tabs(["Mode 1 — grounded candidates", "Homologue expansion (BLAST)"])
+def _render_analogues():
+    raw = st.session_state.get("dossier_raw")
+    if not raw or not raw.get("smiles"):
+        st.info("Run Mode 1 first — analogue search needs the target structure.")
+        return
+    target = raw["smiles"].value
+    target_orgs = (raw.get("natural_signal") or {}).get("organisms") or []
+    n = st.slider("Max analogues to classify", 5, 100, 30,
+                  help="COCONUT top-100 (deduped) fed to the model; trim for latency on a local model.")
+    if not st.button("Find analogues & propose transformations", key="ana_run"):
+        return
+    with st.spinner("COCONUT similarity → transformation reasoning…"):
+        res = analogue_transformations(target, target_organisms=target_orgs,
+                                       target_rhea_matches=raw.get("rhea_matches"), max_analogues=n)
+    if "error" in res:
+        st.error(res["error"])
+        return
+    st.caption(f"Showing {res['shown']} distinct analogues of {res.get('total', '?')} above "
+               "COCONUT's similarity threshold. Transformations are inferred (model-proposed), "
+               "not curated facts.")
+    if res.get("reasoning_error"):
+        st.warning(f"Reasoning unavailable ({res['reasoning_error']}) — analogues shown without transformations.")
+    for a in analogues_to_dict(res["analogues"]):
+        with st.container(border=True):
+            cols = st.columns([1, 2])
+            with cols[0]:
+                img = draw_molecule(a["smiles"])
+                if img is not None:
+                    st.image(img, caption=a.get("name") or a["analogue"]["value"])
+            with cols[1]:
+                prov = a["analogue"]["provenance"]
+                st.markdown(f"**[{a['analogue']['value']}]({prov['url']})** — {a.get('name') or ''}")
+                t = a.get("transformation")
+                if t:
+                    badge = "grounded (Rhea)" if a["rhea"] else f"inferred · {t['reasoning']['model']}"
+                    arrow = "→ target" if t["direction"] == "target_is_product" else (
+                            "target →" if t["direction"] == "target_is_substrate" else "↔ target")
+                    st.markdown(f"**{t['reaction_class']}** ({arrow}) · _{badge}_")
+                    st.caption(t["rationale"])
+                if a["rhea"]:
+                    st.markdown(f"Curated: [{a['rhea']['rhea_id']}]({a['rhea']['rhea_url']}) — {a['rhea']['equation']}")
+                if a["organism_overlap"]:
+                    st.caption("Shared organism(s): " + ", ".join(a["organism_overlap"]))
+
+
+tab1, tab2, tab3 = st.tabs(["Mode 1 — grounded candidates", "Homologue expansion (BLAST)",
+                            "Analogues & transformations"])
 
 with tab1:
     # --- Target panel ---
@@ -224,3 +271,6 @@ with tab1:
 
 with tab2:
     _render_homologues()
+
+with tab3:
+    _render_analogues()

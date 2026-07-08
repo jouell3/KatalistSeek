@@ -1,6 +1,8 @@
 import json
+from dataclasses import dataclass
 from katalistseek.provenance import Provenance, Claim, now_iso
-from katalistseek.serialize import dossier_to_dict, homologues_to_dict
+from katalistseek.serialize import dossier_to_dict, homologues_to_dict, analogues_to_dict
+from katalistseek.core.analogues import AnalogueTransformation, Transformation
 
 
 def test_provenance_to_dict():
@@ -54,3 +56,17 @@ def test_homologues_to_dict_strips_claim_objects():
     assert out[0]["accession"] == {"value": "P1", "label": "grounded",
                                    "provenance": prov.to_dict()}
     assert out[0]["identity"] == 99.0
+
+
+def test_analogues_to_dict_strips_claims_and_dataclasses():
+    prov = Provenance("COCONUT", "COCONUT:CNP1", "u/CNP1", "t")
+    tr = Transformation("either", "oxidation", "loses H2", True,
+                        Claim("oxidation", "inferred", None),
+                        {"backend": "ollama", "model": "gemma4:31b", "at": "t", "delta_summary": "d"})
+    item = AnalogueTransformation(Claim("CNP1", "grounded", prov), "CC=O", "acetaldehyde", None,
+                                  ["Zymomonas"], [], {"summary": "d"}, tr, None, "inferred")
+    out = analogues_to_dict([item])
+    assert out[0]["analogue"] == {"value": "CNP1", "label": "grounded", "provenance": prov.to_dict()}
+    assert out[0]["transformation"]["reaction_class"] == "oxidation"
+    assert out[0]["transformation"]["claim"]["label"] == "inferred"
+    assert out[0]["label"] == "inferred"
