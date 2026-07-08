@@ -2,7 +2,7 @@ import httpx
 import gemmi
 from katalistseek.core.pocket import (
     _plddt_by_position, _transfer_positions, _note, PocketResidue, Pocket,
-    resolve_pocket,
+    resolve_pocket, select_template,
 )
 from katalistseek.provenance import Provenance, Claim, now_iso
 
@@ -142,3 +142,110 @@ def test_note_low_plddt_flag():
     note = _note("grounded", "X99999", None, residues)
     assert "[2]" in note  # position 2 in the low-pLDDT list
     assert "AlphaFold-uncertain" in note
+
+
+# --- Tier 2 fixtures ---
+# Target X-TARGET has NO annotations; template X-TMPL has grounded binding residues.
+# Template seq has an extra 'YIA' vs target so we exercise the gap path.
+_TMPL_SEQ = "MKTAYIAKQRQ"
+_TARG2_SEQ = "MKTAKQRQ"
+_PRED_FOR = {
+    "X-TARGET": [{"entryId": "AF-X-TARGET-F1",
+                  "cifUrl": "https://alphafold.ebi.ac.uk/files/AF-X-TARGET-F1-model_v6.cif",
+                  "uniprotSequence": _TARG2_SEQ, "globalMetricValue": 75.0, "latestVersion": 6}],
+    "X-TMPL": [{"entryId": "AF-X-TMPL-F1",
+                "cifUrl": "https://alphafold.ebi.ac.uk/files/AF-X-TMPL-F1-model_v6.cif",
+                "uniprotSequence": _TMPL_SEQ, "globalMetricValue": 90.0, "latestVersion": 6}],
+}
+_TMPL_FEATURES = {"features": [
+    {"type": "Binding site", "location": {"start": {"value": 2}, "end": {"value": 2}},
+     "ligand": {"name": "substrate"}},   # template K2 -> target K2
+    {"type": "Binding site", "location": {"start": {"value": 9}, "end": {"value": 9}},
+     "ligand": {"name": "substrate"}},   # template Q9 -> target Q6
+]}
+_CIF8 = _pdb([90.0] * 8)
+
+
+def _acc_from_prediction_path(path):
+    # /api/prediction/X-TARGET  -> X-TARGET
+    return path.rsplit("/", 1)[-1]
+
+
+def _homology_handler(req):
+    host, path = req.url.host, req.url.path
+    if "alphafold.ebi.ac.uk" in host and path.startswith("/api/prediction"):
+        return httpx.Response(200, json=_PRED_FOR[_acc_from_prediction_path(path)])
+    if "alphafold.ebi.ac.uk" in host and path.endswith(".cif"):
+        return httpx.Response(200, text=_CIF8)
+    if "rest.uniprot.org" in host:
+        acc = path.rsplit("/", 1)[-1]
+        if acc == "X-TMPL":
+            return httpx.Response(200, json=_TMPL_FEATURES)
+        return httpx.Response(200, json={"features": []})   # target has none
+    return httpx.Response(404, text="unexpected")
+
+
+def test_resolve_pocket_tier2_homology_transfer():
+    p = resolve_pocket("X-TARGET", template="X-TMPL", client=_client(_homology_handler))
+    assert p.tier == "homology"
+    assert p.template_accession == "X-TMPL"
+    assert [r.position for r in p.residues] == [2, 6]   # transferred to target numbering
+    assert all(r.residue.label == "inferred" for r in p.residues)
+    # inferred residues cite the TEMPLATE's UniProt provenance
+    assert all(r.residue.provenance.record_id == "X-TMPL" for r in p.residues)
+    assert p.residues[0].amino_acid == "K"   # _TARG2_SEQ[1]
+
+
+def test_resolve_pocket_tier2_weak_alignment_stops():
+    def weak_handler(req):
+        host, path = req.url.host, req.url.path
+        if "alphafold.ebi.ac.uk" in host and path.startswith("/api/prediction"):
+            acc = _acc_from_prediction_path(path)
+            seq = "MKTAYIAKQRQ" if acc == "X-TMPL" else "PWCDEFGHILN"  # no similarity
+            return httpx.Response(200, json=[{"entryId": f"AF-{acc}-F1",
+                "cifUrl": f"https://alphafold.ebi.ac.uk/files/AF-{acc}-F1-model_v6.cif",
+                "uniprotSequence": seq, "globalMetricValue": 80.0, "latestVersion": 6}])
+        if "alphafold.ebi.ac.uk" in host and path.endswith(".cif"):
+            return httpx.Response(200, text=_CIF8)
+        if "rest.uniprot.org" in host:
+            acc = path.rsplit("/", 1)[-1]
+            return httpx.Response(200, json=_TMPL_FEATURES if acc == "X-TMPL" else {"features": []})
+        return httpx.Response(404, text="unexpected")
+    p = resolve_pocket("X-TARGET", template="X-TMPL", client=_client(weak_handler))
+    assert p.tier == "none"
+    assert p.residues == []
+    assert "weak" in p.note.lower() or "refus" in p.note.lower()
+
+
+def test_resolve_pocket_tier2_no_template_stops():
+    def no_tmpl_handler(req):
+        host, path = req.url.host, req.url.path
+        if "alphafold.ebi.ac.uk" in host and path.startswith("/api/prediction"):
+            return httpx.Response(200, json=_PRED_FOR["X-TARGET"])
+        if "alphafold.ebi.ac.uk" in host and path.endswith(".cif"):
+            return httpx.Response(200, text=_CIF8)
+        if "rest.uniprot.org" in host:
+            return httpx.Response(200, json={"features": []})
+        return httpx.Response(404, text="unexpected")
+    p = resolve_pocket("X-TARGET", client=_client(no_tmpl_handler))   # no template, no candidates
+    assert p.tier == "none"
+    assert "template" in p.note.lower() or "geometr" in p.note.lower()
+
+
+def _cand(acc, ec, reviewed):
+    prov = Provenance("UniProt", acc, "http://x", now_iso())
+    return {"accession": Claim(acc, "grounded", prov),
+            "ec": Claim(ec, "grounded", prov) if ec else None, "reviewed": reviewed}
+
+
+def test_select_template_prefers_same_ec_reviewed():
+    cands = [
+        _cand("TARGET", "5.5.1.6", False),
+        _cand("OTHER", "1.1.1.1", True),
+        _cand("GOOD", "5.5.1.6", True),
+    ]
+    assert select_template("TARGET", cands) == "GOOD"
+
+
+def test_select_template_none_without_candidates():
+    assert select_template("TARGET", None) is None

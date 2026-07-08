@@ -91,13 +91,40 @@ def _note(tier: str, accession: str, template: str | None,
     return head
 
 
+def select_template(accession: str, candidates: list | None) -> str | None:
+    """Default homology-template heuristic: the best annotated same-EC candidate
+    (matching EC first, then reviewed). Returns an accession or None.
+
+    Reasoning-injection seam — this is the same pattern as BLAST seed selection:
+    a deterministic default now, replaceable by a Claude-reasoned selector later,
+    with user override via the explicit `template` argument to resolve_pocket."""
+    if not candidates:
+        return None
+    target_ec = None
+    for c in candidates:
+        if c["accession"].value == accession:
+            target_ec = c.get("ec").value if c.get("ec") else None
+            break
+    others = [c for c in candidates if c["accession"].value != accession]
+    if not others:
+        return None
+
+    def rank(c):
+        ec = c.get("ec").value if c.get("ec") else None
+        return (target_ec is not None and ec == target_ec, bool(c.get("reviewed")))
+
+    others.sort(key=rank, reverse=True)
+    return others[0]["accession"].value
+
+
 def resolve_pocket(accession: str, template: str | None = None,
                    candidates: list | None = None,
                    client: httpx.Client | None = None) -> Pocket:
     """Resolve pocket residues for one accession through the tier cascade.
 
-    Tier 1: grounded UniProt annotations. Tier 2 (Task 5): homology transfer.
-    Returns a Pocket with tier="none" and an honest note when nothing grounds."""
+    Tier 1: grounded UniProt annotations. Tier 2: homology transfer from a
+    characterized template. Returns a Pocket with tier="none" and an honest
+    note when nothing grounds."""
     pred = fetch_prediction(accession, client=client)
     if "error" in pred:
         return Pocket(accession, "none", [], None, None, f"no structure: {pred['error']}")
@@ -113,6 +140,33 @@ def resolve_pocket(accession: str, template: str | None = None,
         return Pocket(accession, "grounded", residues, structure, None,
                       _note("grounded", accession, None, residues))
 
-    # Tier 2 is added in Task 5; until then, stop honestly.
-    return Pocket(accession, "none", [], structure, None,
-                  "no UniProt annotations for this entry (homology tier pending).")
+    # Tier 2 — homology transfer from a characterized template.
+    tacc = template or select_template(accession, candidates)
+    if not tacc:
+        return Pocket(accession, "none", [], structure, None,
+                      "no UniProt annotations and no template; enable geometric "
+                      "exploration (Tier 3) to propose a pocket.")
+    tpred = fetch_prediction(tacc, client=client)
+    if "error" in tpred:
+        return Pocket(accession, "none", [], structure, None,
+                      f"no template structure ({tacc}): {tpred['error']}")
+    tanno = binding_residues(tacc, client=client)
+    if not tanno:
+        return Pocket(accession, "none", [], structure, tacc,
+                      f"template {tacc} has no annotated residues to transfer.")
+    mapping, identity = _transfer_positions(
+        tpred.get("sequence") or "", target_seq, [a["position"] for a in tanno])
+    if identity < _MIN_IDENTITY or not mapping:
+        return Pocket(accession, "none", [], structure, tacc,
+                      f"homology to {tacc} too weak (identity {identity:.0%}); "
+                      "refusing to transfer a pocket. Enable Tier 3 to explore.")
+    tprov = tanno[0]["residue"].provenance   # template's UniProt provenance
+    residues = []
+    for a in tanno:
+        qpos = mapping.get(a["position"])
+        if qpos is None:
+            continue   # template residue fell in a target deletion — honestly dropped
+        residues.append(_residue(qpos, a["role"], target_seq, plddt,
+                                 Claim(qpos, "inferred", tprov)))
+    return Pocket(accession, "homology", residues, structure, tacc,
+                  _note("homology", accession, tacc, residues, identity))
