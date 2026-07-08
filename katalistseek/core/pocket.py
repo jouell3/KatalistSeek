@@ -7,6 +7,7 @@ Tier 3 (geometric cavity detection) is a deferred seam (see the design spec).
 THE ONE RULE: every surfaced residue is a Claim carrying its provenance;
 nothing here originates from model recall."""
 from __future__ import annotations
+from collections import OrderedDict
 from dataclasses import dataclass
 import gemmi
 import httpx
@@ -184,3 +185,38 @@ def resolve_pocket(accession: str, template: str | None = None,
                       "target gaps; no residues to transfer. Enable Tier 3 to explore.")
     return Pocket(accession, "homology", residues, structure, tacc,
                   _note("homology", accession, tacc, residues, identity))
+
+
+def group_candidates_by_ec(candidates) -> list:
+    """Group RAW mode-1 candidates by EC. Representative = first reviewed, else first.
+    Reasoning-injection seam: a later LLM step can replace EC/representative selection."""
+    groups = OrderedDict()
+    for c in candidates or []:
+        ec_claim = c.get("ec") or c.get("reaction_ec")
+        ec = ec_claim.value if ec_claim is not None else None
+        groups.setdefault(ec or "(no EC)", []).append(c)
+    out = []
+    for ec, members in groups.items():
+        rep = next((m for m in members if m.get("reviewed")), members[0])
+        out.append({"ec": ec, "representative": rep["accession"].value, "members": members})
+    return out
+
+
+def resolve_representative_pockets(candidates, *, client=None, resolver=None) -> list:
+    """Resolve ONE representative pocket per EC class (not per candidate). Headless —
+    the pocket fetch job worker wraps this. `resolver` defaults to resolve_pocket."""
+    resolver = resolver or resolve_pocket
+    out = []
+    for g in group_candidates_by_ec(candidates):
+        rep_acc = g["representative"]
+        rep = next(m for m in g["members"] if m["accession"].value == rep_acc)
+        pocket = resolver(rep_acc, client=client)
+        out.append({
+            "ec": g["ec"], "representative": rep_acc,
+            "protein_name": rep.get("protein_name"),
+            "members": [{"accession": m["accession"].value,
+                         "protein_name": m.get("protein_name"),
+                         "reviewed": bool(m.get("reviewed"))} for m in g["members"]],
+            "pocket": pocket,
+        })
+    return out

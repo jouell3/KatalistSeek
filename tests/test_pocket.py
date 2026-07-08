@@ -325,3 +325,41 @@ def test_pocket_to_dict_grounded():
 def test_pocket_to_dict_none_structure():
     d = Pocket("X00000", "none", [], None, None, "no structure").to_dict()
     assert d["structure"] is None and d["residues"] == [] and d["tier"] == "none"
+
+
+# --- group_candidates_by_ec and resolve_representative_pockets ---
+from katalistseek.core.pocket import group_candidates_by_ec, resolve_representative_pockets
+
+
+def _raw_cand(acc, ec, reviewed, name):
+    prov = Provenance("UniProt", acc, f"http://u/{acc}", now_iso())
+    return {"accession": Claim(acc, "grounded", prov),
+            "ec": Claim(ec, "grounded", prov) if ec else None,
+            "reaction_ec": None, "reviewed": reviewed, "protein_name": name}
+
+
+def test_group_candidates_by_ec_reviewed_representative():
+    cands = [_raw_cand("A1", "5.5.1.6", False, "CHI-a"),
+             _raw_cand("A2", "5.5.1.6", True, "CHI-b"),
+             _raw_cand("G1", "3.2.1.108", True, "glyc")]
+    by_ec = {g["ec"]: g for g in group_candidates_by_ec(cands)}
+    assert set(by_ec) == {"5.5.1.6", "3.2.1.108"}
+    assert by_ec["5.5.1.6"]["representative"] == "A2"   # reviewed preferred
+    assert len(by_ec["5.5.1.6"]["members"]) == 2
+
+
+def test_resolve_representative_pockets_one_per_ec():
+    cands = [_raw_cand("A1", "5.5.1.6", True, "CHI"),
+             _raw_cand("A2", "5.5.1.6", False, "CHI-b"),
+             _raw_cand("G1", "3.2.1.108", True, "glyc")]
+    calls = []
+    def fake_resolver(acc, client=None):
+        calls.append(acc)
+        return Pocket(acc, "grounded", [], None, None, "ok")
+    out = resolve_representative_pockets(cands, resolver=fake_resolver)
+    # ONE resolve per EC class (2 classes) — not per candidate (3)
+    assert sorted(calls) == ["A1", "G1"]
+    by_ec = {g["ec"]: g for g in out}
+    assert by_ec["5.5.1.6"]["pocket"].accession == "A1"
+    assert [m["accession"] for m in by_ec["5.5.1.6"]["members"]] == ["A1", "A2"]
+    assert by_ec["5.5.1.6"]["protein_name"] == "CHI"
