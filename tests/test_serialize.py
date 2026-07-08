@@ -70,3 +70,28 @@ def test_analogues_to_dict_strips_claims_and_dataclasses():
     assert out[0]["transformation"]["reaction_class"] == "oxidation"
     assert out[0]["transformation"]["claim"]["label"] == "inferred"
     assert out[0]["label"] == "inferred"
+
+
+# Tests for Pocket/PocketResidue serialization
+from katalistseek.core.pocket import PocketResidue, Pocket
+from katalistseek.serialize import pocket_to_dict
+
+
+def _grounded_pocket():
+    prov = Provenance("UniProt", "X99999", "http://u/X99999", now_iso())
+    afprov = Provenance("AlphaFold", "X99999", "http://af/X99999", now_iso())
+    r = PocketResidue(190, "H", "binding", 88.5, Claim(190, "grounded", prov))
+    return Pocket("X99999", "grounded", [r], Claim("AF-X99999-F1", "grounded", afprov), None, "note")
+
+
+def test_pocket_to_dict_is_pure_dicts_and_json_serializable():
+    d = pocket_to_dict(_grounded_pocket())
+    assert isinstance(d, dict)
+    json.dumps(d)  # no dataclass/Claim remains
+
+
+def test_convert_recurses_into_pocket_inside_a_structure():
+    out = dossier_to_dict({"groups": [{"ec": "5.5.1.6", "pocket": _grounded_pocket()}]})
+    assert isinstance(out["groups"][0]["pocket"], dict)
+    assert out["groups"][0]["pocket"]["residues"][0]["residue"]["label"] == "grounded"
+    json.dumps(out)

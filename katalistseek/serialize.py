@@ -4,11 +4,12 @@ neither should ever touch a Claim object directly."""
 from __future__ import annotations
 import dataclasses
 from .provenance import Claim, Provenance
+from .core.pocket import Pocket, PocketResidue
 
 
 def _convert(obj):
-    if isinstance(obj, (Claim, Provenance)):
-        return obj.to_dict()
+    if isinstance(obj, (Claim, Provenance, Pocket, PocketResidue)):
+        return _convert(obj.to_dict())   # to_dict may nest Claims -> recurse; idempotent on dicts
     if isinstance(obj, dict):
         return {k: _convert(v) for k, v in obj.items()}
     if isinstance(obj, list):
@@ -35,3 +36,8 @@ def homologues_to_dict(hits: list) -> list:
 def analogues_to_dict(items: list) -> list:
     """Deep-convert AnalogueTransformation records so the UI sees only plain dicts."""
     return _convert(items)
+
+
+def pocket_to_dict(pocket) -> dict:
+    """Serialize one Pocket to plain JSON-able dicts for the UI/job result."""
+    return _convert(pocket)
