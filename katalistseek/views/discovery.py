@@ -1,0 +1,103 @@
+import time
+import streamlit as st
+from .. import ui_jobs, workers
+from ..ui import draw_molecule, draw_molecule_highlighted, transfer_feasibility_badge, relevance_tier_badge
+from ..chem import delta_highlight_atoms
+
+
+def _route_card(route, *, reasoned):
+    delta = route.get("delta") or {}
+    t = route.get("transformation") or {}
+    with st.container(border=True):
+        cols = st.columns(2)
+        with cols[0]:
+            hi = delta_highlight_atoms(route["analog_smiles"], delta.get("mcs_smarts", ""))
+            img = draw_molecule_highlighted(route["analog_smiles"], hi)
+            if img is not None:
+                st.image(img, caption=f"analog: {route.get('analog_name') or route['analog']['value']}")
+        with cols[1]:
+            tgt_hi = delta_highlight_atoms(st.session_state.get("dossier", {}).get("smiles", {}).get("value", ""),
+                                           delta.get("mcs_smarts", ""))
+            tgt = draw_molecule_highlighted(st.session_state.get("dossier", {}).get("smiles", {}).get("value", ""), tgt_hi)
+            if tgt is not None:
+                st.image(tgt, caption="target (product) — Δ highlighted")
+        prov = route["analog"].get("provenance") or {}
+        head = f"**analog [{route['analog']['value']}]({prov.get('url','')})** · core {route['core_fraction']:.0%}"
+        if t.get("reaction_class"):
+            head += f" · **{t['reaction_class']}** → target"
+        st.markdown(head)
+        if t.get("rationale"):
+            st.caption(t["rationale"])
+        for c in route.get("classes", []) or []:
+            v = c.get("verdict")
+            if not v:
+                continue
+            label, color = transfer_feasibility_badge(v["feasible"])
+            st.markdown(f"<span style='color:{color};font-weight:600'>{label}</span> · "
+                        f"confidence {v['confidence']} · EC {c.get('ec')}", unsafe_allow_html=True)
+            st.caption(f"{v['rationale']} — _{v['pocket_features']}_ · inferred by {v['reasoning']['model']}")
+            reps = ", ".join(m["accession"] for m in (c.get("members") or [])[:8])
+            if reps:
+                st.caption(f"orthologs: {reps}")
+        if not reasoned:
+            st.caption("_chemistry triage + structural verdict pending — run reasoning_")
+
+
+def render():
+    raw = st.session_state.get("dossier_raw")
+    if not raw or not raw.get("smiles"):
+        st.info("Run Mode 1 first — discovery needs the target structure.")
+        return
+    target = raw["smiles"].value
+    fetch = ui_jobs.get_job("discovery_fetch")
+    if fetch is None:
+        st.info("No discovery search yet — click Run.")
+        return
+    fres = fetch.get("result") or {}
+    if "error" in fres:
+        st.error(fres["error"]); return
+
+    st.caption("Discovery: bridge the target to grounded analogs, then reason (chemistry → structure) "
+               "about which enzymes could accept it. Outputs are cited HYPOTHESES, not facts.")
+
+    if fres.get("refused"):
+        st.warning(f"**No route** — {fres.get('message','')}")
+        return
+
+    reason = ui_jobs.get_job("discovery_reason")
+    reasoned = bool(reason and reason.get("result"))
+    result = (reason.get("result") if reasoned else fres)
+
+    # Reasoning trigger: local auto / cloud manual (mirrors analogue/rank).
+    if fetch["status"] == "done" and fres.get("routes"):
+        auto = st.session_state.get("discovery_auto", False)
+        if reason is None:
+            if auto or st.button("Reason about routes"):
+                backend = "ollama" if st.session_state.get("backend", "local") == "local" else "anthropic"
+                n = st.session_state.get("max_analogues", 15)              # capture on script thread
+                ui_jobs.start_job("discovery_reason", target,
+                                  lambda h: workers.discovery_reason_worker(h, target, backend, n))
+                st.rerun()
+        elif reason["status"] == "error":
+            st.warning(f"Reasoning unavailable ({reason['error']}) — routes shown without verdicts.")
+
+    if reasoned and result.get("reasoning_error"):
+        st.warning(f"Reasoning degraded — routes shown without verdicts. ({result['reasoning_error']})")
+
+    survivors = result.get("survivors") if reasoned else fres.get("routes", [])
+    for route in survivors or []:
+        _route_card(route, reasoned=reasoned)
+
+    if reasoned:
+        for route in result.get("implausible", []) or []:
+            with st.expander(f"chemistry-implausible: {route.get('analog',{}).get('value','?')} "
+                             f"({(route.get('transformation') or {}).get('reaction_class','?')})"):
+                st.caption("no plausible one-step route — not pursued")
+    for aside in (result.get("substrate_only") if reasoned else fres.get("substrate_only", [])) or []:
+        st.caption(f"substrate-scope aside (not a route to make the target): {aside.get('analog',{}).get('value','?')}")
+
+    running = (fetch["status"] == "running") or (reason and reason["status"] == "running")
+    if running:
+        with st.spinner("Analog bridge / transfer reasoning…"):
+            time.sleep(1.5)
+        st.rerun()

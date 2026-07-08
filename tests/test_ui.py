@@ -67,3 +67,14 @@ def test_relevance_tier_badge_covers_all_tiers_and_unknown():
     # unknown tier degrades gracefully, never raises
     label, color = relevance_tier_badge("something_else")
     assert label and color.startswith("#")
+
+
+from katalistseek.ui import transfer_feasibility_badge
+
+
+def test_transfer_feasibility_badge_covers_enums_and_unknown():
+    for f in ("plausible", "unlikely", "uncertain"):
+        label, color = transfer_feasibility_badge(f)
+        assert label and color.startswith("#")
+    label, color = transfer_feasibility_badge("weird")
+    assert label and color.startswith("#")
