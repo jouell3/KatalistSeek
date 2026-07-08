@@ -87,3 +87,31 @@ def test_discover_routes_propagates_coconut_error(monkeypatch):
     monkeypatch.setattr(D, "similar_molecules", lambda s, **k: {"error": "COCONUT down"})
     out = D.discover_routes("Oc1ccccc1")
     assert "error" in out
+
+
+class _ClassifyLLM:
+    backend = "ollama"; model = "stub"
+    def __init__(self, results): self._results = results
+    def respond(self, system, messages, tools, **k):
+        return {"stop_reason": "tool_use", "content": [{"type": "tool_use",
+                "name": "classify_transformations", "input": {"results": self._results}}]}
+
+
+def _route(cid, smiles="c1ccccc1"):
+    return {"analog": Claim(cid, "grounded", Provenance("COCONUT", cid, f"u/{cid}", "t")),
+            "analog_smiles": smiles, "analog_name": "a", "core_fraction": 0.9,
+            "delta": {"summary": "adds OH"}, "producing": [], "candidates": [], "retrieval_errors": []}
+
+
+def test_triage_flags_one_step_survivors():
+    routes = [_route("A1"), _route("A2")]
+    llm = _ClassifyLLM([
+        {"index": 0, "direction": "target_is_product", "reaction_class": "hydroxylation", "rationale": "x", "one_step": True},
+        {"index": 1, "direction": "either", "reaction_class": "polymerization", "rationale": "y", "one_step": False}])
+    out = D.triage_routes(routes, "Oc1ccccc1", llm=llm)
+    assert out[0]["survivor"] is True and out[0]["transformation"]["reaction_class"] == "hydroxylation"
+    assert out[1]["survivor"] is False
+
+
+def test_triage_empty_routes_returns_empty():
+    assert D.triage_routes([], "Oc1ccccc1", llm=_ClassifyLLM([])) == []
