@@ -1,6 +1,6 @@
 import json
 from katalistseek.provenance import Provenance, Claim, now_iso
-from katalistseek.serialize import dossier_to_dict
+from katalistseek.serialize import dossier_to_dict, homologues_to_dict
 
 
 def test_provenance_to_dict():
@@ -44,3 +44,13 @@ def test_dossier_to_dict_removes_all_claim_objects():
     assert out["candidates"][0]["ec"]["value"] == "9.9.9.9"
     assert out["candidates"][0]["reaction_ec"] is None
     assert out["candidates"][0]["reaction_equation"] == "A = t"
+
+
+def test_homologues_to_dict_strips_claim_objects():
+    prov = Provenance("EBI BLASTp vs UniProtKB", "P1", "u/P1/entry", now_iso())
+    hits = [{"accession": Claim("P1", "grounded", prov), "reviewed": True,
+             "label": "inferred", "identity": 99.0}]
+    out = homologues_to_dict(hits)
+    assert out[0]["accession"] == {"value": "P1", "label": "grounded",
+                                   "provenance": prov.to_dict()}
+    assert out[0]["identity"] == 99.0
