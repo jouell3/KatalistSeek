@@ -6,10 +6,11 @@ from ..clients.pubchem import name_to_smiles
 from ..clients.coconut import is_natural_product
 from ..clients.rhea import query_rhea
 from ..clients.uniprot import enzymes_by_ec
+from .pocket import resolve_pocket
 
 
 def run_mode1(name: str, client: httpx.Client | None = None,
-              gate_on_natural: bool = False) -> dict:
+              gate_on_natural: bool = False, with_pockets: bool = False) -> dict:
     out = {"target": name, "smiles": None, "natural_signal": None,
            "candidates": [], "grounded": False, "message": ""}
 
@@ -110,6 +111,15 @@ def run_mode1(name: str, client: httpx.Client | None = None,
             f"Producing reaction(s) for '{name}' were found in Rhea, but no annotated or "
             "EC-linked enzymes were returned (retrieval succeeded; genuinely empty result)."
         )
+
+    if with_pockets and out["candidates"]:
+        for cand in out["candidates"]:
+            try:
+                cand["pocket"] = resolve_pocket(
+                    cand["accession"].value, candidates=out["candidates"], client=client)
+            except Exception as exc:                 # never let a pocket abort the run
+                cand["pocket"] = None
+                cand["pocket_note"] = f"pocket resolution failed: {exc}"
     return out
 
 

@@ -228,3 +228,68 @@ def test_mode1_ec_bridge_error_fails_loud():
     assert "retrieval" in msg or "failed" in msg or "error" in msg
     # Must not look like a successful but empty result.
     assert "could not ground" not in msg
+
+
+# ---------------------------------------------------------------------------
+# with_pockets integration tests
+# ---------------------------------------------------------------------------
+from katalistseek.core.pocket import Pocket
+
+# The default _make_handler serves uniprot enzyme SEARCH but not entry-features or
+# AlphaFold; extend a handler that also serves those so pockets can resolve.
+_AF_PRED = [{"entryId": "AF-X99999-F1",
+             "cifUrl": "https://alphafold.ebi.ac.uk/files/AF-X99999-F1-model_v6.cif",
+             "uniprotSequence": "MKTAYIAKQR", "globalMetricValue": 80.0, "latestVersion": 6}]
+_AF_FEATURES = {"features": [
+    {"type": "Binding site", "location": {"start": {"value": 2}, "end": {"value": 2}},
+     "ligand": {"name": "substrate"}}]}
+
+
+def _pocket_handler(req):
+    host, path = req.url.host, req.url.path
+    if "alphafold.ebi.ac.uk" in host and path.startswith("/api/prediction"):
+        return httpx.Response(200, json=_AF_PRED)
+    if "alphafold.ebi.ac.uk" in host and path.endswith(".cif"):
+        # minimal 10-res structure, all high pLDDT
+        import gemmi
+        st = gemmi.Structure(); m = gemmi.Model("1"); ch = gemmi.Chain("A")
+        for i in range(1, 11):
+            r = gemmi.Residue(); r.name = "ALA"; r.seqid = gemmi.SeqId(str(i))
+            a = gemmi.Atom(); a.name = "CA"; a.element = gemmi.Element("C")
+            a.pos = gemmi.Position(i * 3.8, 0, 0); a.b_iso = 90.0; a.occ = 1.0
+            r.add_atom(a); ch.add_residue(r)
+        m.add_chain(ch); st.add_model(m)
+        return httpx.Response(200, text=st.make_pdb_string())
+    if "rest.uniprot.org" in host and path.startswith("/uniprotkb/") and "search" not in path:
+        return httpx.Response(200, json=_AF_FEATURES)     # entry features
+    # fall back to the standard mode-1 handler for pubchem/coconut/unichem/rhea/uniprot-search
+    return _make_handler(_RHEA_PRODUCES)(req)
+
+
+def test_mode1_with_pockets_attaches_grounded_pocket():
+    out = run_mode1("test-compound", with_pockets=True,
+                    client=_client(_pocket_handler))
+    assert out["grounded"] is True
+    cand = out["candidates"][0]
+    assert isinstance(cand["pocket"], Pocket)
+    assert cand["pocket"].tier == "grounded"
+    assert [r.position for r in cand["pocket"].residues] == [2]
+
+
+def test_mode1_without_pockets_has_no_pocket_field():
+    out = run_mode1("test-compound", client=_client(_make_handler(_RHEA_PRODUCES)))
+    assert out["grounded"] is True
+    assert "pocket" not in out["candidates"][0]
+
+
+def test_mode1_pocket_failure_degrades_not_aborts():
+    def af_down(req):
+        host, path = req.url.host, req.url.path
+        if "alphafold.ebi.ac.uk" in host:
+            raise httpx.ConnectError("AlphaFold down")
+        return _make_handler(_RHEA_PRODUCES)(req)
+    out = run_mode1("test-compound", with_pockets=True, client=_client(af_down))
+    assert out["grounded"] is True                 # core result survives
+    cand = out["candidates"][0]
+    assert cand["pocket"] is None
+    assert "pocket_note" in cand and cand["pocket_note"]
