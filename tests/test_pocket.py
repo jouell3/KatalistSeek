@@ -1,6 +1,8 @@
+import httpx
 import gemmi
 from katalistseek.core.pocket import (
     _plddt_by_position, _transfer_positions, PocketResidue, Pocket,
+    resolve_pocket,
 )
 from katalistseek.provenance import Provenance, Claim, now_iso
 
@@ -49,3 +51,54 @@ def test_dataclasses_construct():
     r = PocketResidue(190, "H", "binding", 88.0, Claim(190, "grounded", prov))
     p = Pocket("X99999", "grounded", [r], None, None, "note")
     assert p.residues[0].amino_acid == "H" and p.tier == "grounded"
+
+
+# Reuse _pdb() defined above. Target sequence has residues at positions 2 and 3.
+_TARGET_SEQ = "MKTAYIAKQR"
+_TARGET_PRED = [{
+    "entryId": "AF-X99999-F1",
+    "cifUrl": "https://alphafold.ebi.ac.uk/files/AF-X99999-F1-model_v6.cif",
+    "pdbUrl": "https://alphafold.ebi.ac.uk/files/AF-X99999-F1-model_v6.pdb",
+    "uniprotSequence": _TARGET_SEQ, "globalMetricValue": 80.0, "latestVersion": 6,
+}]
+_TARGET_FEATURES = {"features": [
+    {"type": "Binding site", "location": {"start": {"value": 2}, "end": {"value": 3}},
+     "ligand": {"name": "substrate"}},
+]}
+_TARGET_CIF = _pdb([95.0, 60.0, 88.0, 90.0, 90.0, 90.0, 90.0, 90.0, 90.0, 90.0])
+
+
+def _grounded_handler(req):
+    host, path = req.url.host, req.url.path
+    if "alphafold.ebi.ac.uk" in host and path.startswith("/api/prediction"):
+        return httpx.Response(200, json=_TARGET_PRED)
+    if "alphafold.ebi.ac.uk" in host and path.endswith(".cif"):
+        return httpx.Response(200, text=_TARGET_CIF)
+    if "rest.uniprot.org" in host:
+        return httpx.Response(200, json=_TARGET_FEATURES)
+    return httpx.Response(404, text="unexpected")
+
+
+def _client(handler):
+    return httpx.Client(transport=httpx.MockTransport(handler))
+
+
+def test_resolve_pocket_tier1_grounded():
+    p = resolve_pocket("X99999", client=_client(_grounded_handler))
+    assert p.tier == "grounded"
+    assert p.structure is not None and p.structure.label == "grounded"
+    assert [r.position for r in p.residues] == [2, 3]
+    assert all(r.residue.label == "grounded" for r in p.residues)
+    assert p.residues[0].amino_acid == "K"   # _TARGET_SEQ[1]
+    assert p.residues[0].plddt == 60.0        # pLDDT at position 2
+    # position 2 is below the low-pLDDT flag -> mentioned in the note
+    assert "70" in p.note or "uncertain" in p.note.lower()
+
+
+def test_resolve_pocket_no_structure_is_honest():
+    def no_model(req):
+        return httpx.Response(404, text="Not Found")
+    p = resolve_pocket("X00000", client=_client(no_model))
+    assert p.tier == "none"
+    assert p.residues == []
+    assert "no structure" in p.note.lower() or "404" in p.note

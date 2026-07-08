@@ -68,3 +68,50 @@ def _transfer_positions(template_seq: str, target_seq: str,
         if tc != "-" and qc != "-" and ti in want:
             mapping[ti] = qi
     return mapping, identity
+
+
+def _residue(pos: int, role: str, seq: str, plddt_map: dict, claim: Claim) -> PocketResidue:
+    """Construct one PocketResidue from position, role, and grounded provenance claim."""
+    aa = seq[pos - 1] if seq and 0 < pos <= len(seq) else "?"
+    return PocketResidue(pos, aa, role, plddt_map.get(pos), claim)
+
+
+def _note(tier: str, accession: str, template: str | None,
+          residues: list, identity: float | None = None) -> str:
+    """Human-readable provenance summary. Flags low-confidence (pLDDT<70) residues."""
+    low = [r.position for r in residues if r.plddt is not None and r.plddt < _LOW_PLDDT]
+    if tier == "grounded":
+        head = f"{len(residues)} grounded UniProt pocket residue(s) for {accession}."
+    else:
+        head = (f"{len(residues)} residue(s) inferred by homology to {template} "
+                f"(identity {identity:.0%}).")
+    if low:
+        head += f" AlphaFold-uncertain (pLDDT<{_LOW_PLDDT:.0f}) at {low}."
+    return head
+
+
+def resolve_pocket(accession: str, template: str | None = None,
+                   candidates: list | None = None,
+                   client: httpx.Client | None = None) -> Pocket:
+    """Resolve pocket residues for one accession through the tier cascade.
+
+    Tier 1: grounded UniProt annotations. Tier 2 (Task 5): homology transfer.
+    Returns a Pocket with tier="none" and an honest note when nothing grounds."""
+    pred = fetch_prediction(accession, client=client)
+    if "error" in pred:
+        return Pocket(accession, "none", [], None, None, f"no structure: {pred['error']}")
+    structure = pred["structure"]
+    target_seq = pred.get("sequence") or ""
+    plddt = _plddt_by_position(fetch_structure(pred["cif_url"], client=client))
+
+    # Tier 1 — grounded annotations on this entry.
+    anno = binding_residues(accession, client=client)
+    if anno:
+        residues = [_residue(a["position"], a["role"], target_seq, plddt, a["residue"])
+                    for a in anno]
+        return Pocket(accession, "grounded", residues, structure, None,
+                      _note("grounded", accession, None, residues))
+
+    # Tier 2 is added in Task 5; until then, stop honestly.
+    return Pocket(accession, "none", [], structure, None,
+                  "no UniProt annotations for this entry (homology tier pending).")
