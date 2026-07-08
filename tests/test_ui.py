@@ -30,3 +30,17 @@ def test_claim_link_md():
     assert claim_link_md(grounded) == "[X99999](https://x.test/X99999)"
     assert claim_link_md({"value": "x", "label": "inferred", "provenance": None}) == "x [inferred]"
     assert claim_link_md(None) == "-"
+
+
+from katalistseek.ui import draw_reaction
+
+
+def test_draw_reaction_valid_returns_image():
+    img = draw_reaction(["CCO"], ["CCC"])
+    assert img is not None
+    assert img.size[0] > 0 and img.size[1] > 0
+
+
+def test_draw_reaction_empty_side_returns_none():
+    assert draw_reaction([], ["CCC"]) is None
+    assert draw_reaction(["CCO"], []) is None

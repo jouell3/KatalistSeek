@@ -3,12 +3,27 @@ testable functions that turn grounded dossier data into drawable / linkable form
 The core never imports this module; only app.py does."""
 from __future__ import annotations
 from rdkit import Chem
-from rdkit.Chem import Draw
+from rdkit.Chem import Draw, AllChem
 
 _GROUNDING = {
     "rhea-reaction": ("Rhea reaction", "#1a7f37"),
     "ec": ("via EC", "#bf8700"),
 }
+
+
+def draw_reaction(reactant_smiles, product_smiles, subimg=(300, 260)):
+    """Compose a reaction image reactants >> products from participant SMILES.
+    None if a side is empty or RDKit cannot build/render the reaction."""
+    if not reactant_smiles or not product_smiles:
+        return None
+    rxn_smiles = ".".join(reactant_smiles) + ">>" + ".".join(product_smiles)
+    try:
+        rxn = AllChem.ReactionFromSmarts(rxn_smiles, useSmiles=True)
+        if rxn is None:
+            return None
+        return Draw.ReactionToImage(rxn, subImgSize=subimg)
+    except Exception:
+        return None
 
 
 def draw_molecule(smiles: str, size: tuple[int, int] = (320, 240)):
