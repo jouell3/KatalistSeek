@@ -5,6 +5,7 @@
 from __future__ import annotations
 import sys
 from .core.modes import run_mode1
+from .core.relevance import rank_candidates
 
 
 def _fmt_claim(c) -> str:
@@ -15,12 +16,33 @@ def _fmt_claim(c) -> str:
     return f"{c.value} [{c.label}: {c.provenance.source} {c.provenance.record_id} -> {c.provenance.url}]"
 
 
+def _rank_and_print(result) -> None:
+    ranked = rank_candidates(result)
+    if ranked["ranking_error"]:
+        print(f"\n[ranking unavailable — showing grounded order] {ranked['ranking_error']}")
+        return
+    print("\n# Ranked by relevance to biosynthesising the target\n")
+    for r in ranked["reactions"]:
+        rel = r["relevance"]
+        tier = rel.tier if rel else "unclear"
+        role = f" — {rel.role}" if rel and rel.role else ""
+        print(f"== {tier}{role} ==  {r['equation'] or r['rhea_id']}")
+        if rel and rel.rationale:
+            print(f"   rationale [inferred: {rel.reasoning['model']}]: {rel.rationale}")
+        for c in r["members"]:
+            print(f"   - {c.get('protein_name') or '(unnamed)'} ({c.get('organism') or '?'}) "
+                  f"{c['accession'].value}")
+        print()
+
+
 def main(argv=None) -> int:
     argv = argv if argv is not None else sys.argv[1:]
-    if not argv:
-        print('usage: python -m katalistseek.cli "<target molecule name>"')
+    flags = {a for a in argv if a.startswith("--")}
+    positional = [a for a in argv if not a.startswith("--")]
+    if not positional:
+        print('usage: python -m katalistseek.cli "<target molecule name>" [--rank]')
         return 2
-    name = argv[0]
+    name = positional[0]
     r = run_mode1(name)
     print(f"# KatalistSeek Mode 1 — target: {name}\n")
     print("SMILES:", _fmt_claim(r["smiles"]))
@@ -49,6 +71,8 @@ def main(argv=None) -> int:
         else:
             ec_to_show = c["ec"] or c["reaction_ec"]
         print("     EC:", _fmt_claim(ec_to_show), "| reaction:", c["rhea_id"], "->", c["rhea_url"])
+    if "--rank" in flags:
+        _rank_and_print(r)
     return 0
 
 

@@ -135,3 +135,16 @@ def test_anthropic_passes_effective_max_tokens_to_create():
     llm2 = model.AnthropicLLM(model="claude-haiku-4-5-20251001", client=_SDK(), max_tokens=4096)
     llm2.respond("s", [{"role": "user", "content": "x"}], [model.CLASSIFY_TOOL])
     assert captured["kw"]["max_tokens"] == 4096
+
+
+def test_rank_tool_schema_has_no_identifier_field():
+    props = model.RANK_TOOL["input_schema"]["properties"]["results"]["items"]["properties"]
+    # the ONE RULE: the model cannot emit any identifier
+    for forbidden in ("ec", "accession", "rhea_id", "rhea", "uniprot", "organism", "gene"):
+        assert forbidden not in props, f"{forbidden} must not be an output field"
+    assert set(props) == {"index", "tier", "role", "rationale", "on_pathway"}
+    tier_enum = props["tier"]["enum"]
+    assert tier_enum == ["on_pathway_biosynthesis", "peripheral_modification",
+                         "incidental_release", "unclear"]
+    assert model.RANK_TOOL["name"] == "rank_reactions"
+    assert model.RANK_TOOL["input_schema"]["required"] == ["results"]

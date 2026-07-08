@@ -72,3 +72,20 @@ def test_pocket_worker_resolves_one_representative_per_ec(monkeypatch):
     assert by_ec["5.5.1.6"]["representative"] == "A1"                       # reviewed member
     json.dumps(h.result)                                                    # fully serialized, no dataclass
     assert h.progress == (2, 2)
+
+
+from tests.test_relevance_eval import NARINGENIN, _CorrectLLM
+
+
+def test_rank_worker_sets_serialized_result(monkeypatch):
+    monkeypatch.setattr(workers, "make_llm", lambda backend=None: _CorrectLLM())
+
+    class _H:
+        def __init__(self): self.result = None; self.progress = None
+        def set_result(self, v): self.result = v
+        def set_progress(self, d, t): self.progress = (d, t)
+    h = _H()
+    workers.rank_worker(h, NARINGENIN, "ollama")
+    assert h.result["reactions"][0]["relevance"]["tier"] == "on_pathway_biosynthesis"
+    # serialized: accession is a plain dict, not a Claim
+    assert isinstance(h.result["reactions"][0]["members"][0]["accession"], dict)
