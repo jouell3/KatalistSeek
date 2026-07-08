@@ -7,7 +7,7 @@ from katalistseek.provenance import Provenance, Claim
 class _FakeLLM:
     backend = "ollama"; model = "gemma4:31b"
     def __init__(self, results): self._results = results
-    def respond(self, system, messages, tools):
+    def respond(self, system, messages, tools, **kwargs):
         return {"stop_reason": "tool_use",
                 "content": [{"type": "tool_use", "name": "classify_transformations",
                              "input": {"results": self._results}}]}
@@ -63,7 +63,7 @@ def test_orchestrator_degrades_when_reasoning_backend_fails(monkeypatch):
     monkeypatch.setattr(analogues, "similar_molecules", _fake_similar)
     class _Boom:
         backend = "ollama"; model = "gemma4:31b"
-        def respond(self, *a, **k): raise RuntimeError("ollama down")
+        def respond(self, *a, **k): raise RuntimeError("ollama down")  # noqa: already accepts **k
     out = analogues.analogue_transformations("c1ccccc1", llm=_Boom())
     assert out["reasoning_error"] and "ollama down" in out["reasoning_error"]
     assert all(it.transformation is None for it in out["analogues"])   # analogues still render

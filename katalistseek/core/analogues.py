@@ -94,7 +94,7 @@ def analogue_transformations(target_smiles, *, target_organisms=None, target_rhe
         llm = llm or make_llm()
         try:
             result = llm.respond(_SYSTEM, [{"role": "user", "content": _prompt(target_smiles, deltas)}],
-                                 [CLASSIFY_TOOL])
+                                 [CLASSIFY_TOOL], max_tokens=min(150 * len(deltas) + 1024, 8000))
             calls = [b for b in result["content"] if b.get("type") == "tool_use"]
             if not calls:
                 raise ValueError("model did not call classify_transformations")

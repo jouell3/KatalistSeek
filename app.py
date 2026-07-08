@@ -145,7 +145,7 @@ def _render_analogues():
         return
     target = raw["smiles"].value
     target_orgs = (raw.get("natural_signal") or {}).get("organisms") or []
-    n = st.slider("Max analogues to classify", 5, 100, 30,
+    n = st.slider("Max analogues to classify", 5, 100, 15,
                   help="COCONUT top-100 (deduped) fed to the model; trim for latency on a local model.")
     if not st.button("Find analogues & propose transformations", key="ana_run"):
         return
