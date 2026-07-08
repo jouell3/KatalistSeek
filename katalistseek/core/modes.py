@@ -9,6 +9,47 @@ from ..clients.uniprot import enzymes_by_ec
 from .pocket import resolve_pocket
 
 
+def build_candidates(producing, *, client=None):
+    """Build Mode-1 candidates from producing-direction Rhea matches: direct
+    rhea-reaction enzymes + EC-bridge enzymes, deduped by accession. Returns
+    (candidates, retrieval_errors). Shared by run_mode1 and the discovery bridge."""
+    seen: set[str] = set()
+    candidates: list[dict] = []
+    retrieval_errors: list[str] = []
+    for m in producing:
+        for e in m["enzymes"]:
+            acc = e["accession"].value
+            if acc in seen:
+                continue
+            seen.add(acc)
+            candidates.append({
+                "accession": e["accession"], "protein_name": e.get("protein_name"),
+                "ec": e.get("ec"), "organism": e.get("organism"), "reviewed": e.get("reviewed"),
+                "rhea_id": m["rhea_id"], "rhea_url": m["rhea_url"], "reaction_ec": m.get("ec"),
+                "reaction_equation": m["equation"], "grounding": "rhea-reaction",
+            })
+        ec_claim = m.get("ec")
+        if ec_claim:
+            try:
+                bridge_enzymes = enzymes_by_ec(ec_claim.value, client=client)
+            except Exception as exc:
+                retrieval_errors.append(
+                    f"EC-bridge lookup for {ec_claim.value} (reaction {m['rhea_id']}) failed: {exc}")
+                continue
+            for e in bridge_enzymes:
+                acc = e["accession"].value
+                if acc in seen:
+                    continue
+                seen.add(acc)
+                candidates.append({
+                    "accession": e["accession"], "protein_name": e.get("protein_name"),
+                    "ec": e.get("ec"), "organism": e.get("organism"), "reviewed": e.get("reviewed"),
+                    "rhea_id": m["rhea_id"], "rhea_url": m["rhea_url"], "reaction_ec": ec_claim,
+                    "reaction_equation": m["equation"], "grounding": "ec",
+                })
+    return candidates, retrieval_errors
+
+
 def run_mode1(name: str, client: httpx.Client | None = None,
               gate_on_natural: bool = False, with_pockets: bool = False) -> dict:
     out = {"target": name, "smiles": None, "natural_signal": None,
@@ -48,43 +89,8 @@ def run_mode1(name: str, client: httpx.Client | None = None,
                           "Refusing to invent a precursor or enzyme.")
         return out
 
-    seen: set[str] = set()
-    retrieval_errors: list[str] = []
-    for m in producing:
-        for e in m["enzymes"]:
-            acc = e["accession"].value
-            if acc in seen:
-                continue
-            seen.add(acc)
-            out["candidates"].append({
-                "accession": e["accession"], "protein_name": e.get("protein_name"),
-                "ec": e.get("ec"), "organism": e.get("organism"), "reviewed": e.get("reviewed"),
-                "rhea_id": m["rhea_id"], "rhea_url": m["rhea_url"], "reaction_ec": m["ec"],
-                "reaction_equation": m["equation"],
-                "grounding": "rhea-reaction",
-            })
-        # EC bridge: enzymes that catalyze this reaction's EC but aren't annotated to the reaction.
-        ec_claim = m.get("ec")
-        if ec_claim:
-            try:
-                bridge_enzymes = enzymes_by_ec(ec_claim.value, client=client)
-            except Exception as exc:
-                retrieval_errors.append(
-                    f"EC-bridge lookup for {ec_claim.value} (reaction {m['rhea_id']}) failed: {exc}"
-                )
-                continue
-            for e in bridge_enzymes:
-                acc = e["accession"].value
-                if acc in seen:
-                    continue
-                seen.add(acc)
-                out["candidates"].append({
-                    "accession": e["accession"], "protein_name": e.get("protein_name"),
-                    "ec": e.get("ec"), "organism": e.get("organism"), "reviewed": e.get("reviewed"),
-                    "rhea_id": m["rhea_id"], "rhea_url": m["rhea_url"], "reaction_ec": ec_claim,
-                    "reaction_equation": m["equation"],
-                    "grounding": "ec",
-                })
+    candidates, retrieval_errors = build_candidates(producing, client=client)
+    out["candidates"] = candidates
 
     if out["candidates"]:
         out["grounded"] = True
