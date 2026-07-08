@@ -148,3 +148,14 @@ def test_rank_tool_schema_has_no_identifier_field():
                          "incidental_release", "unclear"]
     assert model.RANK_TOOL["name"] == "rank_reactions"
     assert model.RANK_TOOL["input_schema"]["required"] == ["results"]
+
+
+def test_transfer_tool_schema_has_no_identifier_field():
+    props = model.TRANSFER_TOOL["input_schema"]["properties"]["results"]["items"]["properties"]
+    for forbidden in ("ec", "accession", "rhea_id", "uniprot", "organism", "gene", "enzyme"):
+        assert forbidden not in props
+    assert set(props) == {"index", "feasible", "confidence", "rationale", "pocket_features"}
+    assert props["feasible"]["enum"] == ["plausible", "unlikely", "uncertain"]
+    assert props["confidence"]["enum"] == ["high", "medium", "low"]
+    assert model.TRANSFER_TOOL["name"] == "assess_transfer"
+    assert model.TRANSFER_TOOL["input_schema"]["required"] == ["results"]
