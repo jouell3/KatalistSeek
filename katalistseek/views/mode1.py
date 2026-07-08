@@ -1,5 +1,6 @@
 """Mode 1 view: grounded candidate dossier, grouped by producing reaction.
 Filters (grounding type + organism) live in the page body, not the sidebar."""
+import time
 import streamlit as st
 from collections import OrderedDict
 from ..ui import draw_molecule, draw_reaction, grounding_badge, natural_signal_badge, claim_link_md, relevance_tier_badge
@@ -109,8 +110,6 @@ def render():
                 members = r.get("members", [])
                 if members:
                     _render_reaction_group(members[0], members, relevance=r.get("relevance"))
-            if rank and rank["status"] == "running":
-                st.caption("Ranking…")
         else:
             if ranked and ranked.get("ranking_error"):
                 st.warning(f"Ranking unavailable — showing grounded order. ({ranked['ranking_error']})")
@@ -130,7 +129,6 @@ def render():
                 _render_reaction_group(group[0], group)
 
         if rank and rank["status"] == "running":
-            import time
             with st.spinner("Ranking candidates by relevance…"):
                 time.sleep(1.5)
             st.rerun()
