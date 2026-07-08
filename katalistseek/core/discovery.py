@@ -99,3 +99,87 @@ def triage_routes(routes, target_smiles, *, llm):
                         routes[i]["survivor"] = bool(item.get("one_step"))
                 return routes
     raise ValueError(f"chemistry triage returned no usable classification after {_CLASSIFY_MAX_ATTEMPTS} attempts")
+
+
+_TRANSFER_SYSTEM = (
+    "You are an enzymology-aware structural biologist. For each enzyme class — documented PRODUCING the "
+    "analogue — judge whether its binding pocket could plausibly accept the non-native TARGET, which "
+    "differs from the analogue by the given delta. Reason ONLY from the pocket residues and the structural "
+    "change. Assign feasible (plausible|unlikely|uncertain) and confidence (high|medium|low), and ALWAYS give "
+    "a rationale and the pocket_features that drive the call — even when unlikely or uncertain. Do NOT name "
+    "any enzyme, EC, gene, accession, or organism. Call assess_transfer exactly once.")
+_TRANSFER_MAX_ATTEMPTS = 4
+
+
+@dataclass(frozen=True)
+class TransferVerdict:
+    feasible: str
+    confidence: str
+    rationale: str
+    pocket_features: str
+    claim: Claim            # value=feasible, label="inferred", provenance=None
+    reasoning: dict         # {backend, model, at}
+
+
+def _pocket_residue_summary(pocket):
+    """Compact, identifier-free description of a serialized-or-object pocket for the prompt."""
+    tier = getattr(pocket, "tier", None) if pocket is not None else None
+    residues = getattr(pocket, "residues", None) or []
+    parts = [f"tier={tier}"]
+    for r in residues[:12]:
+        aa = getattr(r, "amino_acid", "?"); pos = getattr(r, "position", "?"); role = getattr(r, "role", "?")
+        parts.append(f"{aa}{pos}:{role}")
+    return "; ".join(parts)
+
+
+def _transfer_prompt(target_smiles, analog_smiles, delta_summary, classes):
+    lines = [f"Target: {target_smiles}", f"Analogue: {analog_smiles}", f"Delta: {delta_summary}", "",
+             "Enzyme classes (each documented producing the analogue):"]
+    for i, c in enumerate(classes):
+        lines.append(f"[{i}] pocket: {_pocket_residue_summary(c['pocket'])}")
+    return "\n".join(lines)
+
+
+def _valid_transfer(r):
+    return (isinstance(r, dict) and isinstance(r.get("index"), int)
+            and r.get("feasible") in ("plausible", "unlikely", "uncertain"))
+
+
+def _transfer_classes(llm, target_smiles, analog_smiles, delta_summary, classes):
+    for _ in range(_TRANSFER_MAX_ATTEMPTS):
+        resp = llm.respond(_TRANSFER_SYSTEM,
+                           [{"role": "user", "content": _transfer_prompt(target_smiles, analog_smiles, delta_summary, classes)}],
+                           [TRANSFER_TOOL], max_tokens=min(200 * len(classes) + 1024, 4000))
+        calls = [b for b in resp["content"] if b.get("type") == "tool_use"]
+        if calls:
+            raw = (calls[0].get("input") or {}).get("results")
+            valid = {r["index"]: r for r in raw if _valid_transfer(r)} if isinstance(raw, list) else {}
+            if valid:
+                return valid
+    raise ValueError(f"transfer reasoning returned no usable call after {_TRANSFER_MAX_ATTEMPTS} attempts")
+
+
+def transfer_feasibility(survivors, target_smiles, *, llm, client=None, resolver=None):
+    """Stage 2 — resolve a representative pocket per class for SURVIVORS ONLY, then reason
+    structurally. Confidence capped 'low' when a class has no pocket (tier 'none')."""
+    resolve = resolver or resolve_representative_pockets
+    for r in survivors:
+        classes = resolve(r["candidates"], client=client)
+        stamp = {"backend": llm.backend, "model": llm.model, "at": now_iso()}
+        verdicts = _transfer_classes(llm, target_smiles, r["analog_smiles"],
+                                     r["delta"].get("summary", ""), classes)
+        for i, c in enumerate(classes):
+            v = verdicts.get(i)
+            pocket_tier = getattr(c.get("pocket"), "tier", None)
+            if v is None:
+                c["verdict"] = None
+                continue
+            confidence, features = v["confidence"], v.get("pocket_features", "")
+            if pocket_tier == "none":
+                confidence = "low"
+                features = (features + " — structural reasoning unavailable (no pocket resolved).").strip()
+            c["verdict"] = TransferVerdict(
+                feasible=v["feasible"], confidence=confidence, rationale=v.get("rationale", ""),
+                pocket_features=features, claim=Claim(v["feasible"], "inferred", None), reasoning=dict(stamp))
+        r["classes"] = classes
+    return survivors

@@ -115,3 +115,70 @@ def test_triage_flags_one_step_survivors():
 
 def test_triage_empty_routes_returns_empty():
     assert D.triage_routes([], "Oc1ccccc1", llm=_ClassifyLLM([])) == []
+
+
+import katalistseek.core.discovery as _D
+
+
+def _survivor_with_candidates():
+    acc = lambda a: Claim(a, "grounded", Provenance("UniProt", a, f"u/{a}", "t"))
+    ec = Claim("5.5.1.6", "grounded", Provenance("Rhea", "RHEA:9", "u/9", "t"))
+    cands = [{"accession": acc("E1"), "protein_name": "P1", "ec": ec, "organism": "E. coli",
+              "reviewed": True, "rhea_id": "RHEA:9", "rhea_url": "u/9", "reaction_ec": ec,
+              "reaction_equation": "p = analog", "grounding": "ec"}]
+    r = _route("A1"); r["candidates"] = cands; r["survivor"] = True
+    r["transformation"] = {"reaction_class": "hydroxylation", "direction": "target_is_product", "rationale": "x", "one_step": True}
+    return r
+
+
+class _TransferLLM:
+    backend = "ollama"; model = "stub"
+    def __init__(self, results): self._results = results
+    def respond(self, system, messages, tools, **k):
+        return {"stop_reason": "tool_use", "content": [{"type": "tool_use",
+                "name": "assess_transfer", "input": {"results": self._results}}]}
+
+
+class _FakePocket:
+    def __init__(self, tier): self.tier = tier
+
+
+def _fake_resolver(candidates, *, client=None, resolver=None):
+    # one class, pocket tier "grounded"
+    return [{"ec": "5.5.1.6", "representative": "E1", "protein_name": "P1",
+             "members": [{"accession": "E1", "protein_name": "P1", "reviewed": True}],
+             "pocket": _FakePocket("grounded")}]
+
+
+def test_transfer_returns_rationale_for_plausible_and_unlikely(monkeypatch):
+    monkeypatch.setattr(_D, "resolve_representative_pockets", _fake_resolver)
+    for verdict in ("plausible", "unlikely"):
+        llm = _TransferLLM([{"index": 0, "feasible": verdict, "confidence": "medium",
+                             "rationale": "pocket has room", "pocket_features": "roomy hydrophobic cleft"}])
+        out = _D.transfer_feasibility([_survivor_with_candidates()], "Oc1ccccc1", llm=llm)
+        v = out[0]["classes"][0]["verdict"]
+        assert v.feasible == verdict and v.rationale                       # reason-don't-refuse
+        assert v.claim.label == "inferred" and v.claim.provenance is None  # ONE RULE
+
+
+def test_transfer_caps_confidence_low_when_no_pocket(monkeypatch):
+    monkeypatch.setattr(_D, "resolve_representative_pockets",
+        lambda c, **k: [{"ec": "5.5.1.6", "representative": "E1", "protein_name": "P1",
+                         "members": [], "pocket": _FakePocket("none")}])
+    llm = _TransferLLM([{"index": 0, "feasible": "plausible", "confidence": "high",
+                         "rationale": "r", "pocket_features": "f"}])
+    out = _D.transfer_feasibility([_survivor_with_candidates()], "Oc1ccccc1", llm=llm)
+    v = out[0]["classes"][0]["verdict"]
+    assert v.confidence == "low" and "structural reasoning unavailable" in v.pocket_features.lower()
+
+
+def test_transfer_resolves_pockets_only_for_survivors(monkeypatch):
+    calls = {"n": 0}
+    def spy(c, **k):
+        calls["n"] += 1
+        return [{"ec": "5.5.1.6", "representative": "E1", "protein_name": "P1", "members": [], "pocket": _FakePocket("grounded")}]
+    monkeypatch.setattr(_D, "resolve_representative_pockets", spy)
+    llm = _TransferLLM([{"index": 0, "feasible": "plausible", "confidence": "medium", "rationale": "r", "pocket_features": "f"}])
+    survivors = [_survivor_with_candidates()]
+    _D.transfer_feasibility(survivors, "Oc1ccccc1", llm=llm)
+    assert calls["n"] == 1                                                 # one survivor -> one resolve
