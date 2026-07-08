@@ -2,7 +2,8 @@ import httpx
 import gemmi
 from katalistseek.core.pocket import (
     _plddt_by_position, _transfer_positions, _note, PocketResidue, Pocket,
-    resolve_pocket, select_template,
+    resolve_pocket, select_template, group_candidates_by_ec,
+    resolve_representative_pockets,
 )
 from katalistseek.provenance import Provenance, Claim, now_iso
 
@@ -328,7 +329,6 @@ def test_pocket_to_dict_none_structure():
 
 
 # --- group_candidates_by_ec and resolve_representative_pockets ---
-from katalistseek.core.pocket import group_candidates_by_ec, resolve_representative_pockets
 
 
 def _raw_cand(acc, ec, reviewed, name):
