@@ -57,7 +57,8 @@ def render():
         if reason is None:
             if auto or st.button("Classify transformations", key="ana_reason"):
                 recs = fres["analogues"]
-                backend = st.session_state.get("backend", "local")
+                # UI labels (local/cloud) -> make_llm backends (ollama/anthropic)
+                backend = "ollama" if st.session_state.get("backend", "local") == "local" else "anthropic"
                 ui_jobs.start_job("analogue_reason", target,
                                   lambda h: workers.analogue_reason_worker(h, target, recs, backend))
                 st.rerun()
