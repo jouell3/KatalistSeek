@@ -44,6 +44,37 @@ CLASSIFY_TOOL = {
     },
 }
 
+RANK_TOOL = {
+    "name": "rank_reactions",
+    "description": ("Rank, per reaction, how relevant it is to biosynthesising the target "
+                    "molecule. Chemistry only — never name an enzyme, EC, accession, or organism."),
+    "input_schema": {
+        "type": "object",
+        "properties": {
+            "results": {
+                "type": "array",
+                "items": {
+                    "type": "object",
+                    "properties": {
+                        "index": {"type": "integer", "description": "reaction index from the prompt"},
+                        "tier": {"type": "string",
+                                 "enum": ["on_pathway_biosynthesis", "peripheral_modification",
+                                          "incidental_release", "unclear"],
+                                 "description": "relevance to de novo biosynthesis of the target"},
+                        "role": {"type": "string",
+                                 "description": "short reaction role, e.g. 'ring-closure isomerization'"},
+                        "rationale": {"type": "string", "description": "one line, grounded in the chemistry"},
+                        "on_pathway": {"type": "boolean",
+                                       "description": "true if this builds the target's core scaffold"},
+                    },
+                    "required": ["index", "tier", "role", "rationale", "on_pathway"],
+                },
+            }
+        },
+        "required": ["results"],
+    },
+}
+
 
 def _tools_to_ollama(tools: list) -> list:
     return [{"type": "function",
