@@ -1,5 +1,5 @@
 """Shared main-body header: target · Run · backend · per-LLM auto/manual toggle.
-On Run: run_mode1 (sync) -> reset jobs -> start fetch jobs (BLAST + analogue fetch)."""
+On Run: run_mode1 (sync) -> reset jobs -> start fetch jobs (BLAST + discovery fetch)."""
 import streamlit as st
 from ..core.modes import run_mode1, seed_from_mode1
 from ..serialize import dossier_to_dict

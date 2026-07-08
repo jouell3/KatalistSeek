@@ -1,7 +1,7 @@
 import time
 import streamlit as st
 from .. import ui_jobs, workers
-from ..ui import draw_molecule, draw_molecule_highlighted, transfer_feasibility_badge, relevance_tier_badge
+from ..ui import draw_molecule_highlighted, transfer_feasibility_badge
 from ..chem import delta_highlight_atoms
 
 
