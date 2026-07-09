@@ -7,13 +7,13 @@ from __future__ import annotations
 from dataclasses import dataclass
 from ..clients.coconut import similar_molecules
 from ..clients.rhea import chebi_variants, rhea_reactions_for_chebis
-from ..chem import structural_delta, oligomer_verdict
-from ..clients.rhea_index import load_index, resolve_local
+from ..chem import structural_delta, oligomer_verdict, tanimoto
+from ..clients.rhea_index import load_index, resolve_local, smiles_for_chebi
 from ..core.modes import build_candidates
 from ..core.pocket import resolve_representative_pockets, group_candidates_by_ec
 from ..core.relevance import rank_candidates
 from ..model import make_llm, CLASSIFY_TOOL, TRANSFER_TOOL
-from ..provenance import Claim, now_iso
+from ..provenance import Claim, Provenance, now_iso
 
 _REFUSAL = ("No curated analog within similarity ≥ {tau:.0%} (shared-core fraction of the "
             "target skeleton) — genuinely novel chemistry with no documented neighbor to reason from.")
@@ -136,6 +136,41 @@ def triage_routes(routes, target_smiles, *, llm):
                         routes[i]["survivor"] = bool(item.get("one_step"))
                 return routes
     raise ValueError(f"chemistry triage returned no usable classification after {_CLASSIFY_MAX_ATTEMPTS} attempts")
+
+
+def resolve_native_substrate(producing_match, analog_smiles, index) -> dict | None:
+    """Pick the enzyme's native SUBSTRATE from a producing Rhea reaction: the LEFT-side
+    (reactant) participant whose structure is most similar to the analogue (the reaction's
+    product side). Co-substrates/cofactors (NAD(P)H, O2, SAM, H2O, H+, ...) fall away by low
+    similarity -- no blocklist to maintain (which would also brush THE ONE RULE). Returns
+    {"smiles", "chebi", "provenance": Provenance} grounded in the cached Rhea file, or None
+    when no left participant resolves to a concrete SMILES (the rare generic-ChEBI-class
+    edge). No product-space fallback. ChEBI ids are iterated sorted for determinism."""
+    left = (producing_match or {}).get("left_chebis") or []
+    best, best_sim = None, -1.0
+    for chebi in sorted(left):
+        smi = smiles_for_chebi(chebi, index)
+        if not smi:
+            continue
+        sim = tanimoto(smi, analog_smiles)
+        if sim > best_sim:
+            best, best_sim = (chebi, smi), sim
+    if best is None:
+        return None
+    chebi, smi = best
+    return {"smiles": smi, "chebi": chebi, "provenance": Provenance(**index["provenance"])}
+
+
+def _match_for_class(route, cls) -> dict | None:
+    """The producing Rhea match backing an EC class's representative accession, or None.
+    Maps rep accession -> its candidate's rhea_id -> the route's producing entry."""
+    rep = cls.get("representative")
+    cands = route.get("candidates_for_transfer") or route.get("candidates") or []
+    cand = next((c for c in cands if c["accession"].value == rep), None)
+    if cand is None:
+        return None
+    rid = cand.get("rhea_id")
+    return next((m for m in route.get("producing") or [] if m.get("rhea_id") == rid), None)
 
 
 _TRANSFER_SYSTEM = (

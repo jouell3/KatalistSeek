@@ -430,3 +430,41 @@ def test_run_one_route_live_fallback_when_ids_none(monkeypatch):
 def test_run_one_route_none_when_ungroundable(monkeypatch):
     monkeypatch.setattr(D, "chebi_variants", lambda s, client=None: [])   # live fallback finds nothing
     assert D.run_one_route(_entry("A4"), "Oc1ccccc1", chebi_ids=None) is None
+
+
+def _index_with_smiles():
+    return {"provenance": {"source": "Rhea", "record_id": "Rhea:release-1",
+                           "url": "https://ftp.expasy.org/x", "retrieved_at": "t"},
+            "chebi_smiles": {
+                "CHEBI:SCAF": "O=C(C=Cc1ccc(O)cc1)c1c(O)cc(O)cc1O",  # scaffold, ~ the analog product
+                "CHEBI:CO1": "O",                                    # tiny co-substrate
+                "CHEBI:CO2": "O=O"}}                                 # tiny co-substrate
+
+
+def test_resolve_native_substrate_picks_scaffold_over_cosubstrates():
+    match = {"rhea_id": "RHEA:9", "left_chebis": {"CHEBI:SCAF", "CHEBI:CO1", "CHEBI:CO2"}}
+    analog = "O=C1CC(c2ccc(O)cc2)Oc2cc(O)cc(O)c21"   # closed flavanone (product side)
+    out = D.resolve_native_substrate(match, analog, _index_with_smiles())
+    assert out["chebi"] == "CHEBI:SCAF"
+    assert out["smiles"] == "O=C(C=Cc1ccc(O)cc1)c1c(O)cc(O)cc1O"
+    assert out["provenance"].source == "Rhea" and out["provenance"].record_id == "Rhea:release-1"
+
+
+def test_resolve_native_substrate_none_when_no_concrete_smiles():
+    # generic-participant edge: the left ChEBI is a class with no concrete structure in the index
+    match = {"rhea_id": "RHEA:9", "left_chebis": {"CHEBI:GENERIC"}}
+    assert D.resolve_native_substrate(match, "c1ccccc1", _index_with_smiles()) is None
+
+
+def test_resolve_native_substrate_none_when_no_left_participants():
+    assert D.resolve_native_substrate({"left_chebis": set()}, "c1ccccc1", _index_with_smiles()) is None
+
+
+def test_match_for_class_maps_rep_to_producing_reaction():
+    route = _route2()                                  # CHI1->RHEA:CHI, LAC1->RHEA:LAC in producing
+    assert D._match_for_class(route, {"representative": "CHI1"})["rhea_id"] == "RHEA:CHI"
+    assert D._match_for_class(route, {"representative": "LAC1"})["rhea_id"] == "RHEA:LAC"
+
+
+def test_match_for_class_none_when_rep_absent():
+    assert D._match_for_class(_route2(), {"representative": "NOPE"}) is None
