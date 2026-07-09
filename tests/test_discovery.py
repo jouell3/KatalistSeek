@@ -257,8 +257,46 @@ def test_run_discovery_reasoning_failure_degrades(monkeypatch):
         def respond(self, *a, **k): raise RuntimeError("llm down")
     out = D.run_discovery("Oc1ccccc1", llm=_Boom())
     assert out["reasoning_error"] and "llm down" in out["reasoning_error"]
-    # routes preserved (nothing dropped) even though reasoning failed
-    assert len(out["survivors"]) + len(out["implausible"]) == 1
+    # nothing dropped: on a failed reason pass every auto analog falls back to the grid (retry).
+    assert out["survivors"] == [] and out["possible_no_rhea"] == [] and out["implausible"] == []
+    assert len(out["grid"]) == 1
+
+
+def test_classify_and_reason_three_buckets_and_unjudged(monkeypatch):
+    # auto order = routes + substrate_only = [ENZ, IMP, POSS, UNJ]:
+    #   ENZ  producing + possible   -> bucket 1 (survivors, transfer-reasoned)
+    #   IMP  producing + impossible -> bucket 3 (implausible)
+    #   POSS no-producer + possible -> bucket 2 (possible_no_rhea)
+    #   UNJ  no-producer, LLM omits its index -> unjudged -> grid
+    monkeypatch.setattr(D, "resolve_representative_pockets", _fake_resolver)
+    enz = _producing_route("ENZ")
+    imp = _producing_route("IMP")
+    poss = _route("POSS"); poss["producing"] = []
+    unj = _route("UNJ"); unj["producing"] = []
+    grid_in = [{"analog": Claim("G1", "grounded", Provenance("COCONUT", "G1", "u/G1", "t")),
+                "analog_smiles": "CCO", "core_fraction": 0.3, "delta": {}}]
+    classify = _ClassifyLLM([
+        {"index": 0, "direction": "target_is_product", "reaction_class": "hydroxylation", "rationale": "x", "one_step": True},
+        {"index": 1, "direction": "either", "reaction_class": "polymerization", "rationale": "z", "one_step": False},
+        {"index": 2, "direction": "target_is_product", "reaction_class": "reduction", "rationale": "y", "one_step": True}])
+        # index 3 (UNJ) intentionally omitted -> transformation stays None -> unjudged
+    transfer = _TransferLLM([{"index": 0, "feasible": "plausible", "confidence": "medium", "rationale": "r", "pocket_features": "f"}])
+
+    class _Router:
+        backend = "ollama"; model = "stub"
+        def respond(self, system, messages, tools, **k):
+            name = tools[0]["name"] if tools else ""
+            if name == "assess_transfer":
+                return transfer.respond(system, messages, tools, **k)
+            if name == "rank_reactions":
+                return {"stop_reason": "tool_use", "content": []}   # relevance degrades -> fallback, harmless
+            return classify.respond(system, messages, tools, **k)
+
+    out = D.classify_and_reason([enz, imp], [poss, unj], grid_in, "Oc1ccccc1", llm=_Router())
+    assert [r["analog"].value for r in out["survivors"]] == ["ENZ"]
+    assert [r["analog"].value for r in out["possible_no_rhea"]] == ["POSS"]
+    assert [r["analog"].value for r in out["implausible"]] == ["IMP"]
+    assert {g["analog"].value for g in out["grid"]} == {"G1", "UNJ"}   # unjudged joins the grid, nothing dropped
 
 
 from katalistseek.core.discovery import rank_route_reactions

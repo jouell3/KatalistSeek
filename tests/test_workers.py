@@ -102,9 +102,10 @@ def test_discovery_reason_worker_serializes_and_degrades(monkeypatch):
     h = _H()
     W.discovery_reason_worker(h, "Oc1ccccc1", "ollama", 15)
     assert h.result is not None and h.result["reasoning_error"] and "down" in h.result["reasoning_error"]
-    # route preserved (serialized), nothing dropped
-    assert len(h.result["survivors"]) + len(h.result["implausible"]) == 1
-    assert isinstance(h.result["survivors"][0]["analog"], dict)   # serialized, no Claim leak
+    # nothing dropped: on a failed reason pass every auto analog falls back into the grid.
+    assert h.result["survivors"] == [] and h.result["implausible"] == []
+    assert len(h.result["grid"]) == 2                              # original grid entry + the auto route
+    assert all(isinstance(g["analog"], dict) for g in h.result["grid"])   # serialized, no Claim leak
     assert "grid" in h.result and h.result["grid"][0]["analog"]["value"] == "A9"  # grid threaded through base
 
 

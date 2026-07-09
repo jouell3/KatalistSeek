@@ -34,7 +34,7 @@ def run_one_route(entry, target_smiles, *, chebi_ids=None, client=None) -> dict 
     producing = [m for m in res["matches"] if m["direction"] == "produces"]
     base = {"analog": entry["analog"], "analog_smiles": entry["analog_smiles"],
             "analog_name": entry.get("analog_name"), "core_fraction": entry["core_fraction"],
-            "delta": entry["delta"]}
+            "delta": entry["delta"], "chebi_ids": ids}   # carry ids so an unjudged→grid analog re-runs w/o UniChem
     if producing:
         candidates, errors = build_candidates(producing, client=client)
         return {**base, "producing": producing, "candidates": candidates, "retrieval_errors": errors}
@@ -288,29 +288,51 @@ def split_route_by_relevance(route):
     return route
 
 
+def classify_and_reason(routes, substrate_only, grid, target_smiles, *, llm, client=None) -> dict:
+    """Chemistry-triage ALL auto analogs (producing routes + no-producer asides), then sort
+    into three processed buckets and route the unjudged ones back to the grid:
+      - survivors        (bucket 1): chemistry possible AND a producing Rhea reaction -> enzymes;
+                                     these get relevance ranking + structural transfer reasoning.
+      - possible_no_rhea (bucket 2): chemistry possible but NO producing reaction (no enzyme found).
+      - implausible      (bucket 3): chemistry judged not a viable one-step (either group).
+      - unjudged                 -> appended to `grid` (the LLM gave no verdict; retry via Run).
+    An analog is 'judged' iff triage set its transformation (LLM omitted ones stay None ->
+    unjudged, rather than being silently mislabelled impossible)."""
+    auto = list(routes) + list(substrate_only)
+    triaged = triage_routes(auto, target_smiles, llm=llm)   # annotates transformation + survivor
+    judged = lambda r: r.get("transformation") is not None
+    survivors        = [r for r in triaged if judged(r) and r.get("survivor") and r.get("producing")]
+    possible_no_rhea = [r for r in triaged if judged(r) and r.get("survivor") and not r.get("producing")]
+    implausible      = [r for r in triaged if judged(r) and not r.get("survivor")]
+    unjudged         = [r for r in triaged if not judged(r)]
+    # Enzyme-fit reasoning applies only to bucket 1 — the others have no producing reaction/enzyme.
+    survivors = rank_route_reactions(survivors, target_smiles, llm=llm)
+    for r in survivors:
+        split_route_by_relevance(r)
+    survivors = transfer_feasibility(survivors, target_smiles, llm=llm, client=client)
+    survivors.sort(key=lambda r: (_best_feasible_rank(r), -r["core_fraction"]))
+    relevance_error = next((r.get("relevance_error") for r in survivors if r.get("relevance_error")), None)
+    return {"survivors": survivors, "possible_no_rhea": possible_no_rhea, "implausible": implausible,
+            "grid": list(grid) + unjudged, "relevance_error": relevance_error}
+
+
 def run_discovery(target_smiles, *, llm=None, client=None, max_analogues=None, tau=0.5) -> dict:
-    """Compose FETCH -> Stage-1 triage -> Stage-2 transfer. Fails loud into reasoning_error,
-    dropping no route. Non-UI/CLI/back-compat convenience."""
+    """Compose FETCH -> triage-into-3-buckets -> structural transfer (bucket 1 only). Fails
+    loud into reasoning_error, dropping no analog (a failed reason pass sends everything to
+    the grid). Non-UI/CLI/back-compat convenience."""
     fetched = discover_routes(target_smiles, client=client, max_analogues=max_analogues, tau=tau)
     if "error" in fetched:
         return fetched
-    base = {"target": target_smiles, "substrate_only": fetched["substrate_only"],
-            "grid": fetched["grid"], "refused": fetched["refused"], "message": fetched["message"]}
-    routes = fetched["routes"]
+    base = {"target": target_smiles, "refused": fetched["refused"], "message": fetched["message"]}
+    empty = {"survivors": [], "possible_no_rhea": [], "implausible": []}
     if fetched["refused"]:
-        return {**base, "survivors": [], "implausible": [], "reasoning_error": None, "relevance_error": None}
+        return {**base, **empty, "grid": fetched["grid"], "reasoning_error": None, "relevance_error": None}
     llm = llm or make_llm()
     try:
-        triaged = triage_routes(routes, target_smiles, llm=llm)
-        survivors = [r for r in triaged if r.get("survivor")]
-        implausible = [r for r in triaged if not r.get("survivor")]
-        survivors = rank_route_reactions(survivors, target_smiles, llm=llm)
-        for r in survivors:
-            split_route_by_relevance(r)
-        survivors = transfer_feasibility(survivors, target_smiles, llm=llm, client=client)
-        survivors.sort(key=lambda r: (_best_feasible_rank(r), -r["core_fraction"]))
-        relevance_error = next((r["relevance_error"] for r in survivors if r.get("relevance_error")), None)
-        return {**base, "survivors": survivors, "implausible": implausible,
-                "reasoning_error": None, "relevance_error": relevance_error}
+        r = classify_and_reason(fetched["routes"], fetched["substrate_only"], fetched["grid"],
+                                target_smiles, llm=llm, client=client)
+        return {**base, **r, "reasoning_error": None}
     except Exception as e:
-        return {**base, "survivors": routes, "implausible": [], "reasoning_error": str(e), "relevance_error": None}
+        # Degraded: no verdicts -> every auto analog joins the grid (unjudged), nothing dropped.
+        grid = list(fetched["grid"]) + list(fetched["routes"]) + list(fetched["substrate_only"])
+        return {**base, **empty, "grid": grid, "reasoning_error": str(e), "relevance_error": None}
