@@ -87,3 +87,11 @@ def resolve_local(smiles: str, index: dict) -> dict:
         return {"chebi_ids": [], "grounded": False, "provenance": None}
     return {"chebi_ids": chebi_ids, "grounded": True,
             "provenance": Provenance(**index["provenance"])}
+
+
+if __name__ == "__main__":  # build the on-disk cache: `python -m katalistseek.clients.rhea_index`
+    idx = build_index()
+    print(f"Rhea/ChEBI index built: release {idx['release']['number']} "
+          f"({idx['release']['date']}), {idx['n_rows']} ChEBI ids in "
+          f"{len(idx['blocks'])} blocks, {idx['n_skipped']} unparseable rows skipped "
+          f"-> {INDEX_PATH}")

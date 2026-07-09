@@ -125,3 +125,21 @@ def test_resolve_local_unparseable_smiles_is_ungrounded(tmp_path):
     idx = _built_index(tmp_path)
     out = rhea_index.resolve_local("not-a-smiles!!", idx)
     assert out == {"chebi_ids": [], "grounded": False, "provenance": None}
+
+
+import pytest
+
+
+@pytest.mark.live
+def test_live_real_index_grounds_naringenin(tmp_path):
+    """Download the REAL Rhea bulk file and prove the index resolves naringenin as a
+    grounded Rhea participant. CHEBI:17846 is the validation anchor -- verified present
+    in the freshly downloaded file, NOT recalled as tool output. Also guards against
+    silent Rhea format drift on future releases."""
+    idx = rhea_index.build_index(dest=tmp_path / "live-idx.json")
+    assert idx["release"]["number"]  # a real release number was parsed
+    assert idx["n_rows"] > 10_000     # sanity: full participant set, not a truncated fetch
+    out = rhea_index.resolve_local("O=C1C[C@@H](c2ccc(O)cc2)Oc2cc(O)cc(O)c21", idx)
+    assert out["grounded"] is True
+    assert "CHEBI:17846" in out["chebi_ids"]
+    assert out["provenance"].source == "Rhea"
