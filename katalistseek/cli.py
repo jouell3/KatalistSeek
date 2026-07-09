@@ -26,7 +26,7 @@ def _discover_and_print(smiles: str) -> None:
     if r["refused"]:
         print(f"\n[discovery] {r['message']}"); return
     print(f"\n# Discovery — hypotheses to make this target (via grounded analogs)\n")
-    for route in r.get("survivors", []):
+    for route in r.get("product_homologue", []):
         t = route.get("transformation") or {}
         print(f"analog {route['analog'].value} ({route.get('analog_name') or '?'}) "
               f"· core {route['core_fraction']:.0%} · {t.get('reaction_class', '?')}")
