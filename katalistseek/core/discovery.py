@@ -6,7 +6,7 @@ HYPOTHESES. THE ONE RULE: identifiers come only from live analog lookups; verdic
 from __future__ import annotations
 from dataclasses import dataclass
 from ..clients.coconut import similar_molecules
-from ..clients.rhea import query_rhea
+from ..clients.rhea import query_rhea, chebi_variants, rhea_reactions_for_chebis
 from ..chem import structural_delta
 from ..core.modes import build_candidates
 from ..core.pocket import resolve_representative_pockets, group_candidates_by_ec
@@ -16,6 +16,26 @@ from ..provenance import Claim, now_iso
 
 _REFUSAL = ("No curated analog within similarity ≥ {tau:.0%} (shared-core fraction of the "
             "target skeleton) — genuinely novel chemistry with no documented neighbor to reason from.")
+
+
+def run_one_route(entry, target_smiles, *, chebi_ids=None, client=None) -> dict | None:
+    """Retrieve ONE analog's producing reactions from Rhea and build surrogate-enzyme
+    candidates. chebi_ids = local index ids (grounded analog) -> NO UniChem. If None (an
+    index-miss), fall back to the live chebi_variants (UniChem) path for THIS analog only.
+    Returns a route dict (producing possibly [] -> substrate-only aside); None only if the
+    analog is ungroundable (no local ids and live fallback yields none)."""
+    ids = chebi_ids if chebi_ids is not None else chebi_variants(entry["analog_smiles"], client=client)
+    if not ids:
+        return None
+    res = rhea_reactions_for_chebis(ids, client=client)
+    producing = [m for m in res["matches"] if m["direction"] == "produces"]
+    base = {"analog": entry["analog"], "analog_smiles": entry["analog_smiles"],
+            "analog_name": entry.get("analog_name"), "core_fraction": entry["core_fraction"],
+            "delta": entry["delta"]}
+    if producing:
+        candidates, errors = build_candidates(producing, client=client)
+        return {**base, "producing": producing, "candidates": candidates, "retrieval_errors": errors}
+    return {**base, "producing": [], "candidates": [], "retrieval_errors": []}
 
 
 def discover_routes(target_smiles, *, client=None, max_analogues=None, tau=0.5) -> dict:

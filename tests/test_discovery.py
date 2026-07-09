@@ -300,3 +300,47 @@ def test_transfer_uses_candidates_for_transfer_when_present(monkeypatch):
     route["candidates_for_transfer"] = [route["candidates"][0]]   # CHI only
     _D2.transfer_feasibility([route], "c1ccccc1", llm=llm)
     assert seen["accs"] == ["CHI1"]                                # lactase never resolved
+
+
+def _entry(cid, smiles="c1ccccc1"):
+    return {"analog": Claim(cid, "grounded", Provenance("COCONUT", cid, f"u/{cid}", "t")),
+            "analog_smiles": smiles, "analog_name": "a", "core_fraction": 0.9,
+            "delta": {"summary": "s"}}
+
+
+def _matches(direction):
+    return {"molecule_chebi": "CHEBI:1", "matches": [
+        {"rhea_id": "RHEA:9", "rhea_url": "u/9", "equation": "p = analog", "direction": direction,
+         "ec": None, "enzymes": [_enz("E1")], "left_chebis": set(), "right_chebis": set()}]}
+
+
+def test_run_one_route_uses_local_ids_without_unichem(monkeypatch):
+    called = {"variants": 0}
+    monkeypatch.setattr(D, "chebi_variants", lambda s, client=None: called.__setitem__("variants", called["variants"] + 1) or [])
+    monkeypatch.setattr(D, "rhea_reactions_for_chebis", lambda ids, client=None: _matches("produces"))
+    route = D.run_one_route(_entry("A1"), "Oc1ccccc1", chebi_ids=["CHEBI:1"])
+    assert called["variants"] == 0                              # local ids -> NO UniChem
+    assert route["producing"] and route["producing"][0]["rhea_id"] == "RHEA:9"
+    assert [c["accession"].value for c in route["candidates"]] == ["E1"]
+
+
+def test_run_one_route_substrate_only_when_only_consumed(monkeypatch):
+    monkeypatch.setattr(D, "rhea_reactions_for_chebis", lambda ids, client=None: _matches("consumes"))
+    route = D.run_one_route(_entry("A2"), "Oc1ccccc1", chebi_ids=["CHEBI:1"])
+    assert route["producing"] == [] and route["candidates"] == []
+
+
+def test_run_one_route_live_fallback_when_ids_none(monkeypatch):
+    called = {"variants": 0}
+    def fake_variants(s, client=None):
+        called["variants"] += 1
+        return ["CHEBI:1"]
+    monkeypatch.setattr(D, "chebi_variants", fake_variants)
+    monkeypatch.setattr(D, "rhea_reactions_for_chebis", lambda ids, client=None: _matches("produces"))
+    route = D.run_one_route(_entry("A3"), "Oc1ccccc1", chebi_ids=None)   # index-miss -> live fallback
+    assert called["variants"] == 1 and route["producing"]
+
+
+def test_run_one_route_none_when_ungroundable(monkeypatch):
+    monkeypatch.setattr(D, "chebi_variants", lambda s, client=None: [])   # live fallback finds nothing
+    assert D.run_one_route(_entry("A4"), "Oc1ccccc1", chebi_ids=None) is None
