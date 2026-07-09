@@ -163,6 +163,8 @@ def _survivor_with_candidates():
               "reaction_equation": "p = analog", "grounding": "ec"}]
     r = _route("A1"); r["candidates"] = cands; r["survivor"] = True
     r["transformation"] = {"reaction_class": "hydroxylation", "direction": "target_is_product", "rationale": "x", "one_step": True}
+    r["producing"] = [{"rhea_id": "RHEA:9", "direction": "produces",
+                       "left_chebis": {"CHEBI:SUB"}}]
     return r
 
 
@@ -185,24 +187,33 @@ def _fake_resolver(candidates, *, client=None, resolver=None):
              "pocket": _FakePocket("grounded")}]
 
 
+def _fake_substrate(match, analog_smiles, index):
+    return {"smiles": "c1ccccc1", "chebi": "CHEBI:SUB",
+            "provenance": Provenance("Rhea", "Rhea:release-1", "u", "t")}
+
+
 def test_transfer_returns_rationale_for_plausible_and_unlikely(monkeypatch):
     monkeypatch.setattr(_D, "resolve_representative_pockets", _fake_resolver)
+    monkeypatch.setattr(_D, "resolve_native_substrate", _fake_substrate)
     for verdict in ("plausible", "unlikely"):
         llm = _TransferLLM([{"index": 0, "feasible": verdict, "confidence": "medium",
                              "rationale": "pocket has room", "pocket_features": "roomy hydrophobic cleft"}])
-        out = _D.transfer_feasibility([_survivor_with_candidates()], "Oc1ccccc1", llm=llm)
+        out = _D.transfer_feasibility([_survivor_with_candidates()], "Oc1ccccc1", llm=llm, index={})
         v = out[0]["classes"][0]["verdict"]
         assert v.feasible == verdict and v.rationale                       # reason-don't-refuse
-        assert v.claim.label == "inferred" and v.claim.provenance is None  # ONE RULE
+        assert v.claim.label == "inferred" and v.claim.provenance is None  # ONE RULE (the judgment)
+        assert v.substrate_smiles == "c1ccccc1"                            # reasoned over the substrate
+        assert v.substrate.label == "grounded" and v.substrate.provenance.source == "Rhea"
 
 
 def test_transfer_caps_confidence_low_when_no_pocket(monkeypatch):
     monkeypatch.setattr(_D, "resolve_representative_pockets",
         lambda c, **k: [{"ec": "5.5.1.6", "representative": "E1", "protein_name": "P1",
                          "members": [], "pocket": _FakePocket("none")}])
+    monkeypatch.setattr(_D, "resolve_native_substrate", _fake_substrate)
     llm = _TransferLLM([{"index": 0, "feasible": "plausible", "confidence": "high",
                          "rationale": "r", "pocket_features": "f"}])
-    out = _D.transfer_feasibility([_survivor_with_candidates()], "Oc1ccccc1", llm=llm)
+    out = _D.transfer_feasibility([_survivor_with_candidates()], "Oc1ccccc1", llm=llm, index={})
     v = out[0]["classes"][0]["verdict"]
     assert v.confidence == "low" and "structural reasoning unavailable" in v.pocket_features.lower()
 
@@ -213,9 +224,10 @@ def test_transfer_resolves_pockets_only_for_survivors(monkeypatch):
         calls["n"] += 1
         return [{"ec": "5.5.1.6", "representative": "E1", "protein_name": "P1", "members": [], "pocket": _FakePocket("grounded")}]
     monkeypatch.setattr(_D, "resolve_representative_pockets", spy)
+    monkeypatch.setattr(_D, "resolve_native_substrate", _fake_substrate)
     llm = _TransferLLM([{"index": 0, "feasible": "plausible", "confidence": "medium", "rationale": "r", "pocket_features": "f"}])
     survivors = [_survivor_with_candidates()]
-    _D.transfer_feasibility(survivors, "Oc1ccccc1", llm=llm)
+    _D.transfer_feasibility(survivors, "Oc1ccccc1", llm=llm, index={})
     assert calls["n"] == 1                                                 # one survivor -> one resolve
 
 
@@ -235,6 +247,7 @@ def test_run_discovery_end_to_end_tiers(monkeypatch):
     monkeypatch.setattr(D, "resolve_local", _grounded())
     monkeypatch.setattr(D, "run_one_route", lambda e, t, **k: _producing_route("A1"))
     monkeypatch.setattr(_D, "resolve_representative_pockets", _fake_resolver)
+    monkeypatch.setattr(_D, "resolve_native_substrate", _fake_substrate)
     classify = _ClassifyLLM([{"index": 0, "direction": "target_is_product", "reaction_class": "hydroxylation", "rationale": "x", "one_step": True}])
     transfer = _TransferLLM([{"index": 0, "feasible": "plausible", "confidence": "medium", "rationale": "room", "pocket_features": "cleft"}])
 
@@ -381,10 +394,11 @@ def test_transfer_uses_candidates_for_transfer_when_present(monkeypatch):
         seen["accs"] = [c["accession"].value for c in cands]
         return [{"ec": "5.5.1.6", "representative": "CHI1", "protein_name": "P", "members": [], "pocket": type("P",(),{"tier":"grounded","residues":[]})()}]
     monkeypatch.setattr(_D2, "resolve_representative_pockets", spy)
+    monkeypatch.setattr(_D2, "resolve_native_substrate", _fake_substrate)
     llm = _TransferLLM([{"index": 0, "feasible": "plausible", "confidence": "medium", "rationale": "r", "pocket_features": "f"}])
     route = _route2(); route["survivor"] = True
     route["candidates_for_transfer"] = [route["candidates"][0]]   # CHI only
-    _D2.transfer_feasibility([route], "c1ccccc1", llm=llm)
+    _D2.transfer_feasibility([route], "c1ccccc1", llm=llm, index={})
     assert seen["accs"] == ["CHI1"]                                # lactase never resolved
 
 
@@ -468,3 +482,25 @@ def test_match_for_class_maps_rep_to_producing_reaction():
 
 def test_match_for_class_none_when_rep_absent():
     assert D._match_for_class(_route2(), {"representative": "NOPE"}) is None
+
+
+def test_transfer_prompt_shows_substrate_and_delta():
+    classes = [{"substrate": {"smiles": "c1ccccc1"}, "pocket": _FakePocket("grounded")}]
+    prompt = _D._transfer_prompt("adds OH", classes)
+    assert "adds OH" in prompt and "c1ccccc1" in prompt and "native substrate" in prompt.lower()
+
+
+def test_transfer_skips_class_when_substrate_unresolvable(monkeypatch):
+    monkeypatch.setattr(_D, "resolve_representative_pockets", _fake_resolver)
+    monkeypatch.setattr(_D, "resolve_native_substrate", lambda *a, **k: None)   # generic-participant edge
+    calls = {"llm": 0}
+    class _NoCallLLM(_TransferLLM):
+        def respond(self, *a, **k):
+            calls["llm"] += 1
+            return super().respond(*a, **k)
+    out = _D.transfer_feasibility([_survivor_with_candidates()], "Oc1ccccc1",
+                                  llm=_NoCallLLM([]), index={})
+    c = out[0]["classes"][0]
+    assert c["verdict"] is None
+    assert "substrate-space fit check unavailable" in c["note"]
+    assert calls["llm"] == 0                                       # no class to reason -> no LLM call

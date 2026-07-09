@@ -174,12 +174,14 @@ def _match_for_class(route, cls) -> dict | None:
 
 
 _TRANSFER_SYSTEM = (
-    "You are an enzymology-aware structural biologist. For each enzyme class — documented PRODUCING the "
-    "analogue — judge whether its binding pocket could plausibly accept the non-native TARGET, which "
-    "differs from the analogue by the given delta. Reason ONLY from the pocket residues and the structural "
-    "change. Assign feasible (plausible|unlikely|uncertain) and confidence (high|medium|low), and ALWAYS give "
-    "a rationale and the pocket_features that drive the call — even when unlikely or uncertain. Do NOT name "
-    "any enzyme, EC, gene, accession, or organism. Call assess_transfer exactly once.")
+    "You are an enzymology-aware structural biologist. Each enzyme class is characterized binding its "
+    "NATIVE SUBSTRATE S (the reactant of its documented reaction). Judge whether the same pocket could "
+    "also accept a NEW substrate that differs from S by the given delta (the new substrate is en route to "
+    "the target product). Reason ONLY from the pocket residues and the structural change; assume the delta "
+    "sits away from the reaction center unless the residues indicate otherwise. Assign feasible "
+    "(plausible|unlikely|uncertain) and confidence (high|medium|low), and ALWAYS give a rationale and the "
+    "pocket_features that drive the call — even when unlikely or uncertain. Do NOT name any enzyme, EC, "
+    "gene, accession, or organism. Call assess_transfer exactly once.")
 _TRANSFER_MAX_ATTEMPTS = 4
 
 
@@ -189,6 +191,8 @@ class TransferVerdict:
     confidence: str
     rationale: str
     pocket_features: str
+    substrate_smiles: str   # the native substrate S the pocket was reasoned against
+    substrate: Claim        # value=substrate_smiles, label="grounded", Rhea/ChEBI provenance
     claim: Claim            # value=feasible, label="inferred", provenance=None
     reasoning: dict         # {backend, model, at}
 
@@ -204,11 +208,12 @@ def _pocket_residue_summary(pocket):
     return "; ".join(parts)
 
 
-def _transfer_prompt(target_smiles, analog_smiles, delta_summary, classes):
-    lines = [f"Target: {target_smiles}", f"Analogue: {analog_smiles}", f"Delta: {delta_summary}", "",
-             "Enzyme classes (each documented producing the analogue):"]
+def _transfer_prompt(delta_summary, classes):
+    lines = [f"Delta (native substrate S → new substrate): {delta_summary}", "",
+             "Enzyme classes (each characterized binding its native substrate S):"]
     for i, c in enumerate(classes):
-        lines.append(f"[{i}] pocket: {_pocket_residue_summary(c['pocket'])}")
+        sub = (c.get("substrate") or {}).get("smiles", "?")
+        lines.append(f"[{i}] native substrate S: {sub} ; pocket: {_pocket_residue_summary(c['pocket'])}")
     return "\n".join(lines)
 
 
@@ -217,10 +222,10 @@ def _valid_transfer(r):
             and r.get("feasible") in ("plausible", "unlikely", "uncertain"))
 
 
-def _transfer_classes(llm, target_smiles, analog_smiles, delta_summary, classes):
+def _transfer_classes(llm, delta_summary, classes):
     for _ in range(_TRANSFER_MAX_ATTEMPTS):
         resp = llm.respond(_TRANSFER_SYSTEM,
-                           [{"role": "user", "content": _transfer_prompt(target_smiles, analog_smiles, delta_summary, classes)}],
+                           [{"role": "user", "content": _transfer_prompt(delta_summary, classes)}],
                            [TRANSFER_TOOL], max_tokens=min(200 * len(classes) + 1024, 4000))
         calls = [b for b in resp["content"] if b.get("type") == "tool_use"]
         if calls:
@@ -231,28 +236,44 @@ def _transfer_classes(llm, target_smiles, analog_smiles, delta_summary, classes)
     raise ValueError(f"transfer reasoning returned no usable call after {_TRANSFER_MAX_ATTEMPTS} attempts")
 
 
-def transfer_feasibility(survivors, target_smiles, *, llm, client=None, resolver=None):
-    """Stage 2 — resolve a representative pocket per class for SURVIVORS ONLY, then reason
-    structurally. Confidence capped 'low' when a class has no pocket (tier 'none')."""
+def transfer_feasibility(survivors, target_smiles, *, llm, client=None, resolver=None, index=None):
+    """Stage 2 — resolve a representative pocket per class for SURVIVORS ONLY, resolve each
+    class's native SUBSTRATE from its producing Rhea reaction, then reason in substrate space
+    (would the pocket accept S + delta). Confidence capped 'low' when a class has no pocket
+    (tier 'none'); a class whose native substrate can't be resolved to a concrete structure is
+    skipped with an honest note (no guessed verdict). `target_smiles` is retained for call-site
+    stability — the substrate + delta now carry the framing."""
     resolve = resolver or resolve_representative_pockets
+    if index is None:
+        index = load_index() or {}
     for r in survivors:
         classes = resolve(r.get("candidates_for_transfer", r["candidates"]), client=client)
+        for c in classes:
+            match = _match_for_class(r, c)
+            c["substrate"] = resolve_native_substrate(match, r["analog_smiles"], index) if match else None
+        reasoned = [c for c in classes if c.get("substrate")]
         stamp = {"backend": llm.backend, "model": llm.model, "at": now_iso()}
-        verdicts = _transfer_classes(llm, target_smiles, r["analog_smiles"],
-                                     r["delta"].get("summary", ""), classes)
-        for i, c in enumerate(classes):
+        verdicts = _transfer_classes(llm, r["delta"].get("summary", ""), reasoned) if reasoned else {}
+        for i, c in enumerate(reasoned):
             v = verdicts.get(i)
-            pocket_tier = getattr(c.get("pocket"), "tier", None)
             if v is None:
                 c["verdict"] = None
                 continue
+            sub = c["substrate"]
             confidence, features = v["confidence"], v.get("pocket_features", "")
-            if pocket_tier == "none":
+            if getattr(c.get("pocket"), "tier", None) == "none":
                 confidence = "low"
                 features = (features + " — structural reasoning unavailable (no pocket resolved).").strip()
             c["verdict"] = TransferVerdict(
                 feasible=v["feasible"], confidence=confidence, rationale=v.get("rationale", ""),
-                pocket_features=features, claim=Claim(v["feasible"], "inferred", None), reasoning=dict(stamp))
+                pocket_features=features, substrate_smiles=sub["smiles"],
+                substrate=Claim(sub["smiles"], "grounded", sub["provenance"]),
+                claim=Claim(v["feasible"], "inferred", None), reasoning=dict(stamp))
+        for c in classes:
+            if not c.get("substrate"):
+                c["verdict"] = None
+                c["note"] = ("substrate-space fit check unavailable "
+                             "(native substrate not resolvable to a concrete structure)")
         r["classes"] = classes
     return survivors
 
@@ -323,7 +344,7 @@ def split_route_by_relevance(route):
     return route
 
 
-def classify_and_reason(routes, substrate_only, grid, target_smiles, *, llm, client=None) -> dict:
+def classify_and_reason(routes, substrate_only, grid, target_smiles, *, llm, client=None, index=None) -> dict:
     """Chemistry-triage ALL auto analogs (producing routes + no-producer asides), then sort
     into three processed buckets and route the unjudged ones back to the grid:
       - survivors        (bucket 1): chemistry possible AND a producing Rhea reaction -> enzymes;
@@ -344,7 +365,7 @@ def classify_and_reason(routes, substrate_only, grid, target_smiles, *, llm, cli
     survivors = rank_route_reactions(survivors, target_smiles, llm=llm)
     for r in survivors:
         split_route_by_relevance(r)
-    survivors = transfer_feasibility(survivors, target_smiles, llm=llm, client=client)
+    survivors = transfer_feasibility(survivors, target_smiles, llm=llm, client=client, index=index)
     survivors.sort(key=lambda r: (_best_feasible_rank(r), -r["core_fraction"]))
     relevance_error = next((r.get("relevance_error") for r in survivors if r.get("relevance_error")), None)
     return {"survivors": survivors, "possible_no_rhea": possible_no_rhea, "implausible": implausible,
@@ -355,7 +376,8 @@ def run_discovery(target_smiles, *, llm=None, client=None, max_analogues=None, t
     """Compose FETCH -> triage-into-3-buckets -> structural transfer (bucket 1 only). Fails
     loud into reasoning_error, dropping no analog (a failed reason pass sends everything to
     the grid). Non-UI/CLI/back-compat convenience."""
-    fetched = discover_routes(target_smiles, client=client, max_analogues=max_analogues, tau=tau)
+    index = load_index() or {}
+    fetched = discover_routes(target_smiles, client=client, max_analogues=max_analogues, tau=tau, index=index)
     if "error" in fetched:
         return fetched
     base = {"target": target_smiles, "refused": fetched["refused"], "message": fetched["message"]}
@@ -365,7 +387,7 @@ def run_discovery(target_smiles, *, llm=None, client=None, max_analogues=None, t
     llm = llm or make_llm()
     try:
         r = classify_and_reason(fetched["routes"], fetched["substrate_only"], fetched["grid"],
-                                target_smiles, llm=llm, client=client)
+                                target_smiles, llm=llm, client=client, index=index)
         return {**base, **r, "reasoning_error": None}
     except Exception as e:
         # Degraded: no verdicts -> every auto analog joins the grid (unjudged), nothing dropped.
