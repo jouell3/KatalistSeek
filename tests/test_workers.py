@@ -137,3 +137,50 @@ def test_rank_worker_sets_serialized_result(monkeypatch):
     assert h.result["reactions"][0]["relevance"]["tier"] == "on_pathway_biosynthesis"
     # serialized: accession is a plain dict, not a Claim
     assert isinstance(h.result["reactions"][0]["members"][0]["accession"], dict)
+
+
+def test_discovery_reason_worker_demotes_incidental(monkeypatch):
+    from katalistseek.provenance import Claim, Provenance
+    from katalistseek.core.relevance import ReactionRelevance
+    # one route, two reactions; relevance tiers CHI on_pathway, LAC incidental
+    def _c(acc, rhea, ec):
+        p = Provenance("UniProt", acc, "u", "t"); ep = Provenance("Rhea", rhea, "u", "t")
+        return {"accession": Claim(acc, "grounded", p), "protein_name": "P", "ec": Claim(ec, "grounded", ep),
+                "organism": "x", "reviewed": True, "rhea_id": rhea, "rhea_url": "u",
+                "reaction_ec": Claim(ec, "grounded", ep), "reaction_equation": "eq", "grounding": "ec"}
+    route = {"analog": Claim("A1", "grounded", Provenance("COCONUT", "A1", "u", "t")), "analog_smiles": "c1ccccc1",
+             "analog_name": "n", "core_fraction": 1.0, "delta": {"summary": "d"},
+             "producing": [{"rhea_id": "RHEA:CHI", "direction": "produces"}, {"rhea_id": "RHEA:LAC", "direction": "produces"}],
+             "candidates": [_c("CHI1", "RHEA:CHI", "5.5.1.6"), _c("LAC1", "RHEA:LAC", "3.2.1.108")], "retrieval_errors": []}
+    fetched = {"target": "Oc1ccccc1", "routes": [route], "substrate_only": [], "refused": False, "message": "1"}
+    monkeypatch.setattr(W, "discover_routes", lambda target, **k: fetched)
+    monkeypatch.setattr("katalistseek.core.discovery.resolve_representative_pockets",
+        lambda c, **k: [{"ec": "5.5.1.6", "representative": "CHI1", "protein_name": "P", "members": [],
+                         "pocket": type("P",(),{"tier":"grounded","residues":[]})()}])
+
+    class _Router:
+        backend = "ollama"; model = "s"
+        def respond(self, system, messages, tools, **k):
+            name = tools[0]["name"]
+            if name == "classify_transformations":
+                return {"stop_reason": "tool_use", "content": [{"type": "tool_use", "name": name,
+                    "input": {"results": [{"index": 0, "direction": "target_is_product", "reaction_class": "isomerization", "rationale": "x", "one_step": True}]}}]}
+            if name == "rank_reactions":
+                return {"stop_reason": "tool_use", "content": [{"type": "tool_use", "name": name, "input": {"results": [
+                    {"index": 0, "tier": "on_pathway_biosynthesis", "role": "r", "rationale": "x", "on_pathway": True},
+                    {"index": 1, "tier": "incidental_release", "role": "r", "rationale": "y", "on_pathway": False}]}}]}
+            return {"stop_reason": "tool_use", "content": [{"type": "tool_use", "name": name,
+                "input": {"results": [{"index": 0, "feasible": "plausible", "confidence": "medium", "rationale": "r", "pocket_features": "f"}]}}]}
+    monkeypatch.setattr(W, "make_llm", lambda backend=None: _Router())
+
+    class _H:
+        def __init__(self): self.result=None
+        def set_result(self, v): self.result=v
+        def set_progress(self, d, t): pass
+    h = _H()
+    W.discovery_reason_worker(h, "Oc1ccccc1", "ollama", 12)
+    surv = h.result["survivors"][0]
+    # CHI is the relevant class with a verdict; LAC is demoted, no verdict
+    assert any(c.get("verdict") for c in surv.get("classes", []))
+    assert surv["demoted_classes"] and surv["demoted_classes"][0]["members"][0]["accession"] == "LAC1"
+    assert surv["demoted_classes"][0]["verdict"] is None
