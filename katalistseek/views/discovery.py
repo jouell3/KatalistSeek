@@ -6,6 +6,37 @@ from ..ui import (draw_molecule_highlighted, transfer_feasibility_badge, relevan
 from ..chem import delta_highlight_atoms
 
 
+def _ec_link(ec):
+    """EC number as a clickable link to its Rhea search page (grounded identifier, per
+    katalistseek/clients/rhea.py's EC-search URL convention). No link if ec is missing."""
+    if not ec:
+        return "EC —"
+    return f"<a href='https://www.rhea-db.org/rhea?query=ec:{ec}' target='_blank'>EC {ec}</a>"
+
+
+def _uniprot_link(accession):
+    """A UniProt accession as a clickable link to its entry page (grounded identifier, per
+    katalistseek/clients/blast.py and uniprot.py's entry URL convention)."""
+    return f"<a href='https://www.uniprot.org/uniprotkb/{accession}/entry' target='_blank'>{accession}</a>"
+
+
+def _ortholog_links(members, cap=8):
+    """Comma-joined clickable UniProt links for each ortholog accession, capped to `cap`."""
+    return ", ".join(_uniprot_link(m["accession"]) for m in (members or [])[:cap])
+
+
+def _representative_name(c):
+    """The representative enzyme's name. `classes` dicts (resolve_representative_pockets)
+    carry it at the top level; `demoted_classes` dicts (split_route_by_relevance) only carry
+    it per-member, so look it up there by matching the representative accession."""
+    name = c.get("protein_name")
+    if name:
+        return name
+    rep_acc = c.get("representative")
+    member = next((m for m in (c.get("members") or []) if m.get("accession") == rep_acc), None)
+    return (member or {}).get("protein_name") or "(unnamed enzyme)"
+
+
 def _flow_card(route, target_smiles):
     """Route A: the analog IS a documented product (shares the target's scaffold + a real,
     grounded reaction). For each candidate enzyme class we show its actual native substrate
@@ -35,8 +66,10 @@ def _flow_card(route, target_smiles):
             if not v:
                 continue
             label, color = transfer_feasibility_badge(v["feasible"])
+            ec_link = _ec_link(c.get("ec"))
+            enzyme_name = _representative_name(c)
             st.markdown(f"<span style='color:{color};font-weight:600'>{label}</span> · "
-                        f"confidence {v['confidence']} · EC {c.get('ec')}", unsafe_allow_html=True)
+                        f"confidence {v['confidence']} · {enzyme_name} · {ec_link}", unsafe_allow_html=True)
             sub_smiles = v.get("substrate_smiles")
             if sub_smiles:
                 sub_img = draw_molecule(sub_smiles)
@@ -44,15 +77,20 @@ def _flow_card(route, target_smiles):
                     st.image(sub_img, caption="this class's native substrate (grounded) — "
                                                "would the pocket also accept it + Δ?", width="content")
             st.caption(f"{v['rationale']} — _{v['pocket_features']}_ · inferred by {v['reasoning']['model']}")
-            reps = ", ".join(m["accession"] for m in (c.get("members") or [])[:8])
+            reps = _ortholog_links(c.get("members"))
             if reps:
-                st.caption(f"orthologs: {reps}")
+                st.markdown(f"<span style='color:gray;font-size:0.85em'>orthologs: {reps}</span>",
+                            unsafe_allow_html=True)
         for c in route.get("demoted_classes", []) or []:
             rel = c.get("relevance") or {}
             tier = rel.get("tier") if isinstance(rel, dict) else None
             label, color = relevance_tier_badge(tier or "unclear")
-            st.markdown(f"<span style='color:{color}'>demoted · {label}</span> · EC {c.get('ec')} "
-                        f"({c.get('representative')})", unsafe_allow_html=True)
+            ec_link = _ec_link(c.get("ec"))
+            enzyme_name = _representative_name(c)
+            rep_acc = c.get("representative")
+            rep_link = _uniprot_link(rep_acc) if rep_acc else "?"
+            st.markdown(f"<span style='color:{color}'>demoted · {label}</span> · {enzyme_name} · {ec_link} "
+                        f"({rep_link})", unsafe_allow_html=True)
             st.caption(c.get("note", "not pursued for substrate-fit"))
 
 

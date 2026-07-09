@@ -43,7 +43,8 @@ def _route(cid="A1", producing=True):
          "classes": [{"verdict": {"feasible": "plausible", "confidence": "high",
                                   "rationale": "room", "pocket_features": "cleft",
                                   "substrate_smiles": "CCO", "reasoning": {"model": "stub"}},
-                      "ec": "5.5.1.6", "members": []}],
+                      "ec": "5.5.1.6", "protein_name": "Chalcone isomerase",
+                      "members": [{"accession": "P41088", "protein_name": "CHI1", "reviewed": True}]}],
          "demoted_classes": []}
     return r
 
@@ -54,6 +55,40 @@ def test_processed_banner_renders_without_error_and_shows_name():
     assert not at.exception
     text = " ".join(el.value for el in at.markdown) + " ".join(str(e.label) for e in at.expander)
     assert "naringenin" in text          # the per-molecule banner is present by name
+    assert "Chalcone isomerase" in text  # grounded protein_name is shown next to the EC
+    assert "rhea-db.org/rhea?query=ec:5.5.1.6" in text     # EC links to its Rhea page
+    assert "uniprot.org/uniprotkb/P41088/entry" in text    # ortholog accession links to UniProt
+
+
+def test_demoted_class_shows_name_and_links_too():
+    # demoted_classes (split_route_by_relevance) carries protein_name per-member only, not at
+    # the class top level — the view must look it up via the representative accession.
+    route = _route("demotedmol")
+    route["classes"] = []
+    route["demoted_classes"] = [{"ec": "1.1.1.1", "representative": "Q12345",
+                                 "members": [{"accession": "Q12345", "protein_name": "Some dehydrogenase",
+                                             "reviewed": True}],
+                                 "relevance": {"tier": "unclear"}, "note": "incidental release"}]
+    at = _seeded_app({"routes": [route], "substrate_only": [], "grid": [],
+                      "refused": False, "message": "1 auto route"})
+    assert not at.exception
+    text = " ".join(el.value for el in at.markdown)
+    assert "Some dehydrogenase" in text
+    assert "rhea-db.org/rhea?query=ec:1.1.1.1" in text
+    assert "uniprot.org/uniprotkb/Q12345/entry" in text
+
+
+def test_ec_missing_shows_placeholder_without_broken_link():
+    route = _route("noec")
+    route["classes"][0]["ec"] = None
+    route["classes"][0]["protein_name"] = None
+    at = _seeded_app({"routes": [route], "substrate_only": [], "grid": [],
+                      "refused": False, "message": "1 auto route"})
+    assert not at.exception
+    text = " ".join(el.value for el in at.markdown)
+    assert "EC —" in text
+    assert "(unnamed enzyme)" in text
+    assert "rhea-db.org" not in text
 
 
 def _grid_entry(cid, smiles="c1ccccc1"):
