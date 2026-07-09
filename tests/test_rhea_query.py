@@ -151,3 +151,30 @@ def test_query_rhea_live_naringenin_produces_a_reaction():
     ec = top["ec"].value if top["ec"] else None
     accs = [e["accession"].value for e in top["enzymes"][:3]]
     print("LIVE naringenin produces:", top["rhea_id"], "EC", ec, "enzymes", accs)
+
+
+from katalistseek.clients.rhea import rhea_reactions_for_chebis
+
+
+def test_rhea_reactions_for_chebis_produces_first_and_no_unichem():
+    # Given already-resolved ChEBI ids, it hits Rhea/UniProt but NEVER UniChem.
+    def handler(req):
+        assert "unichem" not in req.url.path, "must not call UniChem when ids are pre-resolved"
+        if "rhea-db.org" in req.url.host:
+            if req.url.params.get("format") == "tsv":
+                num = (req.url.params.get("query") or "").split(":")[-1]
+                return httpx.Response(200, text=f"Reaction identifier\tEC number\nRHEA:{num}\tEC:9.9.9.9\n")
+            return httpx.Response(200, json=_RHEA_SEARCH)
+        if "uniprot.org" in req.url.host:
+            return httpx.Response(200, json=_UNIPROT)
+        return httpx.Response(404, text="unexpected")
+    c = httpx.Client(transport=httpx.MockTransport(handler))
+    out = rhea_reactions_for_chebis(["CHEBI:99999"], client=c)
+    assert out["molecule_chebi"] == "CHEBI:99999"
+    assert [m["direction"] for m in out["matches"]][0] == "produces"   # produces ranked first
+    assert out["matches"][0]["rhea_id"] == "RHEA:11111"
+
+
+def test_rhea_reactions_for_chebis_empty_ids():
+    out = rhea_reactions_for_chebis([], client=None)
+    assert out == {"molecule_chebi": None, "matches": []}
