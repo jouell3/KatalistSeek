@@ -1,5 +1,5 @@
 import pytest
-from katalistseek.chem import structural_delta, delta_highlight_atoms, oligomer_verdict
+from katalistseek.chem import structural_delta, delta_highlight_atoms, oligomer_verdict, tanimoto
 
 
 def test_structural_delta_reports_core_fraction():
@@ -96,3 +96,21 @@ def test_oligomer_verdict_is_drop_nothing_safe_on_unparseable():
         assert v["drop"] is False
         assert v["reason"] is None
         assert v["size_ratio"] == 0.0 and v["core_repeats"] == 0
+
+
+def test_tanimoto_identical_is_one():
+    assert tanimoto("c1ccccc1", "c1ccccc1") == 1.0
+
+
+def test_tanimoto_ranks_scaffold_above_tiny_cosubstrate():
+    # A flavanone product vs its ring-open substrate (the scaffold) scores far above water.
+    # These are structural fixtures (chemistry), not biological identifiers — THE ONE RULE untouched.
+    product   = "O=C1CC(c2ccc(O)cc2)Oc2cc(O)cc(O)c21"      # closed flavanone
+    scaffold  = "O=C(C=Cc1ccc(O)cc1)c1c(O)cc(O)cc1O"       # its ring-open form
+    water     = "O"
+    assert tanimoto(scaffold, product) > tanimoto(water, product)
+    assert tanimoto(water, product) == 0.0
+
+
+def test_tanimoto_unparseable_is_zero_not_raise():
+    assert tanimoto("not-a-smiles!!", "c1ccccc1") == 0.0

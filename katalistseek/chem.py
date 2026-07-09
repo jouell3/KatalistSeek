@@ -2,8 +2,8 @@
 Grounds the transformation-reasoning input in a computed diff, not raw SMILES.
 No identifiers, no network."""
 from __future__ import annotations
-from rdkit import Chem
-from rdkit.Chem import rdFMCS, rdMolDescriptors
+from rdkit import Chem, DataStructs
+from rdkit.Chem import rdFMCS, rdMolDescriptors, rdFingerprintGenerator
 
 
 def _mol(smiles: str, label: str):
@@ -36,6 +36,21 @@ def structural_delta(smiles_a: str, smiles_b: str) -> dict:
     return {"mcs_smarts": res.smartsString, "target_only": target_only,
             "analogue_only": analogue_only, "target_formula": fa,
             "analogue_formula": fb, "core_fraction": core_fraction, "summary": summary}
+
+
+_MORGAN_GEN = rdFingerprintGenerator.GetMorganGenerator(radius=2, fpSize=2048)
+
+
+def tanimoto(smiles_a: str, smiles_b: str) -> float:
+    """Morgan (radius 2 / 2048-bit) Tanimoto similarity in [0, 1]. Returns 0.0 if either
+    SMILES is unparseable — never raises. Used to pick the reactant most structurally
+    similar to a product (native-substrate resolution); cofactors score ~0 and fall away."""
+    a = Chem.MolFromSmiles((smiles_a or "").strip())
+    b = Chem.MolFromSmiles((smiles_b or "").strip())
+    if a is None or b is None:
+        return 0.0
+    return DataStructs.TanimotoSimilarity(_MORGAN_GEN.GetFingerprint(a),
+                                          _MORGAN_GEN.GetFingerprint(b))
 
 
 _OLIGOMER_SIZE_RATIO = 1.8   # analog/target heavy-atom ratio at/above which it's "dimer territory"
