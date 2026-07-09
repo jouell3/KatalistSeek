@@ -262,7 +262,7 @@ def run_discovery(target_smiles, *, llm=None, client=None, max_analogues=None, t
             "refused": fetched["refused"], "message": fetched["message"]}
     routes = fetched["routes"]
     if fetched["refused"]:
-        return {**base, "survivors": [], "implausible": [], "reasoning_error": None}
+        return {**base, "survivors": [], "implausible": [], "reasoning_error": None, "relevance_error": None}
     llm = llm or make_llm()
     try:
         triaged = triage_routes(routes, target_smiles, llm=llm)
