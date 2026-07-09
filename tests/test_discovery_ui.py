@@ -1,0 +1,45 @@
+from streamlit.testing.v1 import AppTest
+
+
+def _seeded_app(fetch_result):
+    """Run the discovery view headlessly with a seeded fetch job + target."""
+    def script():
+        import types
+        import streamlit as st
+        from katalistseek import ui_jobs
+        # seed target + a completed fetch job in the module-global registry.
+        # dossier_raw["smiles"] is a Claim-like object (has .value), matching how
+        # header.py populates it and how render() reads raw["smiles"].value.
+        st.session_state["dossier_raw"] = {"smiles": types.SimpleNamespace(value="Oc1ccc(cc1)C1CC(=O)c2c(O)cc(O)cc2O1")}
+        ui_jobs._JOBS[(ui_jobs.session_id(), "discovery_fetch")] = {
+            "status": "done", "target": "Oc1ccc(cc1)C1CC(=O)c2c(O)cc(O)cc2O1",
+            "result": st.session_state["_fetch"], "progress": {"done": 1, "total": 1}, "error": None}
+        from katalistseek.views import discovery
+        discovery.render()
+    at = AppTest.from_function(script)
+    at.session_state["_fetch"] = fetch_result
+    return at.run()
+
+
+def _route(cid="A1", producing=True):
+    # verdict carries feasible/confidence/rationale/pocket_features/reasoning — the
+    # required fields real serialized discovery data always includes (see model.py /
+    # test_discovery.py). The flow-card body reads them, so the fixture must supply them.
+    r = {"analog": {"value": cid, "label": "grounded", "provenance": {"url": "u"}},
+         "analog_smiles": "c1ccccc1", "analog_name": cid, "core_fraction": 0.9,
+         "delta": {"summary": "s", "mcs_smarts": "", "analogue_only": ["O"], "target_only": []},
+         "producing": [{"rhea_id": "RHEA:9"}] if producing else [], "candidates": [],
+         "classes": [{"verdict": {"feasible": "plausible", "confidence": "high",
+                                  "rationale": "room", "pocket_features": "cleft",
+                                  "reasoning": {"model": "stub"}},
+                      "ec": "5.5.1.6", "members": []}],
+         "demoted_classes": []}
+    return r
+
+
+def test_processed_banner_renders_without_error_and_shows_name():
+    at = _seeded_app({"routes": [_route("naringenin")], "substrate_only": [], "grid": [],
+                      "refused": False, "message": "1 auto route"})
+    assert not at.exception
+    text = " ".join(el.value for el in at.markdown) + " ".join(str(e.label) for e in at.expander)
+    assert "naringenin" in text          # the per-molecule banner is present by name

@@ -5,7 +5,9 @@ from ..ui import draw_molecule_highlighted, transfer_feasibility_badge, relevanc
 from ..chem import delta_highlight_atoms
 
 
-def _route_card(route, *, reasoned):
+def _flow_card(route, target_smiles):
+    """The analog → Δ → target flow: two-column analog/target images + verdict lines
+    + demoted line. Rendered inside a per-molecule processed banner."""
     delta = route.get("delta") or {}
     t = route.get("transformation") or {}
     with st.container(border=True):
@@ -16,9 +18,8 @@ def _route_card(route, *, reasoned):
             if img is not None:
                 st.image(img, caption=f"analog: {route.get('analog_name') or route['analog']['value']}")
         with cols[1]:
-            tgt_hi = delta_highlight_atoms(st.session_state.get("dossier", {}).get("smiles", {}).get("value", ""),
-                                           delta.get("mcs_smarts", ""))
-            tgt = draw_molecule_highlighted(st.session_state.get("dossier", {}).get("smiles", {}).get("value", ""), tgt_hi)
+            tgt_hi = delta_highlight_atoms(target_smiles, delta.get("mcs_smarts", ""))
+            tgt = draw_molecule_highlighted(target_smiles, tgt_hi)
             if tgt is not None:
                 st.image(tgt, caption="target (product) — Δ highlighted")
         prov = route["analog"].get("provenance") or {}
@@ -46,8 +47,17 @@ def _route_card(route, *, reasoned):
             st.markdown(f"<span style='color:{color}'>demoted · {label}</span> · EC {c.get('ec')} "
                         f"({c.get('representative')})", unsafe_allow_html=True)
             st.caption(c.get("note", "not pursued for substrate-fit"))
-        if not reasoned:
-            st.caption("_chemistry triage + structural verdict pending — run reasoning_")
+
+
+def _processed_banner(route, target_smiles, *, reasoned):
+    from ..ui import size_delta_label, headline_verdict, grounded_badge_text
+    name = route.get("analog_name") or route.get("analog", {}).get("value", "?")
+    gtext, gcolor = grounded_badge_text(route)
+    vtext, vcolor = headline_verdict(route) if reasoned else ("pending", "gray")
+    label = (f"**{name}** · sim {route.get('core_fraction', 0):.0%} · Δ {size_delta_label(route.get('delta') or {})}"
+             f" · :{gcolor}[{gtext}] · :{vcolor}[{vtext}]")
+    with st.expander(label, expanded=False):
+        _flow_card(route, target_smiles)
 
 
 def render():
@@ -94,16 +104,17 @@ def render():
         st.caption(f"reaction-relevance ranking degraded ({result['relevance_error']}) — all classes reasoned.")
 
     survivors = result.get("survivors") if reasoned else fres.get("routes", [])
-    for route in survivors or []:
-        _route_card(route, reasoned=reasoned)
+    st.subheader("Processed — auto top matches")
+    for route in (survivors or []):
+        _processed_banner(route, target, reasoned=reasoned)
+    for aside in (result.get("substrate_only") if reasoned else fres.get("substrate_only", [])) or []:
+        _processed_banner(aside, target, reasoned=reasoned)
 
     if reasoned:
         for route in result.get("implausible", []) or []:
             with st.expander(f"chemistry-implausible: {route.get('analog',{}).get('value','?')} "
                              f"({(route.get('transformation') or {}).get('reaction_class','?')})"):
                 st.caption("no plausible one-step route — not pursued")
-    for aside in (result.get("substrate_only") if reasoned else fres.get("substrate_only", [])) or []:
-        st.caption(f"substrate-scope aside (not a route to make the target): {aside.get('analog',{}).get('value','?')}")
 
     running = (fetch["status"] == "running") or (reason and reason["status"] == "running")
     if running:
