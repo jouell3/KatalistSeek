@@ -1,7 +1,7 @@
 import time
 import streamlit as st
 from .. import ui_jobs, workers
-from ..ui import draw_molecule_highlighted, transfer_feasibility_badge, relevance_tier_badge
+from ..ui import draw_molecule_highlighted, transfer_feasibility_badge, relevance_tier_badge, draw_molecule, size_delta_label
 from ..chem import delta_highlight_atoms
 
 
@@ -103,12 +103,38 @@ def render():
     if reasoned and result.get("relevance_error"):
         st.caption(f"reaction-relevance ranking degraded ({result['relevance_error']}) — all classes reasoned.")
 
+    if fres.get("message"):
+        st.caption(fres["message"])
+
     survivors = result.get("survivors") if reasoned else fres.get("routes", [])
     st.subheader("Processed — auto top matches")
     for route in (survivors or []):
         _processed_banner(route, target, reasoned=reasoned)
     for aside in (result.get("substrate_only") if reasoned else fres.get("substrate_only", [])) or []:
         _processed_banner(aside, target, reasoned=reasoned)
+
+    grid = (result.get("grid") if reasoned else fres.get("grid", [])) or []
+    if grid:
+        st.subheader("Other candidates")
+        st.caption("Click Run on any candidate to fetch + reason its full pathway.")
+        options = [5, 10, 15, 20, "all"]
+        choice = st.selectbox("show", options, index=0, key="grid_show_n")
+        n = len(grid) if choice == "all" else min(int(choice), len(grid))
+        st.caption(f"showing {n} of {len(grid)}")
+        cols_per_row = 5
+        shown = grid[:n]
+        for i in range(0, len(shown), cols_per_row):
+            row = st.columns(cols_per_row)
+            for col, entry in zip(row, shown[i:i + cols_per_row]):
+                with col, st.container(border=True):
+                    img = draw_molecule(entry["analog_smiles"])
+                    if img is not None:
+                        st.image(img, width="stretch")
+                    st.caption(f"**{entry.get('analog_name') or entry['analog']['value']}**")
+                    st.caption(f"sim {entry.get('core_fraction', 0):.0%} · Δ {size_delta_label(entry.get('delta') or {})}")
+                    if st.button("Run", key=f"run_{entry['analog']['value']}_{entry['analog_smiles']}", width="stretch"):
+                        st.session_state["discovery_run_pending"] = entry["analog_smiles"]
+                        st.rerun()
 
     if reasoned:
         for route in result.get("implausible", []) or []:

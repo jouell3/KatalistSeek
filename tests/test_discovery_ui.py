@@ -43,3 +43,20 @@ def test_processed_banner_renders_without_error_and_shows_name():
     assert not at.exception
     text = " ".join(el.value for el in at.markdown) + " ".join(str(e.label) for e in at.expander)
     assert "naringenin" in text          # the per-molecule banner is present by name
+
+
+def _grid_entry(cid, smiles="c1ccccc1"):
+    return {"analog": {"value": cid, "label": "grounded", "provenance": {"url": "u"}},
+            "analog_smiles": smiles, "analog_name": cid, "core_fraction": 0.7,
+            "delta": {"analogue_only": [], "target_only": ["O"], "mcs_smarts": ""},
+            "oligomer": {"drop": False}, "grounded": False, "chebi_ids": []}
+
+
+def test_grid_renders_tiles_and_show_count_caption():
+    grid = [_grid_entry(f"cand{i}") for i in range(8)]
+    at = _seeded_app({"routes": [], "substrate_only": [], "grid": grid,
+                      "refused": False, "message": "8 in grid"})
+    assert not at.exception
+    blob = " ".join(el.value for el in at.markdown) + " ".join(el.value for el in at.caption)
+    assert "cand0" in blob                      # first tile rendered
+    assert "of 8" in blob                        # "showing N of 8" caption present
