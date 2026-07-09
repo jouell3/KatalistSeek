@@ -38,6 +38,36 @@ def structural_delta(smiles_a: str, smiles_b: str) -> dict:
             "analogue_formula": fb, "core_fraction": core_fraction, "summary": summary}
 
 
+_OLIGOMER_SIZE_RATIO = 1.8   # analog/target heavy-atom ratio at/above which it's "dimer territory"
+_OLIGOMER_MIN_REPEATS = 2    # >= this many whole-target copies in the analog => oligomer
+
+
+def oligomer_verdict(target_smiles: str, analog_smiles: str) -> dict:
+    """Cheap local screen: is `analog` a dimer/oligomer (or gross size-jump) of `target`,
+    i.e. obviously NOT one enzymatic step? Two independent RDKit signals:
+      - repeated-core: analog contains >= 2 distinct copies of the whole target skeleton;
+      - size jump: analog/target heavy-atom ratio >= 1.8.
+    Either fires => drop=True. This is a screen, not a gate: on any parse failure (or a
+    target with no heavy atoms) it returns drop=False and never raises (drop-nothing). The
+    caller keeps 'dropped' analogs visible/runnable — 'drop' only means 'don't auto-spend
+    reasoning on it'. Single-group edits (glycosylation/prenylation/hydroxylation) sit below
+    both thresholds and survive. τ can't catch dimers (a dimer contains the whole target so
+    it passes τ); this looks at the analog side instead."""
+    t = Chem.MolFromSmiles((target_smiles or "").strip())
+    a = Chem.MolFromSmiles((analog_smiles or "").strip())
+    if t is None or a is None or t.GetNumHeavyAtoms() == 0:
+        return {"drop": False, "reason": None, "size_ratio": 0.0, "core_repeats": 0}
+    size_ratio = a.GetNumHeavyAtoms() / t.GetNumHeavyAtoms()
+    core_repeats = len(a.GetSubstructMatches(t, uniquify=True))  # distinct whole-target copies
+    reasons = []
+    if core_repeats >= _OLIGOMER_MIN_REPEATS:
+        reasons.append(f"repeated core: analog contains {core_repeats} copies of the target skeleton")
+    if size_ratio >= _OLIGOMER_SIZE_RATIO:
+        reasons.append(f"gross size jump: analog/target heavy-atom ratio {size_ratio:.2f} >= {_OLIGOMER_SIZE_RATIO}")
+    return {"drop": bool(reasons), "reason": "; ".join(reasons) or None,
+            "size_ratio": size_ratio, "core_repeats": core_repeats}
+
+
 def delta_highlight_atoms(smiles: str, mcs_smarts: str) -> list[int]:
     """Heavy-atom indices of `smiles` that fall OUTSIDE the shared MCS core — the atoms
     that changed between target and analogue. [] if smiles unparseable or mcs empty."""

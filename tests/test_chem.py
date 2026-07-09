@@ -1,5 +1,5 @@
 import pytest
-from katalistseek.chem import structural_delta, delta_highlight_atoms
+from katalistseek.chem import structural_delta, delta_highlight_atoms, oligomer_verdict
 
 
 def test_structural_delta_reports_core_fraction():
@@ -39,3 +39,60 @@ def test_oxidation_shows_in_formula_when_atoms_match():
 def test_unparseable_raises():
     with pytest.raises(ValueError):
         structural_delta("CCO", "not-a-smiles((")
+
+
+# All cases use naringenin as the target (20 heavy atoms). Ratios/repeats are the
+# RDKit-measured values recorded in the plan's thresholds table.
+_NARINGENIN = "O=C1CC(c2ccc(O)cc2)Oc2cc(O)cc(O)c21"
+
+
+def test_oligomer_verdict_keeps_the_monomer_itself():
+    v = oligomer_verdict(_NARINGENIN, _NARINGENIN)
+    assert v["drop"] is False
+    assert v["reason"] is None
+    assert v["core_repeats"] == 1
+    assert abs(v["size_ratio"] - 1.0) < 1e-6
+
+
+def test_oligomer_verdict_keeps_single_group_additions():
+    # Real one-step edits must survive: hydroxylation (+O), prenylation (+C5),
+    # mono-glycosylation (+glucose). All sit below ratio 1.8 with repeats == 1.
+    eriodictyol = "O=C1CC(c2ccc(O)c(O)c2)Oc2cc(O)cc(O)c21"          # +OH  -> ratio ~1.05
+    prenyl      = "O=C1CC(c2ccc(O)cc2)Oc2cc(O)c(CC=C(C)C)c(O)c21"   # +C5  -> ratio ~1.25
+    prunin      = "O=C1CC(c2ccc(O)cc2)Oc2cc(OC3OC(CO)C(O)C(O)C3O)cc(O)c21"  # +glc -> ratio ~1.55
+    for smi in (eriodictyol, prenyl, prunin):
+        v = oligomer_verdict(_NARINGENIN, smi)
+        assert v["drop"] is False, f"single-group edit wrongly dropped: {smi} -> {v}"
+        assert v["core_repeats"] == 1
+        assert v["size_ratio"] < 1.8
+
+
+def test_oligomer_verdict_drops_homo_dimer_on_both_signals():
+    dimer = ("O=C1CC(c2ccc(O)cc2)Oc2c1c(O)cc(O)c2-c1c(O)cc(O)c2c1OC(c1ccc(O)cc1)CC2=O")
+    v = oligomer_verdict(_NARINGENIN, dimer)
+    assert v["drop"] is True
+    assert v["core_repeats"] >= 2                 # contains the target skeleton twice
+    assert v["size_ratio"] >= 1.8                 # ~2.0
+    assert isinstance(v["reason"], str) and v["reason"]
+
+
+def test_oligomer_verdict_drops_size_jump_even_when_core_repeats_once():
+    # naringin (di-glycoside): a big non-repeating decoration. ratio ~2.05, repeats 1.
+    # Proves the size signal fires INDEPENDENTLY of the repeated-core signal.
+    naringin = ("O=C1CC(c2ccc(O)cc2)Oc2cc(OC3OC(CO)C(OC4OC(C)C(O)C(O)C4O)C(O)C3O)cc(O)c21")
+    v = oligomer_verdict(_NARINGENIN, naringin)
+    assert v["drop"] is True
+    assert v["core_repeats"] == 1                 # NOT a repeated core...
+    assert v["size_ratio"] >= 1.8                 # ...caught purely by the size jump
+    assert "size" in v["reason"].lower() or "ratio" in v["reason"].lower()
+
+
+def test_oligomer_verdict_is_drop_nothing_safe_on_unparseable():
+    # Never raise, never drop, when a SMILES can't be parsed (drop-nothing).
+    for tgt, ana in [("not-a-smiles!!", _NARINGENIN),
+                     (_NARINGENIN, "not-a-smiles!!"),
+                     ("", "")]:
+        v = oligomer_verdict(tgt, ana)
+        assert v["drop"] is False
+        assert v["reason"] is None
+        assert v["size_ratio"] == 0.0 and v["core_repeats"] == 0
