@@ -1,3 +1,6 @@
+import json
+import httpx
+from katalistseek.clients import rhea_index
 from katalistseek.clients.rhea_index import _parse_chebi_smiles
 
 
@@ -35,3 +38,53 @@ def test_parse_ignores_blank_and_malformed_lines():
     blocks, n_skipped = _parse_chebi_smiles(text)
     assert sum(len(ids) for ids in blocks.values()) == 1
     assert n_skipped == 0  # a line with no tab is malformed, not an unparseable SMILES
+
+
+def _fake_downloads(handler):
+    """Route the bulk-tsv and release-properties URLs to canned responses."""
+    return httpx.Client(transport=httpx.MockTransport(handler))
+
+
+def _handler(req):
+    if req.url.path.endswith("rhea-chebi-smiles.tsv"):
+        return httpx.Response(200, text=(
+            "CHEBI:17846\tO=C1C[C@@H](c2ccc(O)cc2)Oc2cc(O)cc(O)c21\n"
+            "CHEBI:15377\tO\n"
+            "CHEBI:2\t*\n"  # unparseable -> skipped
+        ))
+    if req.url.path.endswith("rhea-release.properties"):
+        return httpx.Response(200, text="rhea.release.number=141\nrhea.release.date=2026-06-10\n")
+    return httpx.Response(404)
+
+
+def test_build_index_writes_cache_with_provenance(tmp_path):
+    dest = tmp_path / "idx.json"
+    idx = rhea_index.build_index(client=_fake_downloads(_handler), dest=dest)
+    # provenance stamped from the live-downloaded release, not recalled:
+    assert idx["provenance"]["source"] == "Rhea"
+    assert idx["provenance"]["record_id"] == "Rhea:release-141"
+    assert idx["provenance"]["url"] == rhea_index._BULK_URL
+    assert idx["release"] == {"number": "141", "date": "2026-06-10"}
+    assert idx["n_rows"] == 2 and idx["n_skipped"] == 1
+    # written to disk and identical to the returned dict:
+    assert dest.exists()
+    assert json.loads(dest.read_text()) == idx
+    # naringenin resolvable through its block:
+    assert any("CHEBI:17846" in ids for ids in idx["blocks"].values())
+
+
+def test_build_index_fails_loud_on_download_error(tmp_path):
+    def boom(req):
+        return httpx.Response(503)
+    dest = tmp_path / "idx.json"
+    try:
+        rhea_index.build_index(client=_fake_downloads(boom), dest=dest)
+        assert False, "expected build_index to raise on download failure"
+    except httpx.HTTPStatusError:
+        pass
+    assert not dest.exists()  # no partial/guessed index written
+
+
+def test_parse_release_reads_key_values():
+    out = rhea_index._parse_release("rhea.release.number=141\nrhea.release.date=2026-06-10\n")
+    assert out == {"number": "141", "date": "2026-06-10"}

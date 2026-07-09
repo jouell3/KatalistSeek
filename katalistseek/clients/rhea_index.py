@@ -6,6 +6,17 @@ Every id is grounded in the downloaded bulk file and carries Rhea-release proven
 from __future__ import annotations
 from .coconut import _connectivity_block
 
+import json
+from pathlib import Path
+import httpx
+from ..http import get_text
+from ..provenance import Provenance, now_iso
+
+_BULK_URL = "https://ftp.expasy.org/databases/rhea/tsv/rhea-chebi-smiles.tsv"
+_RELEASE_URL = "https://ftp.expasy.org/databases/rhea/rhea-release.properties"
+# <repo>/data/rhea_chebi_index.json  (this file is katalistseek/clients/rhea_index.py)
+INDEX_PATH = Path(__file__).resolve().parents[2] / "data" / "rhea_chebi_index.json"
+
 
 def _parse_chebi_smiles(text: str) -> tuple[dict[str, list[str]], int]:
     """Parse `rhea-chebi-smiles.tsv` text (tab-separated `CHEBI:<id>\\t<SMILES>`, no
@@ -28,3 +39,31 @@ def _parse_chebi_smiles(text: str) -> tuple[dict[str, list[str]], int]:
             continue
         blocks.setdefault(block, set()).add(chebi_id)
     return {b: sorted(ids) for b, ids in blocks.items()}, n_skipped
+
+
+def _parse_release(text: str) -> dict:
+    """Parse Rhea `rhea-release.properties` (`k=v` lines) -> {number, date}."""
+    kv = {}
+    for line in text.splitlines():
+        if "=" in line:
+            k, v = line.split("=", 1)
+            kv[k.strip()] = v.strip()
+    return {"number": kv.get("rhea.release.number", ""),
+            "date": kv.get("rhea.release.date", "")}
+
+
+def build_index(*, client: httpx.Client | None = None, dest: Path | None = None) -> dict:
+    """Download the Rhea ChEBI-SMILES bulk file + release properties, build the
+    {connectivity-block -> [ChEBI ids]} map, stamp Rhea-release provenance, and write
+    the JSON cache to `dest` (default INDEX_PATH). Raises on any download failure --
+    never writes a partial index."""
+    dest = dest or INDEX_PATH
+    release = _parse_release(get_text(_RELEASE_URL, timeout=60.0, client=client))
+    tsv = get_text(_BULK_URL, timeout=120.0, client=client)
+    blocks, n_skipped = _parse_chebi_smiles(tsv)
+    prov = Provenance("Rhea", f"Rhea:release-{release['number']}", _BULK_URL, now_iso())
+    index = {"provenance": prov.to_dict(), "release": release, "blocks": blocks,
+             "n_rows": sum(len(ids) for ids in blocks.values()), "n_skipped": n_skipped}
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    dest.write_text(json.dumps(index))
+    return index
