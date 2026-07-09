@@ -6,8 +6,9 @@ HYPOTHESES. THE ONE RULE: identifiers come only from live analog lookups; verdic
 from __future__ import annotations
 from dataclasses import dataclass
 from ..clients.coconut import similar_molecules
-from ..clients.rhea import query_rhea, chebi_variants, rhea_reactions_for_chebis
-from ..chem import structural_delta
+from ..clients.rhea import chebi_variants, rhea_reactions_for_chebis
+from ..chem import structural_delta, oligomer_verdict
+from ..clients.rhea_index import load_index, resolve_local
 from ..core.modes import build_candidates
 from ..core.pocket import resolve_representative_pockets, group_candidates_by_ec
 from ..core.relevance import rank_candidates
@@ -16,6 +17,8 @@ from ..provenance import Claim, now_iso
 
 _REFUSAL = ("No curated analog within similarity ≥ {tau:.0%} (shared-core fraction of the "
             "target skeleton) — genuinely novel chemistry with no documented neighbor to reason from.")
+
+AUTO_N = 10   # auto-process the grounded, non-oligomer top-N analogs by MCS similarity
 
 
 def run_one_route(entry, target_smiles, *, chebi_ids=None, client=None) -> dict | None:
@@ -38,41 +41,54 @@ def run_one_route(entry, target_smiles, *, chebi_ids=None, client=None) -> dict 
     return {**base, "producing": [], "candidates": [], "retrieval_errors": []}
 
 
-def discover_routes(target_smiles, *, client=None, max_analogues=None, tau=0.5) -> dict:
-    """FETCH phase (free): COCONUT analogs -> τ gate (MCS core fraction) -> Rhea-membership
-    filter (producing = route; consumed-only = substrate_only aside) -> surrogate enzymes."""
+def discover_routes(target_smiles, *, client=None, max_analogues=None, tau=0.5, index=None) -> dict:
+    """FETCH: list ALL COCONUT analogs instantly (structural_delta + oligomer_verdict +
+    local resolve_local — no per-analog network), auto-process the grounded, non-oligomer
+    top-AUTO_N by MCS similarity through run_one_route (producing reactions -> surrogate
+    enzymes), and leave everyone else in `grid` (runnable on demand). Drop-nothing: ungrounded
+    / oligomer / beyond-top-N analogs are KEPT in the grid, never excluded; a missing index
+    degrades to all-ungrounded (all grid). tau is retained as the AUTO ranking is by
+    core_fraction; refused only when routes+substrate_only+grid are all empty."""
     sim = similar_molecules(target_smiles, max_analogues=max_analogues, client=client)
     if "error" in sim:
         return sim
-    routes, substrate_only = [], []
+    if index is None:
+        index = load_index() or {}
+    entries = []
     for a in sim.get("analogues", []):
         try:
             delta = structural_delta(target_smiles, a["smiles"])
         except Exception:
             continue                                    # unparseable analog — skip, never guess
-        if delta.get("core_fraction", 0.0) < tau:
-            continue                                    # τ gate BEFORE the network call
-        rhea = query_rhea(a["smiles"], client=client)
-        if "error" in rhea:
-            continue                                    # this analog's lookup failed — skip it
-        matches = rhea.get("matches", [])
-        if not matches:
-            continue                                    # not a grounded analog
-        producing = [m for m in matches if m["direction"] == "produces"]
-        base = {"analog": a["analogue"], "analog_smiles": a["smiles"], "analog_name": a.get("name"),
-                "core_fraction": delta["core_fraction"], "delta": delta}
-        if producing:
-            candidates, errors = build_candidates(producing, client=client)
-            routes.append({**base, "producing": producing, "candidates": candidates,
-                           "retrieval_errors": errors})
+        res = resolve_local(a["smiles"], index)
+        entries.append({"analog": a["analogue"], "analog_smiles": a["smiles"],
+                        "analog_name": a.get("name"), "core_fraction": delta["core_fraction"],
+                        "delta": delta, "oligomer": oligomer_verdict(target_smiles, a["smiles"]),
+                        "grounded": res["grounded"], "chebi_ids": res["chebi_ids"]})
+    ranked = sorted(range(len(entries)), key=lambda i: entries[i]["core_fraction"], reverse=True)
+    auto_idx = [i for i in ranked
+                if entries[i]["grounded"] and not entries[i]["oligomer"]["drop"]][:AUTO_N]
+    auto_set = set(auto_idx)
+    routes, substrate_only, spilled = [], [], []
+    for i in auto_idx:
+        e = entries[i]
+        try:
+            route = run_one_route(e, target_smiles, chebi_ids=e["chebi_ids"], client=client)
+        except Exception:
+            route = None                                # transient retrieval failure
+        if route is None:
+            spilled.append(e)                           # couldn't process -> keep runnable in grid
+        elif route["producing"]:
+            routes.append(route)
         else:
-            substrate_only.append(base)                 # grounded but only consumed — not a route to make T
+            substrate_only.append(route)
+    grid = [entries[i] for i in range(len(entries)) if i not in auto_set] + spilled
     routes.sort(key=lambda r: r["core_fraction"], reverse=True)   # closest analog first
-    refused = not routes and not substrate_only
+    refused = not routes and not substrate_only and not grid
     msg = _REFUSAL.format(tau=tau) if refused else (
-        f"{len(routes)} grounded producing-analog route(s); {len(substrate_only)} substrate-only aside(s).")
+        f"{len(routes)} auto route(s); {len(substrate_only)} substrate-only; {len(grid)} in grid.")
     return {"target": target_smiles, "routes": routes, "substrate_only": substrate_only,
-            "refused": refused, "message": msg}
+            "grid": grid, "refused": refused, "message": msg}
 
 
 _TRIAGE_SYSTEM = (
@@ -279,7 +295,7 @@ def run_discovery(target_smiles, *, llm=None, client=None, max_analogues=None, t
     if "error" in fetched:
         return fetched
     base = {"target": target_smiles, "substrate_only": fetched["substrate_only"],
-            "refused": fetched["refused"], "message": fetched["message"]}
+            "grid": fetched["grid"], "refused": fetched["refused"], "message": fetched["message"]}
     routes = fetched["routes"]
     if fetched["refused"]:
         return {**base, "survivors": [], "implausible": [], "reasoning_error": None, "relevance_error": None}

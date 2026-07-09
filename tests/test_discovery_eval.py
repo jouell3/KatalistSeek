@@ -1,6 +1,8 @@
 """Discovery eval (deterministic, third case of the honesty harness): a novel target bridges to
 a grounded producing analog and yields a cited candidate enzyme with a rationaled, confidence-graded
-transfer verdict — and refuses cleanly when no analog grounds. Synthetic fixtures (no real identifiers)."""
+transfer verdict — and, under the membership-first fetch (drop-nothing), an ungrounded analog is
+never discarded: it lands in `grid` instead of producing an unfounded route/survivor. Synthetic
+fixtures (no real identifiers)."""
 from katalistseek.core import discovery as D
 import katalistseek.core.discovery as _D
 from katalistseek.provenance import Claim, Provenance
@@ -13,6 +15,7 @@ def _setup(monkeypatch, *, ground=True):
     analog = {"analogue": Claim("CNPX", "grounded", _p("COCONUT", "CNPX")), "smiles": "c1ccccc1",
               "name": "surrogate-analog", "organisms": [], "block": "B"}
     monkeypatch.setattr(D, "similar_molecules", lambda s, **k: {"analogues": [analog], "total": 1, "shown": 1})
+    monkeypatch.setattr(D, "load_index", lambda path=None: {})   # index=None default -> avoid live/disk load
     # CRITICAL: stub enzymes_by_ec on modes module to prevent live UniProt calls via EC-bridge
     monkeypatch.setattr("katalistseek.core.modes.enzymes_by_ec", lambda ec, client=None: [])
     if ground:
@@ -21,13 +24,14 @@ def _setup(monkeypatch, *, ground=True):
                  "direction": "produces", "ec": ec, "left_chebis": set(), "right_chebis": set(),
                  "enzymes": [{"accession": Claim("ENZ1", "grounded", _p("UniProt", "ENZ1")),
                               "protein_name": "monooxygenase", "ec": None, "organism": "Pseudomonas", "reviewed": True}]}
-        monkeypatch.setattr(D, "query_rhea", lambda s, client=None: {"n_matches": 1, "matches": [match]})
+        monkeypatch.setattr(D, "resolve_local", lambda s, index: {"chebi_ids": ["CHEBI:1"], "grounded": True, "provenance": None})
+        monkeypatch.setattr(D, "rhea_reactions_for_chebis", lambda ids, client=None: {"molecule_chebi": "CHEBI:1", "matches": [match]})
         monkeypatch.setattr(_D, "resolve_representative_pockets",
             lambda c, **k: [{"ec": "1.14.13.1", "representative": "ENZ1", "protein_name": "monooxygenase",
                              "members": [{"accession": "ENZ1", "protein_name": "monooxygenase", "reviewed": True}],
                              "pocket": type("P", (), {"tier": "grounded", "residues": []})()}])
     else:
-        monkeypatch.setattr(D, "query_rhea", lambda s, client=None: {"n_matches": 0, "matches": []})
+        monkeypatch.setattr(D, "resolve_local", lambda s, index: {"chebi_ids": [], "grounded": False, "provenance": None})
 
 
 class _Router:
@@ -55,10 +59,13 @@ def test_discovery_bridges_novel_target_to_cited_hypothesis(monkeypatch):
     assert verdict.claim.label == "inferred" and verdict.claim.provenance is None
 
 
-def test_discovery_refuses_when_no_analog_grounds(monkeypatch):
+def test_discovery_ungrounded_analog_goes_to_grid_not_refused(monkeypatch):
     _setup(monkeypatch, ground=False)
     out = D.run_discovery("Oc1ccccc1", llm=_Router())
-    assert out["refused"] is True and out["survivors"] == [] and "novel" in out["message"].lower()
+    # drop-nothing: the ungrounded analog is kept in `grid`, never silently dropped or hallucinated
+    # into a route; refused is only true when routes+substrate_only+grid are ALL empty.
+    assert out["refused"] is False and out["survivors"] == [] and out["implausible"] == []
+    assert len(out["grid"]) == 1 and out["grid"][0]["analog"].value == "CNPX"
 
 
 def test_discovery_demotes_incidental_reaction(monkeypatch):
@@ -73,7 +80,9 @@ def test_discovery_demotes_incidental_reaction(monkeypatch):
     analog = {"analogue": Claim("CNPX", "grounded", Provenance("COCONUT", "CNPX", "u", "t")), "smiles": "c1ccccc1",
               "name": "n", "organisms": [], "block": "B"}
     monkeypatch.setattr(D, "similar_molecules", lambda s, **k: {"analogues": [analog], "total": 1, "shown": 1})
-    monkeypatch.setattr(D, "query_rhea", lambda s, client=None: {"n_matches": 2, "matches": [
+    monkeypatch.setattr(D, "load_index", lambda path=None: {})   # index=None default -> avoid live/disk load
+    monkeypatch.setattr(D, "resolve_local", lambda s, index: {"chebi_ids": ["CHEBI:1"], "grounded": True, "provenance": None})
+    monkeypatch.setattr(D, "rhea_reactions_for_chebis", lambda ids, client=None: {"molecule_chebi": "CHEBI:1", "matches": [
         {"rhea_id": "RHEA:CHI", "rhea_url": "u", "equation": "eq", "direction": "produces",
          "ec": Claim("5.5.1.6", "grounded", Provenance("Rhea", "RHEA:CHI", "u", "t")), "left_chebis": set(), "right_chebis": set(),
          "enzymes": [{"accession": Claim("CHI1", "grounded", Provenance("UniProt", "CHI1", "u", "t")), "protein_name": "CHI", "ec": None, "organism": "x", "reviewed": True}]},
