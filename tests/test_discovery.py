@@ -504,3 +504,57 @@ def test_transfer_skips_class_when_substrate_unresolvable(monkeypatch):
     assert c["verdict"] is None
     assert "substrate-space fit check unavailable" in c["note"]
     assert calls["llm"] == 0                                       # no class to reason -> no LLM call
+
+
+def _delta(core, target_only, analogue_only):
+    return {"core_fraction": core, "target_only": target_only, "analogue_only": analogue_only}
+
+
+def test_role_product_sibling_when_shares_scaffold_and_documented_product():
+    # naringenin-like analogue: shares the target's scaffold, documented as a product.
+    out = D.classify_analog_role(_delta(0.92, ["O"], ["O"]),
+                                 appears_as_product=True, appears_as_substrate=False)
+    assert out["is_product_sibling"] is True and out["role"] in ("product_sibling", "both")
+
+
+def test_role_not_product_sibling_when_not_documented_product():
+    # shares scaffold but never appears on a product side -> Route A cannot apply.
+    out = D.classify_analog_role(_delta(0.92, ["O"], []),
+                                 appears_as_product=False, appears_as_substrate=True)
+    assert out["is_product_sibling"] is False
+
+
+def test_role_not_product_sibling_when_scaffold_below_tau():
+    # incidental small-molecule product that does NOT share the target scaffold (generality guard).
+    out = D.classify_analog_role(_delta(0.20, ["C", "C", "N"], []),
+                                 appears_as_product=True, appears_as_substrate=False)
+    assert out["is_product_sibling"] is False
+
+
+def test_role_substrate_eligible_when_positive_delta_or_substructure():
+    # analogue is a substructure of the target (target = analogue + group) -> Route-B flag.
+    out = D.classify_analog_role(_delta(0.80, ["C", "O"], []),   # analogue_only empty -> substructure
+                                 appears_as_product=False, appears_as_substrate=True)
+    assert out["is_substrate_eligible"] is True and out["role"] in ("substrate", "both")
+
+
+def test_role_both_when_product_sibling_and_substrate_eligible():
+    # sakuranetin vs naringenin: +methyl (positive Δ) AND product-sibling.
+    out = D.classify_analog_role(_delta(0.90, ["C"], []),
+                                 appears_as_product=True, appears_as_substrate=False)
+    assert out["role"] == "both"
+    assert out["is_product_sibling"] and out["is_substrate_eligible"]
+
+
+def test_role_neither_when_no_scaffold_no_buildup():
+    # not a scaffold sibling, target is smaller/equal and analogue not a substructure.
+    out = D.classify_analog_role(_delta(0.20, [], ["C", "C"]),
+                                 appears_as_product=True, appears_as_substrate=False)
+    assert out["role"] == "neither"
+    assert not out["is_product_sibling"] and not out["is_substrate_eligible"]
+
+
+def test_role_rationale_is_nonempty_and_identifier_free():
+    out = D.classify_analog_role(_delta(0.9, ["C"], []), appears_as_product=True, appears_as_substrate=False)
+    assert out["rationale"]
+    assert "EC" not in out["rationale"] and "CHEBI" not in out["rationale"].upper()

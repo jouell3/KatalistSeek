@@ -138,6 +138,43 @@ def triage_routes(routes, target_smiles, *, llm):
     raise ValueError(f"chemistry triage returned no usable classification after {_CLASSIFY_MAX_ATTEMPTS} attempts")
 
 
+_TAU_SCAFFOLD = 0.6   # shared-core fraction of the target at/above which the analogue is a scaffold sibling
+
+
+def classify_analog_role(delta, *, appears_as_product, appears_as_substrate) -> dict:
+    """Deterministic role classifier (NO LLM, NO network). Decides whether an analogue is a
+    PRODUCT-sibling of the target (Route A) or a plausible SUBSTRATE for building it (Route B,
+    deferred). Signals: (1) documented Rhea side (appears_as_product / appears_as_substrate);
+    (2) scaffold relationship from `delta` (shared-core fraction >= tau, and whether the
+    analogue is a substructure of the target); (3) Δ sign (target larger than analogue -> a
+    build-up, weak substrate lean). Returns {"role", "is_product_sibling",
+    "is_substrate_eligible", "rationale"}; role in {product_sibling, substrate, both, neither}.
+    THE ONE RULE: inputs are grounded (RDKit delta, Rhea reaction sides); no identifiers emitted."""
+    core = delta.get("core_fraction", 0.0)
+    analogue_only = delta.get("analogue_only") or []
+    target_only = delta.get("target_only") or []
+    shares_scaffold = core >= _TAU_SCAFFOLD
+    analogue_is_substructure = not analogue_only            # analogue fully inside the shared core -> target = analogue + Δ
+    target_bigger = len(target_only) > len(analogue_only)   # positive Δ (build simpler -> more complex)
+    is_product_sibling = bool(appears_as_product and shares_scaffold)
+    is_substrate_eligible = bool(target_bigger or analogue_is_substructure)
+    if is_product_sibling and is_substrate_eligible:
+        role = "both"
+    elif is_product_sibling:
+        role = "product_sibling"
+    elif is_substrate_eligible:
+        role = "substrate"
+    else:
+        role = "neither"
+    rationale = (f"shared core {core:.0%} ({'≥' if shares_scaffold else '<'} scaffold τ); "
+                 f"analogue {'is a substructure of' if analogue_is_substructure else 'differs from'} the target; "
+                 f"Δ {'positive (build-up)' if target_bigger else 'non-positive'}; "
+                 f"documented as {'product' if appears_as_product else 'non-product'}"
+                 f"{' and substrate' if appears_as_substrate else ''}")
+    return {"role": role, "is_product_sibling": is_product_sibling,
+            "is_substrate_eligible": is_substrate_eligible, "rationale": rationale}
+
+
 def resolve_native_substrate(producing_match, analog_smiles, index) -> dict | None:
     """Pick the enzyme's native SUBSTRATE from a producing Rhea reaction: the LEFT-side
     (reactant) participant whose structure is most similar to the analogue (the reaction's
