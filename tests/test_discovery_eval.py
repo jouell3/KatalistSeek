@@ -11,6 +11,12 @@ from katalistseek.provenance import Claim, Provenance
 def _p(src, rid): return Provenance(src, rid, f"https://ex/{rid}", "t")
 
 
+def _fake_substrate(match, analog_smiles, index):
+    # canned GROUNDED native substrate so transfer_feasibility reaches the LLM stub;
+    # structural placeholder SMILES/ChEBI only, no recalled biological identifiers.
+    return {"smiles": "c1ccccc1", "chebi": "CHEBI:SUB", "provenance": _p("Rhea", "release-1")}
+
+
 def _setup(monkeypatch, *, ground=True):
     analog = {"analogue": Claim("CNPX", "grounded", _p("COCONUT", "CNPX")), "smiles": "c1ccccc1",
               "name": "surrogate-analog", "organisms": [], "block": "B"}
@@ -30,6 +36,7 @@ def _setup(monkeypatch, *, ground=True):
             lambda c, **k: [{"ec": "1.14.13.1", "representative": "ENZ1", "protein_name": "monooxygenase",
                              "members": [{"accession": "ENZ1", "protein_name": "monooxygenase", "reviewed": True}],
                              "pocket": type("P", (), {"tier": "grounded", "residues": []})()}])
+        monkeypatch.setattr(_D, "resolve_native_substrate", _fake_substrate)
     else:
         monkeypatch.setattr(D, "resolve_local", lambda s, index: {"chebi_ids": [], "grounded": False, "provenance": None})
 
@@ -93,6 +100,7 @@ def test_discovery_demotes_incidental_reaction(monkeypatch):
     monkeypatch.setattr(_D, "resolve_representative_pockets",
         lambda c, **k: [{"ec": "5.5.1.6", "representative": "CHI1", "protein_name": "CHI", "members": [],
                          "pocket": type("P", (), {"tier": "grounded", "residues": []})()}])
+    monkeypatch.setattr(_D, "resolve_native_substrate", _fake_substrate)
 
     class _Router:
         backend = "ollama"; model = "s"

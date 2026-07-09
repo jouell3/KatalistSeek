@@ -164,6 +164,11 @@ def test_discovery_reason_worker_demotes_incidental(monkeypatch):
     monkeypatch.setattr("katalistseek.core.discovery.resolve_representative_pockets",
         lambda c, **k: [{"ec": "5.5.1.6", "representative": "CHI1", "protein_name": "P", "members": [],
                          "pocket": type("P",(),{"tier":"grounded","residues":[]})()}])
+    # canned GROUNDED native substrate so transfer_feasibility reaches the LLM stub instead of
+    # skipping the class (structural placeholder SMILES/ChEBI only, no recalled biological identifiers).
+    monkeypatch.setattr("katalistseek.core.discovery.resolve_native_substrate",
+        lambda match, analog_smiles, index: {"smiles": "c1ccccc1", "chebi": "CHEBI:SUB",
+                                              "provenance": Provenance("Rhea", "release-1", "u", "t")})
 
     class _Router:
         backend = "ollama"; model = "s"
