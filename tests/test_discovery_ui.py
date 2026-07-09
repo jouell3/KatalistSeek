@@ -1,4 +1,15 @@
+import pytest
 from streamlit.testing.v1 import AppTest
+from katalistseek import ui_jobs as _uij
+
+
+@pytest.fixture(autouse=True)
+def _clear_jobs():
+    # AppTest runs all share session_id "default"; the ui_jobs registry is a module global,
+    # so jobs from one test would leak into the next. Clear before and after each test.
+    _uij._JOBS.clear()
+    yield
+    _uij._JOBS.clear()
 
 
 def _seeded_app(fetch_result):
@@ -103,3 +114,40 @@ def test_reasoned_view_shows_three_labelled_buckets():
     assert "Impossible chemical reaction" in subs
     assert "Other candidates" in subs                        # grid still present
     assert "ENZ" in exps and "POSS" in exps and "IMP" in exps  # each bucket's molecule banner rendered
+
+
+def test_ondemand_run_promotes_grid_candidate_into_bucket():
+    # A done discovery_run:: job returns a survivor -> the candidate is promoted into bucket 1
+    # and removed from the grid (even with no main reason job present).
+    grid_entry = _grid_entry("PROMO", smiles="CCO")
+    promo = dict(_route("PROMO", producing=True), analog_smiles="CCO")
+
+    def script():
+        import types
+        import streamlit as st
+        from katalistseek import ui_jobs
+        tgt = "Oc1ccc(cc1)C1CC(=O)c2c(O)cc(O)cc2O1"
+        st.session_state["dossier_raw"] = {"smiles": types.SimpleNamespace(value=tgt)}
+        sid = ui_jobs.session_id()
+        ui_jobs._JOBS[(sid, "discovery_fetch")] = {
+            "status": "done", "target": tgt,
+            "result": {"routes": [], "substrate_only": [], "grid": [st.session_state["_grid"]],
+                       "refused": False, "message": "m"},
+            "progress": {"done": 1, "total": 1}, "error": None}
+        ui_jobs._JOBS[(sid, "discovery_run::CCO")] = {
+            "status": "done", "target": "CCO",
+            "result": {"survivors": [st.session_state["_promo"]], "possible_no_rhea": [],
+                       "implausible": [], "grid": []},
+            "progress": {"done": 2, "total": 2}, "error": None}
+        from katalistseek.views import discovery
+        discovery.render()
+    at = AppTest.from_function(script)
+    at.session_state["_grid"] = grid_entry
+    at.session_state["_promo"] = promo
+    at = at.run()
+    assert not at.exception
+    subs = " ".join(el.value for el in at.subheader)
+    exps = " ".join(str(e.label) for e in at.expander)
+    assert "Identified enzymatic reaction" in subs      # bucket shown purely from an on-demand promotion
+    assert "PROMO" in exps                               # promoted molecule banner present
+    assert "Other candidates" not in subs                # promoted -> removed from the grid (grid now empty)

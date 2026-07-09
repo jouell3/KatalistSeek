@@ -77,6 +77,34 @@ def rank_worker(handle, result, backend) -> None:
     handle.set_progress(1, 1)
 
 
+def discovery_run_one_worker(handle, target, backend, entry) -> None:
+    """On-demand: fetch + reason ONE grid candidate and sort it into a processed bucket
+    (survivors / possible_no_rhea / implausible), or leave it in the grid if the analog is
+    ungroundable or the LLM leaves it unjudged. `entry` is a serialized grid entry; its
+    chebi_ids (empty -> None) drive run_one_route's local-first / live-fallback resolution.
+    Fails loud into the handle; never calls st.*."""
+    handle.set_progress(0, 2)
+    empty = {"survivors": [], "possible_no_rhea": [], "implausible": []}
+    try:
+        llm = make_llm(backend=backend)
+        route = run_one_route(entry, target, chebi_ids=(entry.get("chebi_ids") or None))
+        if route is None:                                   # ungroundable — stays in the grid
+            handle.set_result(discovery_to_dict({**empty, "grid": [entry],
+                                                 "reasoning_error": None, "message": "ungroundable — no reaction found"}))
+            handle.set_progress(2, 2)
+            return
+        handle.set_progress(1, 2)
+        routes = [route] if route.get("producing") else []
+        substrate_only = [] if route.get("producing") else [route]
+        r = classify_and_reason(routes, substrate_only, [], target, llm=llm)
+        handle.set_result(discovery_to_dict({**r, "reasoning_error": None}))
+        handle.set_progress(2, 2)
+    except Exception as e:
+        handle.set_result(discovery_to_dict({**empty, "grid": [entry],
+                                             "reasoning_error": str(e), "message": "run failed — retry"}))
+        handle.set_progress(2, 2)
+
+
 def discovery_fetch_worker(handle, target, max_analogues) -> None:
     """FETCH job (free): analog bridge, no reasoning. Stores serialized routes."""
     handle.set_progress(0, 1)

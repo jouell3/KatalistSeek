@@ -191,3 +191,40 @@ def test_discovery_reason_worker_demotes_incidental(monkeypatch):
     assert any(c.get("verdict") for c in surv.get("classes", []))
     assert surv["demoted_classes"] and surv["demoted_classes"][0]["members"][0]["accession"] == "LAC1"
     assert surv["demoted_classes"][0]["verdict"] is None
+
+
+def test_discovery_run_one_worker_promotes_into_bucket(monkeypatch):
+    import katalistseek.workers as W
+    from katalistseek import ui_jobs
+    route = {"analog": {"value": "G1"}, "analog_smiles": "c1ccccc1", "analog_name": "G1",
+             "core_fraction": 0.9, "delta": {"summary": "s"},
+             "producing": [{"rhea_id": "RHEA:9"}], "candidates": [], "retrieval_errors": [],
+             "chebi_ids": ["CHEBI:1"]}
+    monkeypatch.setattr(W, "make_llm", lambda backend=None: object())
+    monkeypatch.setattr(W, "run_one_route", lambda entry, target, **k: route)
+    monkeypatch.setattr(W, "classify_and_reason", lambda routes, sub, grid, target, **k: {
+        "survivors": routes, "possible_no_rhea": [], "implausible": [], "grid": [], "relevance_error": None})
+
+    class _H:
+        def __init__(self): self.result = None; self.progress = None
+        def set_result(self, v): self.result = v
+        def set_progress(self, d, t): self.progress = (d, t)
+    h = _H()
+    W.discovery_run_one_worker(h, "Oc1ccccc1", "ollama", {"analog_smiles": "c1ccccc1", "chebi_ids": ["CHEBI:1"]})
+    assert [r["analog_smiles"] for r in h.result["survivors"]] == ["c1ccccc1"]   # promoted into bucket 1
+    assert h.result["possible_no_rhea"] == [] and h.result["grid"] == []
+
+
+def test_discovery_run_one_worker_ungroundable_stays_in_grid(monkeypatch):
+    import katalistseek.workers as W
+    monkeypatch.setattr(W, "make_llm", lambda backend=None: object())
+    monkeypatch.setattr(W, "run_one_route", lambda entry, target, **k: None)   # ungroundable
+
+    class _H:
+        def __init__(self): self.result = None; self.progress = None
+        def set_result(self, v): self.result = v
+        def set_progress(self, d, t): self.progress = (d, t)
+    h = _H()
+    W.discovery_run_one_worker(h, "Oc1ccccc1", "ollama", {"analog": {"value": "G2"}, "analog_smiles": "CCO", "chebi_ids": []})
+    assert h.result["survivors"] == [] and len(h.result["grid"]) == 1
+    assert h.result["grid"][0]["analog_smiles"] == "CCO"     # left in the grid, not dropped

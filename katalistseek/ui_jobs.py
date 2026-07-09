@@ -72,6 +72,22 @@ def get_job(name: str) -> dict | None:
         return dict(st) if st else None
 
 
+def jobs_by_prefix(prefix: str) -> dict[str, dict]:
+    """All this session's jobs whose name starts with `prefix`, as {name: state-copy}.
+    Lets the UI enumerate a family of on-demand jobs (e.g. per-analog 'discovery_run::…')
+    without reaching into the private registry."""
+    sid = session_id()
+    with _LOCK:
+        return {name: dict(state) for (s, name), state in _JOBS.items()
+                if s == sid and name.startswith(prefix)}
+
+
+def clear_job(name: str) -> None:
+    """Forget one job for this session so it can be started fresh (e.g. a per-analog retry)."""
+    with _LOCK:
+        _JOBS.pop((session_id(), name), None)
+
+
 def reset_jobs() -> None:
     sid = session_id()
     with _LOCK:

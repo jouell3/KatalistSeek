@@ -77,8 +77,9 @@ def _bucket(title, routes, target_smiles, headline_fn):
         _processed_banner(route, target_smiles, headline=headline_fn(route))
 
 
-def _render_grid(grid):
-    """The 'Other candidates' grid: tiles + a narrow show-N dropdown + per-tile Run."""
+def _render_grid(grid, target):
+    """The 'Other candidates' grid: tiles + a narrow show-N dropdown + per-tile Run that
+    fetches + reasons that one analog on demand (promoting it into a bucket)."""
     if not grid:
         return
     head_col, show_col = st.columns([4, 1])
@@ -104,8 +105,31 @@ def _render_grid(grid):
                 st.caption(f"sim {entry.get('core_fraction', 0):.0%} · Δ {size_delta_label(entry.get('delta') or {})}")
                 key_id = (entry.get("analog") or {}).get("value", entry["analog_smiles"])
                 if st.button("Run", key=f"run_{key_id}_{entry['analog_smiles']}", width="stretch"):
-                    st.session_state["discovery_run_pending"] = entry["analog_smiles"]
+                    backend = "ollama" if st.session_state.get("backend", "local") == "local" else "anthropic"
+                    job = f"discovery_run::{entry['analog_smiles']}"
+                    ui_jobs.clear_job(job)                                  # allow a fresh retry
+                    ui_jobs.start_job(job, entry["analog_smiles"],
+                                      lambda h, e=entry: workers.discovery_run_one_worker(h, target, backend, e))
                     st.rerun()
+
+
+def _collect_promotions():
+    """Gather the results of on-demand per-analog Run jobs. Returns (buckets, promoted_smiles,
+    any_running): buckets merges survivors/possible_no_rhea/implausible across all runs;
+    promoted_smiles are analogs that landed in a bucket (so they leave the grid)."""
+    buckets = {"survivors": [], "possible_no_rhea": [], "implausible": []}
+    promoted_smiles, any_running = set(), False
+    for name, job in ui_jobs.jobs_by_prefix("discovery_run::").items():
+        smi = name.split("::", 1)[1]
+        if job.get("status") == "running":
+            any_running = True
+        res = job.get("result") or {}
+        for b in buckets:
+            got = res.get(b) or []
+            if got:
+                buckets[b] += got
+                promoted_smiles.add(smi)
+    return buckets, promoted_smiles, any_running
 
 
 def render():
@@ -154,25 +178,31 @@ def render():
     if fres.get("message"):
         st.caption(fres["message"])
 
+    from ..ui import headline_verdict
+    promoted, promoted_smiles, any_run = _collect_promotions()   # on-demand Run results
     grid = (result.get("grid") if reasoned else fres.get("grid", [])) or []
-    if reasoned:
-        from ..ui import headline_verdict
+    grid = [g for g in grid if g["analog_smiles"] not in promoted_smiles]   # promoted ones leave the grid
+
+    # Buckets = auto-reasoned (once the main reason pass is done) + anything promoted on demand.
+    auto = (lambda b: (result.get(b) or []) if reasoned else [])
+    survivors  = promoted["survivors"]        + auto("survivors")
+    possible   = promoted["possible_no_rhea"] + auto("possible_no_rhea")
+    impossible = promoted["implausible"]      + auto("implausible")
+    if survivors or possible or impossible:
         # Three trustworthy buckets; the flow card (with Δ-highlighted structures) is inside each.
-        _bucket("Identified enzymatic reaction", result.get("survivors") or [], target, headline_verdict)
-        _bucket("Possible reaction — not documented in Rhea", result.get("possible_no_rhea") or [], target,
-                _possible_headline)
-        _bucket("Impossible chemical reaction", result.get("implausible") or [], target,
-                lambda r: ("impossible one-step", "red"))
-    else:
+        _bucket("Identified enzymatic reaction", survivors, target, headline_verdict)
+        _bucket("Possible reaction — not documented in Rhea", possible, target, _possible_headline)
+        _bucket("Impossible chemical reaction", impossible, target, lambda r: ("impossible one-step", "red"))
+    if not reasoned:
         pending = (fres.get("routes") or []) + (fres.get("substrate_only") or [])
         if pending:
             st.subheader("Processed — reasoning pending")
             for route in pending:
                 _processed_banner(route, target, headline=("pending", "gray"))
 
-    _render_grid(grid)
+    _render_grid(grid, target)
 
-    running = (fetch["status"] == "running") or (reason and reason["status"] == "running")
+    running = (fetch["status"] == "running") or (reason and reason["status"] == "running") or any_run
     if running:
         with st.spinner("Analog bridge / transfer reasoning…"):
             time.sleep(1.5)
