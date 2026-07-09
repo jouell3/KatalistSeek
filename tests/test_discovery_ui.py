@@ -42,7 +42,7 @@ def _route(cid="A1", producing=True):
          "producing": [{"rhea_id": "RHEA:9"}] if producing else [], "candidates": [],
          "classes": [{"verdict": {"feasible": "plausible", "confidence": "high",
                                   "rationale": "room", "pocket_features": "cleft",
-                                  "reasoning": {"model": "stub"}},
+                                  "substrate_smiles": "CCO", "reasoning": {"model": "stub"}},
                       "ec": "5.5.1.6", "members": []}],
          "demoted_classes": []}
     return r
@@ -96,24 +96,22 @@ def _seeded_app_reasoned(reason_result):
     return at.run()
 
 
-def test_reasoned_view_shows_three_labelled_buckets():
+def test_reasoned_view_shows_two_labelled_buckets():
     reason = {
         "target": "x", "refused": False, "message": "m", "reasoning_error": None, "relevance_error": None,
-        "survivors": [_route("ENZ", producing=True)],
-        "possible_no_rhea": [dict(_route("POSS", producing=False),
-                                  transformation={"reaction_class": "reduction"}, classes=[])],
-        "implausible": [dict(_route("IMP", producing=True),
-                             transformation={"reaction_class": "polymerization"}, classes=[])],
+        "product_homologue": [_route("ENZ", producing=True)],
+        "substrate_homologue": [dict(_route("SUBH", producing=False), classes=[])],
         "grid": [_grid_entry("G1")]}
     at = _seeded_app_reasoned(reason)
     assert not at.exception
     subs = " ".join(el.value for el in at.subheader)
     exps = " ".join(str(e.label) for e in at.expander)
-    assert "Identified enzymatic reaction" in subs
-    assert "Possible reaction" in subs
-    assert "Impossible chemical reaction" in subs
+    assert "Product homologue" in subs
+    assert "Substrate homologue" in subs
     assert "Other candidates" in subs                        # grid still present
-    assert "ENZ" in exps and "POSS" in exps and "IMP" in exps  # each bucket's molecule banner rendered
+    assert "ENZ" in exps and "SUBH" in exps                  # each bucket's molecule banner rendered
+    captions = " ".join(el.value for el in at.caption)
+    assert "documented reaction produces this analog" in captions  # Route-A framing, not analog->target
 
 
 def test_ondemand_run_promotes_grid_candidate_into_bucket():
@@ -136,8 +134,8 @@ def test_ondemand_run_promotes_grid_candidate_into_bucket():
             "progress": {"done": 1, "total": 1}, "error": None}
         ui_jobs._JOBS[(sid, "discovery_run::CCO")] = {
             "status": "done", "target": "CCO",
-            "result": {"survivors": [st.session_state["_promo"]], "possible_no_rhea": [],
-                       "implausible": [], "grid": []},
+            "result": {"product_homologue": [st.session_state["_promo"]], "substrate_homologue": [],
+                       "grid": []},
             "progress": {"done": 2, "total": 2}, "error": None}
         from katalistseek.views import discovery
         discovery.render()
@@ -148,6 +146,6 @@ def test_ondemand_run_promotes_grid_candidate_into_bucket():
     assert not at.exception
     subs = " ".join(el.value for el in at.subheader)
     exps = " ".join(str(e.label) for e in at.expander)
-    assert "Identified enzymatic reaction" in subs      # bucket shown purely from an on-demand promotion
+    assert "Product homologue" in subs                  # bucket shown purely from an on-demand promotion
     assert "PROMO" in exps                               # promoted molecule banner present
     assert "Other candidates" not in subs                # promoted -> removed from the grid (grid now empty)
