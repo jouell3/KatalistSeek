@@ -9,7 +9,8 @@ from ..clients.coconut import similar_molecules
 from ..clients.rhea import query_rhea
 from ..chem import structural_delta
 from ..core.modes import build_candidates
-from ..core.pocket import resolve_representative_pockets
+from ..core.pocket import resolve_representative_pockets, group_candidates_by_ec
+from ..core.relevance import rank_candidates
 from ..model import make_llm, CLASSIFY_TOOL, TRANSFER_TOOL
 from ..provenance import Claim, now_iso
 
@@ -193,6 +194,25 @@ def _best_feasible_rank(route):
     if not verdicts:
         return 3
     return min(_FEASIBLE_RANK.get(v.feasible, 3) for v in verdicts)
+
+
+def rank_route_reactions(routes, target_name, *, llm):
+    """Tier each route's producing reactions via the existing rank_candidates (reused
+    unchanged), with the ANALOG as the relevance target. Attaches
+    route['reaction_relevance'] = {rhea_id: ReactionRelevance|None} and
+    route['relevance_error'] = str|None. No pockets."""
+    for r in routes:
+        view = {"target": r.get("analog_name") or r["analog_smiles"],
+                "smiles": r["analog_smiles"], "candidates": r["candidates"],
+                "rhea_matches": r.get("producing", [])}
+        try:
+            ranked = rank_candidates(view, llm=llm)
+        except Exception as e:                       # belt-and-suspenders; rank_candidates fails loud itself
+            r["reaction_relevance"], r["relevance_error"] = {}, str(e)
+            continue
+        r["relevance_error"] = ranked.get("ranking_error")
+        r["reaction_relevance"] = {rx["rhea_id"]: rx.get("relevance") for rx in ranked["reactions"]}
+    return routes
 
 
 def run_discovery(target_smiles, *, llm=None, client=None, max_analogues=None, tau=0.5) -> dict:

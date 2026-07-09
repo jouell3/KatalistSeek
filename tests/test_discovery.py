@@ -211,3 +211,54 @@ def test_run_discovery_reasoning_failure_degrades(monkeypatch):
     assert out["reasoning_error"] and "llm down" in out["reasoning_error"]
     # routes preserved (nothing dropped) even though reasoning failed
     assert len(out["survivors"]) + len(out["implausible"]) == 1
+
+
+from katalistseek.core.discovery import rank_route_reactions
+from katalistseek.provenance import Claim, Provenance
+
+
+def _cand2(acc, rhea_id, ec):
+    p = Provenance("UniProt", acc, f"u/{acc}", "t")
+    ecp = Provenance("Rhea", rhea_id, f"u/{rhea_id}", "t")
+    return {"accession": Claim(acc, "grounded", p), "protein_name": "P", "ec": Claim(ec, "grounded", ecp),
+            "organism": "E. coli", "reviewed": True, "rhea_id": rhea_id, "rhea_url": f"u/{rhea_id}",
+            "reaction_ec": Claim(ec, "grounded", ecp), "reaction_equation": f"eq {rhea_id}", "grounding": "ec"}
+
+
+def _route2():
+    # two reactions: RHEA:CHI (index 0) and RHEA:LAC (index 1)
+    return {"analog": Claim("A1", "grounded", Provenance("COCONUT", "A1", "u", "t")),
+            "analog_smiles": "c1ccccc1", "analog_name": "naringenin-ish", "core_fraction": 1.0,
+            "delta": {"summary": "removes OH"},
+            "producing": [{"rhea_id": "RHEA:CHI", "direction": "produces"},
+                          {"rhea_id": "RHEA:LAC", "direction": "produces"}],
+            "candidates": [_cand2("CHI1", "RHEA:CHI", "5.5.1.6"), _cand2("LAC1", "RHEA:LAC", "3.2.1.108")],
+            "retrieval_errors": []}
+
+
+class _RelevanceLLM:
+    backend = "ollama"; model = "stub"
+    def __init__(self, results): self._results = results
+    def respond(self, system, messages, tools, **k):
+        return {"stop_reason": "tool_use", "content": [{"type": "tool_use", "name": "rank_reactions",
+                "input": {"results": self._results}}]}
+
+
+def test_rank_route_reactions_attaches_tiers_by_rhea_id():
+    llm = _RelevanceLLM([
+        {"index": 0, "tier": "on_pathway_biosynthesis", "role": "ring closure", "rationale": "x", "on_pathway": True},
+        {"index": 1, "tier": "incidental_release", "role": "hydrolysis", "rationale": "y", "on_pathway": False}])
+    routes = rank_route_reactions([_route2()], "target", llm=llm)
+    rel = routes[0]["reaction_relevance"]
+    assert routes[0]["relevance_error"] is None
+    assert rel["RHEA:CHI"].tier == "on_pathway_biosynthesis"
+    assert rel["RHEA:LAC"].tier == "incidental_release"
+
+
+def test_rank_route_reactions_degrades_on_llm_failure():
+    class _Boom:
+        backend = "ollama"; model = "s"
+        def respond(self, *a, **k): raise RuntimeError("down")
+    routes = rank_route_reactions([_route2()], "target", llm=_Boom())
+    # rank_candidates catches internally and returns ranking_error; relevance map has None tiers
+    assert routes[0]["relevance_error"] and all(v is None for v in routes[0]["reaction_relevance"].values())
