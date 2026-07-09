@@ -59,3 +59,50 @@ def test_discovery_refuses_when_no_analog_grounds(monkeypatch):
     _setup(monkeypatch, ground=False)
     out = D.run_discovery("Oc1ccccc1", llm=_Router())
     assert out["refused"] is True and out["survivors"] == [] and "novel" in out["message"].lower()
+
+
+def test_discovery_demotes_incidental_reaction(monkeypatch):
+    from katalistseek.core import discovery as D
+    import katalistseek.core.discovery as _D
+    from katalistseek.provenance import Claim, Provenance
+    def _c(acc, rhea, ec):
+        p = Provenance("UniProt", acc, "u", "t"); ep = Provenance("Rhea", rhea, "u", "t")
+        return {"accession": Claim(acc, "grounded", p), "protein_name": "P", "ec": Claim(ec, "grounded", ep),
+                "organism": "x", "reviewed": True, "rhea_id": rhea, "rhea_url": "u",
+                "reaction_ec": Claim(ec, "grounded", ep), "reaction_equation": "eq", "grounding": "ec"}
+    analog = {"analogue": Claim("CNPX", "grounded", Provenance("COCONUT", "CNPX", "u", "t")), "smiles": "c1ccccc1",
+              "name": "n", "organisms": [], "block": "B"}
+    monkeypatch.setattr(D, "similar_molecules", lambda s, **k: {"analogues": [analog], "total": 1, "shown": 1})
+    monkeypatch.setattr(D, "query_rhea", lambda s, client=None: {"n_matches": 2, "matches": [
+        {"rhea_id": "RHEA:CHI", "rhea_url": "u", "equation": "eq", "direction": "produces",
+         "ec": Claim("5.5.1.6", "grounded", Provenance("Rhea", "RHEA:CHI", "u", "t")), "left_chebis": set(), "right_chebis": set(),
+         "enzymes": [{"accession": Claim("CHI1", "grounded", Provenance("UniProt", "CHI1", "u", "t")), "protein_name": "CHI", "ec": None, "organism": "x", "reviewed": True}]},
+        {"rhea_id": "RHEA:LAC", "rhea_url": "u", "equation": "eq", "direction": "produces",
+         "ec": Claim("3.2.1.108", "grounded", Provenance("Rhea", "RHEA:LAC", "u", "t")), "left_chebis": set(), "right_chebis": set(),
+         "enzymes": [{"accession": Claim("LAC1", "grounded", Provenance("UniProt", "LAC1", "u", "t")), "protein_name": "lactase", "ec": None, "organism": "x", "reviewed": True}]}]})
+    monkeypatch.setattr("katalistseek.core.modes.enzymes_by_ec", lambda ec, client=None: [])   # hermetic (no live EC-bridge)
+    monkeypatch.setattr(_D, "resolve_representative_pockets",
+        lambda c, **k: [{"ec": "5.5.1.6", "representative": "CHI1", "protein_name": "CHI", "members": [],
+                         "pocket": type("P", (), {"tier": "grounded", "residues": []})()}])
+
+    class _Router:
+        backend = "ollama"; model = "s"
+        def respond(self, system, messages, tools, **k):
+            name = tools[0]["name"]
+            if name == "classify_transformations":
+                return {"stop_reason": "tool_use", "content": [{"type": "tool_use", "name": name,
+                    "input": {"results": [{"index": 0, "direction": "target_is_product", "reaction_class": "isomerization", "rationale": "x", "one_step": True}]}}]}
+            if name == "rank_reactions":
+                return {"stop_reason": "tool_use", "content": [{"type": "tool_use", "name": name, "input": {"results": [
+                    {"index": 0, "tier": "on_pathway_biosynthesis", "role": "r", "rationale": "x", "on_pathway": True},
+                    {"index": 1, "tier": "incidental_release", "role": "r", "rationale": "y", "on_pathway": False}]}}]}
+            return {"stop_reason": "tool_use", "content": [{"type": "tool_use", "name": name,
+                "input": {"results": [{"index": 0, "feasible": "plausible", "confidence": "medium", "rationale": "r", "pocket_features": "f"}]}}]}
+
+    out = D.run_discovery("Oc1ccccc1", llm=_Router())
+    route = out["survivors"][0]
+    verdicted = [c for c in route["classes"] if c.get("verdict")]
+    assert [c["representative"] for c in verdicted] == ["CHI1"]           # CHI reasoned (on_pathway)
+    dem = route["demoted_classes"]
+    assert dem and dem[0]["members"][0]["accession"] == "LAC1" and dem[0]["verdict"] is None   # lactase demoted, not dropped
+    assert dem[0]["relevance"].tier == "incidental_release"
