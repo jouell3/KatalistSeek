@@ -1,7 +1,8 @@
 import time
 import streamlit as st
 from .. import ui_jobs, workers
-from ..ui import draw_molecule_highlighted, transfer_feasibility_badge, relevance_tier_badge, draw_molecule, size_delta_label
+from ..ui import (draw_molecule_highlighted, transfer_feasibility_badge, relevance_tier_badge,
+                  draw_molecule, size_delta_label, grounded_badge_text, headline_verdict)
 from ..chem import delta_highlight_atoms
 
 
@@ -52,7 +53,6 @@ def _flow_card(route, target_smiles):
 def _processed_banner(route, target_smiles, *, headline):
     """One foldable per-molecule banner. `headline` is a (text, color) the caller picks per
     bucket (transfer verdict / 'possible' / 'impossible' / 'pending')."""
-    from ..ui import size_delta_label, grounded_badge_text
     name = route.get("analog_name") or route.get("analog", {}).get("value", "?")
     gtext, gcolor = grounded_badge_text(route)
     htext, hcolor = headline
@@ -178,7 +178,6 @@ def render():
     if fres.get("message"):
         st.caption(fres["message"])
 
-    from ..ui import headline_verdict
     promoted, promoted_smiles, any_run = _collect_promotions()   # on-demand Run results
     grid = (result.get("grid") if reasoned else fres.get("grid", [])) or []
     grid = [g for g in grid if g["analog_smiles"] not in promoted_smiles]   # promoted ones leave the grid
