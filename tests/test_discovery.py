@@ -262,3 +262,41 @@ def test_rank_route_reactions_degrades_on_llm_failure():
     routes = rank_route_reactions([_route2()], "target", llm=_Boom())
     # rank_candidates catches internally and returns ranking_error; relevance map has None tiers
     assert routes[0]["relevance_error"] and all(v is None for v in routes[0]["reaction_relevance"].values())
+
+
+import katalistseek.core.discovery as _D2
+
+
+def test_split_route_relevant_vs_demoted():
+    from katalistseek.core.relevance import ReactionRelevance
+    route = _route2()
+    onp = ReactionRelevance("on_pathway_biosynthesis", "r", "x", True, Claim("on_pathway_biosynthesis", "inferred", None), {})
+    inc = ReactionRelevance("incidental_release", "r", "y", False, Claim("incidental_release", "inferred", None), {})
+    route["reaction_relevance"] = {"RHEA:CHI": onp, "RHEA:LAC": inc}
+    route["relevance_error"] = None
+    _D2.split_route_by_relevance(route)
+    assert [c["accession"].value for c in route["candidates_for_transfer"]] == ["CHI1"]     # relevant only
+    dem = route["demoted_classes"]
+    assert len(dem) == 1 and dem[0]["members"][0]["accession"] == "LAC1"
+    assert dem[0]["relevance"].tier == "incidental_release" and dem[0]["verdict"] is None
+    assert "not pursued" in dem[0]["note"]
+
+
+def test_split_route_fallback_on_relevance_error():
+    route = _route2(); route["reaction_relevance"] = {}; route["relevance_error"] = "down"
+    _D2.split_route_by_relevance(route)
+    assert len(route["candidates_for_transfer"]) == 2 and route["demoted_classes"] == []     # status quo, nothing demoted
+
+
+def test_transfer_uses_candidates_for_transfer_when_present(monkeypatch):
+    # transfer resolves pockets only for the relevant candidates it is given
+    seen = {"accs": None}
+    def spy(cands, **k):
+        seen["accs"] = [c["accession"].value for c in cands]
+        return [{"ec": "5.5.1.6", "representative": "CHI1", "protein_name": "P", "members": [], "pocket": type("P",(),{"tier":"grounded","residues":[]})()}]
+    monkeypatch.setattr(_D2, "resolve_representative_pockets", spy)
+    llm = _TransferLLM([{"index": 0, "feasible": "plausible", "confidence": "medium", "rationale": "r", "pocket_features": "f"}])
+    route = _route2(); route["survivor"] = True
+    route["candidates_for_transfer"] = [route["candidates"][0]]   # CHI only
+    _D2.transfer_feasibility([route], "c1ccccc1", llm=llm)
+    assert seen["accs"] == ["CHI1"]                                # lactase never resolved
