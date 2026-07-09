@@ -31,10 +31,14 @@ def run_one_route(entry, target_smiles, *, chebi_ids=None, client=None) -> dict 
     if not ids:
         return None
     res = rhea_reactions_for_chebis(ids, client=client)
-    producing = [m for m in res["matches"] if m["direction"] == "produces"]
+    matches = res["matches"]
+    producing = [m for m in matches if m["direction"] == "produces"]
+    appears_as_product = any(m["direction"] in ("produces", "both") for m in matches)
+    appears_as_substrate = any(m["direction"] in ("consumes", "both") for m in matches)
     base = {"analog": entry["analog"], "analog_smiles": entry["analog_smiles"],
             "analog_name": entry.get("analog_name"), "core_fraction": entry["core_fraction"],
-            "delta": entry["delta"], "chebi_ids": ids}   # carry ids so an unjudged→grid analog re-runs w/o UniChem
+            "delta": entry["delta"], "chebi_ids": ids,
+            "appears_as_product": appears_as_product, "appears_as_substrate": appears_as_substrate}
     if producing:
         candidates, errors = build_candidates(producing, client=client)
         return {**base, "producing": producing, "candidates": candidates, "retrieval_errors": errors}

@@ -558,3 +558,27 @@ def test_role_rationale_is_nonempty_and_identifier_free():
     out = D.classify_analog_role(_delta(0.9, ["C"], []), appears_as_product=True, appears_as_substrate=False)
     assert out["rationale"]
     assert "EC" not in out["rationale"] and "CHEBI" not in out["rationale"].upper()
+
+
+def test_run_one_route_sets_side_flags(monkeypatch):
+    import katalistseek.core.discovery as _mod
+    matches = [{"rhea_id": "RHEA:1", "direction": "produces", "left_chebis": {"CHEBI:S"}, "right_chebis": {"CHEBI:A"}},
+               {"rhea_id": "RHEA:2", "direction": "consumes", "left_chebis": {"CHEBI:A"}, "right_chebis": {"CHEBI:X"}}]
+    monkeypatch.setattr(_mod, "rhea_reactions_for_chebis", lambda ids, client=None: {"matches": matches})
+    monkeypatch.setattr(_mod, "build_candidates", lambda producing, client=None: ([], []))
+    entry = {"analog": Claim("A", "grounded", Provenance("COCONUT", "A", "u", "t")), "analog_smiles": "c1ccccc1",
+             "analog_name": "a", "core_fraction": 0.9, "delta": {"summary": "d"}}
+    route = _mod.run_one_route(entry, "Oc1ccccc1", chebi_ids=["CHEBI:A"], client=None)
+    assert route["appears_as_product"] is True         # produces-direction match present
+    assert route["appears_as_substrate"] is True        # consumes-direction match present
+
+
+def test_run_one_route_substrate_only_flag_false_when_no_consumes(monkeypatch):
+    import katalistseek.core.discovery as _mod
+    matches = [{"rhea_id": "RHEA:1", "direction": "produces", "left_chebis": {"CHEBI:S"}, "right_chebis": {"CHEBI:A"}}]
+    monkeypatch.setattr(_mod, "rhea_reactions_for_chebis", lambda ids, client=None: {"matches": matches})
+    monkeypatch.setattr(_mod, "build_candidates", lambda producing, client=None: ([], []))
+    entry = {"analog": Claim("A", "grounded", Provenance("COCONUT", "A", "u", "t")), "analog_smiles": "c1ccccc1",
+             "analog_name": "a", "core_fraction": 0.9, "delta": {"summary": "d"}}
+    route = _mod.run_one_route(entry, "Oc1ccccc1", chebi_ids=["CHEBI:A"], client=None)
+    assert route["appears_as_product"] is True and route["appears_as_substrate"] is False
