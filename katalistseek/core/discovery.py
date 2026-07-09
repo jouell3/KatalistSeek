@@ -9,7 +9,8 @@ from ..clients.coconut import similar_molecules
 from ..clients.rhea import query_rhea
 from ..chem import structural_delta
 from ..core.modes import build_candidates
-from ..core.pocket import resolve_representative_pockets
+from ..core.pocket import resolve_representative_pockets, group_candidates_by_ec
+from ..core.relevance import rank_candidates
 from ..model import make_llm, CLASSIFY_TOOL, TRANSFER_TOOL
 from ..provenance import Claim, now_iso
 
@@ -164,7 +165,7 @@ def transfer_feasibility(survivors, target_smiles, *, llm, client=None, resolver
     structurally. Confidence capped 'low' when a class has no pocket (tier 'none')."""
     resolve = resolver or resolve_representative_pockets
     for r in survivors:
-        classes = resolve(r["candidates"], client=client)
+        classes = resolve(r.get("candidates_for_transfer", r["candidates"]), client=client)
         stamp = {"backend": llm.backend, "model": llm.model, "at": now_iso()}
         verdicts = _transfer_classes(llm, target_smiles, r["analog_smiles"],
                                      r["delta"].get("summary", ""), classes)
@@ -195,6 +196,62 @@ def _best_feasible_rank(route):
     return min(_FEASIBLE_RANK.get(v.feasible, 3) for v in verdicts)
 
 
+def rank_route_reactions(routes, target_name, *, llm):
+    """Tier each route's producing reactions via the existing rank_candidates (reused
+    unchanged), with the ANALOG as the relevance target. Attaches
+    route['reaction_relevance'] = {rhea_id: ReactionRelevance|None} and
+    route['relevance_error'] = str|None. No pockets."""
+    for r in routes:
+        view = {"target": r.get("analog_name") or r["analog_smiles"],
+                "smiles": r["analog_smiles"], "candidates": r["candidates"],
+                "rhea_matches": r.get("producing", [])}
+        try:
+            ranked = rank_candidates(view, llm=llm)
+        except Exception as e:                       # belt-and-suspenders; rank_candidates fails loud itself
+            r["reaction_relevance"], r["relevance_error"] = {}, str(e)
+            continue
+        r["relevance_error"] = ranked.get("ranking_error")
+        r["reaction_relevance"] = {rx["rhea_id"]: rx.get("relevance") for rx in ranked["reactions"]}
+    return routes
+
+
+_RELEVANT_TIERS = ("on_pathway_biosynthesis", "peripheral_modification")
+
+
+def _demoted_note(rr):
+    tier = rr.tier if rr else "unranked"
+    return f"reaction is {tier} — not pursued for substrate-fit"
+
+
+def split_route_by_relevance(route):
+    """Partition a route's candidates into relevant (on_pathway/peripheral) vs demoted
+    (incidental/unclear/unranked). Relevant -> candidates_for_transfer (pocket-reasoned);
+    demoted -> demoted_classes (tier-labelled, no verdict). On relevance_error/no-relevance,
+    fall back to today's behaviour: transfer over ALL candidates, nothing demoted."""
+    rel = route.get("reaction_relevance") or {}
+    if route.get("relevance_error") or not rel:
+        route["candidates_for_transfer"] = route["candidates"]
+        route["demoted_classes"] = []
+        return route
+
+    def is_relevant(c):
+        rr = rel.get(c.get("rhea_id"))
+        return bool(rr and rr.tier in _RELEVANT_TIERS)
+
+    route["candidates_for_transfer"] = [c for c in route["candidates"] if is_relevant(c)]
+    demoted = [c for c in route["candidates"] if not is_relevant(c)]
+    classes = []
+    for g in group_candidates_by_ec(demoted) if demoted else []:
+        rr = rel.get(g["members"][0].get("rhea_id"))
+        classes.append({
+            "ec": g["ec"], "representative": g["representative"],
+            "members": [{"accession": m["accession"].value, "protein_name": m.get("protein_name"),
+                         "reviewed": bool(m.get("reviewed"))} for m in g["members"]],
+            "relevance": rr, "verdict": None, "note": _demoted_note(rr)})
+    route["demoted_classes"] = classes
+    return route
+
+
 def run_discovery(target_smiles, *, llm=None, client=None, max_analogues=None, tau=0.5) -> dict:
     """Compose FETCH -> Stage-1 triage -> Stage-2 transfer. Fails loud into reasoning_error,
     dropping no route. Non-UI/CLI/back-compat convenience."""
@@ -205,14 +262,19 @@ def run_discovery(target_smiles, *, llm=None, client=None, max_analogues=None, t
             "refused": fetched["refused"], "message": fetched["message"]}
     routes = fetched["routes"]
     if fetched["refused"]:
-        return {**base, "survivors": [], "implausible": [], "reasoning_error": None}
+        return {**base, "survivors": [], "implausible": [], "reasoning_error": None, "relevance_error": None}
     llm = llm or make_llm()
     try:
         triaged = triage_routes(routes, target_smiles, llm=llm)
         survivors = [r for r in triaged if r.get("survivor")]
         implausible = [r for r in triaged if not r.get("survivor")]
+        survivors = rank_route_reactions(survivors, target_smiles, llm=llm)
+        for r in survivors:
+            split_route_by_relevance(r)
         survivors = transfer_feasibility(survivors, target_smiles, llm=llm, client=client)
         survivors.sort(key=lambda r: (_best_feasible_rank(r), -r["core_fraction"]))
-        return {**base, "survivors": survivors, "implausible": implausible, "reasoning_error": None}
+        relevance_error = next((r["relevance_error"] for r in survivors if r.get("relevance_error")), None)
+        return {**base, "survivors": survivors, "implausible": implausible,
+                "reasoning_error": None, "relevance_error": relevance_error}
     except Exception as e:
-        return {**base, "survivors": routes, "implausible": [], "reasoning_error": str(e)}
+        return {**base, "survivors": routes, "implausible": [], "reasoning_error": str(e), "relevance_error": None}

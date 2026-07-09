@@ -6,7 +6,7 @@ import dataclasses
 import time
 from .clients import blast
 from .core.analogues import fetch_analogues, classify_analogues
-from .core.discovery import discover_routes, triage_routes, transfer_feasibility
+from .core.discovery import discover_routes, triage_routes, transfer_feasibility, rank_route_reactions, split_route_by_relevance
 from .core.pocket import resolve_representative_pockets
 from .core.relevance import rank_candidates
 from .model import make_llm
@@ -89,7 +89,7 @@ def discovery_reason_worker(handle, target, backend, max_analogues) -> None:
     """REASON job (gated): re-derive raw routes (no Claim objects cross session_state), then
     Stage-1 triage and Stage-2 transfer on survivors. Progressive. Fails loud into
     reasoning_error; never raises out of the thread."""
-    handle.set_progress(0, 2)
+    handle.set_progress(0, 3)
     routes = []
     base = None
     try:
@@ -103,14 +103,19 @@ def discovery_reason_worker(handle, target, backend, max_analogues) -> None:
         implausible = [r for r in triaged if not r.get("survivor")]
         handle.set_result(discovery_to_dict({**base, "survivors": survivors,
                                              "implausible": implausible, "reasoning_error": None}))
-        handle.set_progress(1, 2)
+        handle.set_progress(1, 3)
+        survivors = rank_route_reactions(survivors, target, llm=llm)
+        for r in survivors:
+            split_route_by_relevance(r)
+        handle.set_progress(2, 3)
         survivors = transfer_feasibility(survivors, target, llm=llm)
-        handle.set_result(discovery_to_dict({**base, "survivors": survivors,
-                                             "implausible": implausible, "reasoning_error": None}))
-        handle.set_progress(2, 2)
+        relevance_error = next((r.get("relevance_error") for r in survivors if r.get("relevance_error")), None)
+        handle.set_result(discovery_to_dict({**base, "survivors": survivors, "implausible": implausible,
+                                             "reasoning_error": None, "relevance_error": relevance_error}))
+        handle.set_progress(3, 3)
     except Exception as e:
         if base is None:
             base = {"target": target, "substrate_only": [], "refused": False, "message": ""}
         handle.set_result(discovery_to_dict({**base, "survivors": routes, "implausible": [],
                                              "reasoning_error": str(e)}))
-        handle.set_progress(2, 2)
+        handle.set_progress(3, 3)

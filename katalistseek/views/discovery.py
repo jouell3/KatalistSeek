@@ -1,7 +1,7 @@
 import time
 import streamlit as st
 from .. import ui_jobs, workers
-from ..ui import draw_molecule_highlighted, transfer_feasibility_badge
+from ..ui import draw_molecule_highlighted, transfer_feasibility_badge, relevance_tier_badge
 from ..chem import delta_highlight_atoms
 
 
@@ -39,6 +39,13 @@ def _route_card(route, *, reasoned):
             reps = ", ".join(m["accession"] for m in (c.get("members") or [])[:8])
             if reps:
                 st.caption(f"orthologs: {reps}")
+        for c in route.get("demoted_classes", []) or []:
+            rel = c.get("relevance") or {}
+            tier = rel.get("tier") if isinstance(rel, dict) else None
+            label, color = relevance_tier_badge(tier or "unclear")
+            st.markdown(f"<span style='color:{color}'>demoted · {label}</span> · EC {c.get('ec')} "
+                        f"({c.get('representative')})", unsafe_allow_html=True)
+            st.caption(c.get("note", "not pursued for substrate-fit"))
         if not reasoned:
             st.caption("_chemistry triage + structural verdict pending — run reasoning_")
 
@@ -83,6 +90,8 @@ def render():
 
     if reasoned and result.get("reasoning_error"):
         st.warning(f"Reasoning degraded — routes shown without verdicts. ({result['reasoning_error']})")
+    if reasoned and result.get("relevance_error"):
+        st.caption(f"reaction-relevance ranking degraded ({result['relevance_error']}) — all classes reasoned.")
 
     survivors = result.get("survivors") if reasoned else fres.get("routes", [])
     for route in survivors or []:
