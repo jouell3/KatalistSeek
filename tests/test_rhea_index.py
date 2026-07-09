@@ -88,3 +88,40 @@ def test_build_index_fails_loud_on_download_error(tmp_path):
 def test_parse_release_reads_key_values():
     out = rhea_index._parse_release("rhea.release.number=141\nrhea.release.date=2026-06-10\n")
     assert out == {"number": "141", "date": "2026-06-10"}
+
+
+from katalistseek.provenance import Provenance
+
+
+def _built_index(tmp_path):
+    return rhea_index.build_index(client=_fake_downloads(_handler), dest=tmp_path / "idx.json")
+
+
+def test_load_index_roundtrips_and_missing_is_none(tmp_path):
+    dest = tmp_path / "idx.json"
+    built = rhea_index.build_index(client=_fake_downloads(_handler), dest=dest)
+    assert rhea_index.load_index(dest) == built
+    assert rhea_index.load_index(tmp_path / "does-not-exist.json") is None
+
+
+def test_resolve_local_hit_is_grounded_with_provenance(tmp_path):
+    idx = _built_index(tmp_path)
+    # query naringenin by a DIFFERENT stereo form -> same connectivity block -> hit
+    out = rhea_index.resolve_local("O=C1C[C@H](c2ccc(O)cc2)Oc2cc(O)cc(O)c21", idx)
+    assert out["grounded"] is True
+    assert "CHEBI:17846" in out["chebi_ids"]
+    assert isinstance(out["provenance"], Provenance)
+    assert out["provenance"].source == "Rhea"
+    assert out["provenance"].record_id == "Rhea:release-141"
+
+
+def test_resolve_local_miss_is_ungrounded_no_provenance(tmp_path):
+    idx = _built_index(tmp_path)
+    out = rhea_index.resolve_local("CCCCCCCCCCCCCCCC", idx)  # hexadecane, not in index
+    assert out == {"chebi_ids": [], "grounded": False, "provenance": None}
+
+
+def test_resolve_local_unparseable_smiles_is_ungrounded(tmp_path):
+    idx = _built_index(tmp_path)
+    out = rhea_index.resolve_local("not-a-smiles!!", idx)
+    assert out == {"chebi_ids": [], "grounded": False, "provenance": None}

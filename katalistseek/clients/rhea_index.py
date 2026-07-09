@@ -67,3 +67,23 @@ def build_index(*, client: httpx.Client | None = None, dest: Path | None = None)
     dest.parent.mkdir(parents=True, exist_ok=True)
     dest.write_text(json.dumps(index))
     return index
+
+
+def load_index(path: Path | None = None) -> dict | None:
+    """Load the cached index JSON, or None if it hasn't been built yet."""
+    path = path or INDEX_PATH
+    if not path.exists():
+        return None
+    return json.loads(path.read_text())
+
+
+def resolve_local(smiles: str, index: dict) -> dict:
+    """Instant local resolve: query SMILES -> connectivity block -> ChEBI ids that are
+    Rhea participants. grounded == the block is in the index. Empty result means
+    'not resolvable locally' (caller may fall back to the live path) -- never a gate."""
+    block = _connectivity_block(smiles)
+    chebi_ids = index.get("blocks", {}).get(block, []) if block else []
+    if not chebi_ids:
+        return {"chebi_ids": [], "grounded": False, "provenance": None}
+    return {"chebi_ids": chebi_ids, "grounded": True,
+            "provenance": Provenance(**index["provenance"])}
