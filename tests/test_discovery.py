@@ -138,20 +138,6 @@ def _route(cid, smiles="c1ccccc1"):
             "delta": {"summary": "adds OH"}, "producing": [], "candidates": [], "retrieval_errors": []}
 
 
-def test_triage_flags_one_step_survivors():
-    routes = [_route("A1"), _route("A2")]
-    llm = _ClassifyLLM([
-        {"index": 0, "direction": "target_is_product", "reaction_class": "hydroxylation", "rationale": "x", "one_step": True},
-        {"index": 1, "direction": "either", "reaction_class": "polymerization", "rationale": "y", "one_step": False}])
-    out = D.triage_routes(routes, "Oc1ccccc1", llm=llm)
-    assert out[0]["survivor"] is True and out[0]["transformation"]["reaction_class"] == "hydroxylation"
-    assert out[1]["survivor"] is False
-
-
-def test_triage_empty_routes_returns_empty():
-    assert D.triage_routes([], "Oc1ccccc1", llm=_ClassifyLLM([])) == []
-
-
 import katalistseek.core.discovery as _D
 
 
@@ -238,7 +224,9 @@ def _producing_route(cid):
             "reaction_equation": "p = analog", "grounding": "ec"}
     return {"analog": Claim(cid, "grounded", Provenance("COCONUT", cid, f"u/{cid}", "t")),
             "analog_smiles": "c1ccccc1", "analog_name": "a", "core_fraction": 0.9,
-            "delta": {"summary": "adds OH"}, "producing": [{"rhea_id": "RHEA:9", "direction": "produces"}],
+            "delta": {"summary": "adds OH", "core_fraction": 0.9, "target_only": ["O"], "analogue_only": []},
+            "appears_as_product": True, "appears_as_substrate": False,
+            "producing": [{"rhea_id": "RHEA:9", "direction": "produces"}],
             "candidates": [cand], "retrieval_errors": []}
 
 
@@ -257,59 +245,56 @@ def test_run_discovery_end_to_end_tiers(monkeypatch):
             return (transfer if tools and tools[0]["name"] == "assess_transfer" else classify).respond(system, messages, tools, **k)
     out = D.run_discovery("Oc1ccccc1", llm=_Router())
     assert out["refused"] is False and out["reasoning_error"] is None
-    assert len(out["survivors"]) == 1
-    assert out["survivors"][0]["classes"][0]["verdict"].feasible == "plausible"
+    assert len(out["product_homologue"]) == 1
+    assert out["product_homologue"][0]["classes"][0]["verdict"].feasible == "plausible"
 
 
 def test_run_discovery_reasoning_failure_degrades(monkeypatch):
     monkeypatch.setattr(D, "similar_molecules", lambda s, **k: {"analogues": [_analog("A1", "c1ccccc1")], "total": 1, "shown": 1})
     monkeypatch.setattr(D, "resolve_local", _grounded())
     monkeypatch.setattr(D, "run_one_route", lambda e, t, **k: _producing_route("A1"))
+    monkeypatch.setattr(_D, "resolve_representative_pockets", _fake_resolver)   # isolate the LLM failure, no live network
+    monkeypatch.setattr(_D, "resolve_native_substrate", _fake_substrate)
     class _Boom:
         backend = "ollama"; model = "stub"
         def respond(self, *a, **k): raise RuntimeError("llm down")
     out = D.run_discovery("Oc1ccccc1", llm=_Boom())
     assert out["reasoning_error"] and "llm down" in out["reasoning_error"]
     # nothing dropped: on a failed reason pass every auto analog falls back to the grid (retry).
-    assert out["survivors"] == [] and out["possible_no_rhea"] == [] and out["implausible"] == []
+    assert out["product_homologue"] == [] and out["substrate_homologue"] == []
     assert len(out["grid"]) == 1
 
 
-def test_classify_and_reason_three_buckets_and_unjudged(monkeypatch):
-    # auto order = routes + substrate_only = [ENZ, IMP, POSS, UNJ]:
-    #   ENZ  producing + possible   -> bucket 1 (survivors, transfer-reasoned)
-    #   IMP  producing + impossible -> bucket 3 (implausible)
-    #   POSS no-producer + possible -> bucket 2 (possible_no_rhea)
-    #   UNJ  no-producer, LLM omits its index -> unjudged -> grid
-    monkeypatch.setattr(D, "resolve_representative_pockets", _fake_resolver)
-    enz = _producing_route("ENZ")
-    imp = _producing_route("IMP")
-    poss = _route("POSS"); poss["producing"] = []
-    unj = _route("UNJ"); unj["producing"] = []
-    grid_in = [{"analog": Claim("G1", "grounded", Provenance("COCONUT", "G1", "u/G1", "t")),
-                "analog_smiles": "CCO", "core_fraction": 0.3, "delta": {}}]
-    classify = _ClassifyLLM([
-        {"index": 0, "direction": "target_is_product", "reaction_class": "hydroxylation", "rationale": "x", "one_step": True},
-        {"index": 1, "direction": "either", "reaction_class": "polymerization", "rationale": "z", "one_step": False},
-        {"index": 2, "direction": "target_is_product", "reaction_class": "reduction", "rationale": "y", "one_step": True}])
-        # index 3 (UNJ) intentionally omitted -> transformation stays None -> unjudged
-    transfer = _TransferLLM([{"index": 0, "feasible": "plausible", "confidence": "medium", "rationale": "r", "pocket_features": "f"}])
+def test_classify_and_reason_routes_product_sibling_to_route_a(monkeypatch):
+    import katalistseek.core.discovery as _mod
+    # a product-sibling route (documented product, shares scaffold) with a producing reaction
+    route = {"analog": Claim("A1", "grounded", Provenance("COCONUT", "A1", "u", "t")),
+             "analog_smiles": "c1ccccc1", "analog_name": "a", "core_fraction": 0.9,
+             "delta": {"core_fraction": 0.9, "target_only": ["O"], "analogue_only": []},
+             "appears_as_product": True, "appears_as_substrate": False,
+             "producing": [{"rhea_id": "RHEA:9", "direction": "produces", "left_chebis": {"CHEBI:S"}}],
+             "candidates": [{"accession": Claim("E1", "grounded", Provenance("UniProt", "E1", "u", "t")),
+                             "rhea_id": "RHEA:9", "protein_name": "p", "reviewed": True}],
+             "retrieval_errors": []}
+    monkeypatch.setattr(_mod, "rank_route_reactions", lambda routes, t, **k: routes)   # no relevance demotion
+    monkeypatch.setattr(_mod, "transfer_feasibility", lambda survivors, t, **k: survivors)  # skip Piece B here
+    out = _mod.classify_and_reason([route], [], [], "Oc1ccccc1", llm=object())
+    assert [r["analog"].value for r in out["product_homologue"]] == ["A1"]
+    assert out["substrate_homologue"] == []
+    assert "survivors" not in out and "implausible" not in out
 
-    class _Router:
-        backend = "ollama"; model = "stub"
-        def respond(self, system, messages, tools, **k):
-            name = tools[0]["name"] if tools else ""
-            if name == "assess_transfer":
-                return transfer.respond(system, messages, tools, **k)
-            if name == "rank_reactions":
-                return {"stop_reason": "tool_use", "content": []}   # relevance degrades -> fallback, harmless
-            return classify.respond(system, messages, tools, **k)
 
-    out = D.classify_and_reason([enz, imp], [poss, unj], grid_in, "Oc1ccccc1", llm=_Router())
-    assert [r["analog"].value for r in out["survivors"]] == ["ENZ"]
-    assert [r["analog"].value for r in out["possible_no_rhea"]] == ["POSS"]
-    assert [r["analog"].value for r in out["implausible"]] == ["IMP"]
-    assert {g["analog"].value for g in out["grid"]} == {"G1", "UNJ"}   # unjudged joins the grid, nothing dropped
+def test_classify_and_reason_flags_substrate_homologue(monkeypatch):
+    import katalistseek.core.discovery as _mod
+    # substructure analogue, no producing reaction -> Route-B flag, deferred (not processed)
+    route = {"analog": Claim("B1", "grounded", Provenance("COCONUT", "B1", "u", "t")),
+             "analog_smiles": "c1ccccc1", "analog_name": "b", "core_fraction": 0.8,
+             "delta": {"core_fraction": 0.8, "target_only": ["C", "O"], "analogue_only": []},
+             "appears_as_product": False, "appears_as_substrate": True,
+             "producing": [], "candidates": [], "retrieval_errors": []}
+    out = _mod.classify_and_reason([], [route], [], "Oc1ccccc1", llm=object())
+    assert [r["analog"].value for r in out["substrate_homologue"]] == ["B1"]
+    assert out["product_homologue"] == []
 
 
 from katalistseek.core.discovery import rank_route_reactions

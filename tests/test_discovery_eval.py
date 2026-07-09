@@ -57,8 +57,8 @@ def test_discovery_bridges_novel_target_to_cited_hypothesis(monkeypatch):
     _setup(monkeypatch, ground=True)
     out = D.run_discovery("Oc1ccccc1", llm=_Router())      # target treated as "novel" via the stubbed bridge
     assert out["refused"] is False and out["reasoning_error"] is None
-    assert len(out["survivors"]) == 1
-    route = out["survivors"][0]
+    assert len(out["product_homologue"]) == 1
+    route = out["product_homologue"][0]
     assert route["analog"].value == "CNPX" and route["core_fraction"] >= 0.5
     assert [c["accession"].value for c in route["candidates"]] == ["ENZ1"]   # cited, grounded
     verdict = route["classes"][0]["verdict"]
@@ -71,7 +71,7 @@ def test_discovery_ungrounded_analog_goes_to_grid_not_refused(monkeypatch):
     out = D.run_discovery("Oc1ccccc1", llm=_Router())
     # drop-nothing: the ungrounded analog is kept in `grid`, never silently dropped or hallucinated
     # into a route; refused is only true when routes+substrate_only+grid are ALL empty.
-    assert out["refused"] is False and out["survivors"] == [] and out["implausible"] == []
+    assert out["refused"] is False and out["product_homologue"] == [] and out["substrate_homologue"] == []
     assert len(out["grid"]) == 1 and out["grid"][0]["analog"].value == "CNPX"
 
 
@@ -117,7 +117,7 @@ def test_discovery_demotes_incidental_reaction(monkeypatch):
                 "input": {"results": [{"index": 0, "feasible": "plausible", "confidence": "medium", "rationale": "r", "pocket_features": "f"}]}}]}
 
     out = D.run_discovery("Oc1ccccc1", llm=_Router())
-    route = out["survivors"][0]
+    route = out["product_homologue"][0]
     verdicted = [c for c in route["classes"] if c.get("verdict")]
     assert [c["representative"] for c in verdicted] == ["CHI1"]           # CHI reasoned (on_pathway)
     dem = route["demoted_classes"]

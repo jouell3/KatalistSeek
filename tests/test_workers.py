@@ -79,9 +79,14 @@ from katalistseek import workers as W
 
 def test_discovery_reason_worker_serializes_and_degrades(monkeypatch):
     from katalistseek.provenance import Claim, Provenance
+    acc = Claim("E1", "grounded", Provenance("UniProt", "E1", "u/E1", "t"))
     route = {"analog": Claim("A1", "grounded", Provenance("COCONUT", "A1", "u", "t")),
              "analog_smiles": "c1ccccc1", "analog_name": "x", "core_fraction": 0.9,
-             "delta": {"summary": "adds OH"}, "producing": [], "candidates": [], "retrieval_errors": []}
+             "delta": {"summary": "adds OH", "core_fraction": 0.9, "target_only": ["O"], "analogue_only": []},
+             "appears_as_product": True, "appears_as_substrate": False,
+             "producing": [{"rhea_id": "RHEA:9", "direction": "produces"}],
+             "candidates": [{"accession": acc, "protein_name": "P", "rhea_id": "RHEA:9", "reviewed": True}],
+             "retrieval_errors": []}
     grid = [{"analog": Claim("A9", "grounded", Provenance("COCONUT", "A9", "u/A9", "t")),
              "analog_smiles": "c1ccccc1", "analog_name": "a", "core_fraction": 0.8,
              "delta": {"summary": "s"}, "oligomer": {"drop": False, "reason": None,
@@ -89,6 +94,12 @@ def test_discovery_reason_worker_serializes_and_degrades(monkeypatch):
     fetched = {"target": "Oc1ccccc1", "routes": [route], "substrate_only": [], "grid": grid,
                "refused": False, "message": "1"}
     monkeypatch.setattr(W, "discover_routes", lambda target, **k: fetched)   # worker re-derives raw routes itself
+    monkeypatch.setattr("katalistseek.core.discovery.resolve_representative_pockets",
+        lambda c, **k: [{"ec": "5.5.1.6", "representative": "E1", "protein_name": "P", "members": [],
+                         "pocket": type("P", (), {"tier": "grounded", "residues": []})()}])
+    monkeypatch.setattr("katalistseek.core.discovery.resolve_native_substrate",
+        lambda match, analog_smiles, index: {"smiles": "c1ccccc1", "chebi": "CHEBI:SUB",
+                                              "provenance": Provenance("Rhea", "release-1", "u", "t")})
 
     class _H:
         def __init__(self): self.result = None; self.progress = None
@@ -103,7 +114,7 @@ def test_discovery_reason_worker_serializes_and_degrades(monkeypatch):
     W.discovery_reason_worker(h, "Oc1ccccc1", "ollama", 15)
     assert h.result is not None and h.result["reasoning_error"] and "down" in h.result["reasoning_error"]
     # nothing dropped: on a failed reason pass every auto analog falls back into the grid.
-    assert h.result["survivors"] == [] and h.result["implausible"] == []
+    assert h.result["product_homologue"] == [] and h.result["substrate_homologue"] == []
     assert len(h.result["grid"]) == 2                              # original grid entry + the auto route
     assert all(isinstance(g["analog"], dict) for g in h.result["grid"])   # serialized, no Claim leak
     assert "grid" in h.result and h.result["grid"][0]["analog"]["value"] == "A9"  # grid threaded through base
@@ -125,7 +136,7 @@ def test_discovery_reason_worker_catches_discover_routes_failure(monkeypatch):
     h = _H()
     W.discovery_reason_worker(h, "Oc1ccccc1", "ollama", 15)
     assert h.result is not None and h.result["reasoning_error"] and "network error" in h.result["reasoning_error"]
-    assert h.result["survivors"] == [] and h.result["implausible"] == []  # fallback result
+    assert h.result["product_homologue"] == [] and h.result["substrate_homologue"] == []  # fallback result
     assert h.result["target"] == "Oc1ccccc1"
 
 
@@ -156,7 +167,9 @@ def test_discovery_reason_worker_demotes_incidental(monkeypatch):
                 "organism": "x", "reviewed": True, "rhea_id": rhea, "rhea_url": "u",
                 "reaction_ec": Claim(ec, "grounded", ep), "reaction_equation": "eq", "grounding": "ec"}
     route = {"analog": Claim("A1", "grounded", Provenance("COCONUT", "A1", "u", "t")), "analog_smiles": "c1ccccc1",
-             "analog_name": "n", "core_fraction": 1.0, "delta": {"summary": "d"},
+             "analog_name": "n", "core_fraction": 1.0,
+             "delta": {"summary": "d", "core_fraction": 1.0, "target_only": [], "analogue_only": []},
+             "appears_as_product": True, "appears_as_substrate": False,
              "producing": [{"rhea_id": "RHEA:CHI", "direction": "produces"}, {"rhea_id": "RHEA:LAC", "direction": "produces"}],
              "candidates": [_c("CHI1", "RHEA:CHI", "5.5.1.6"), _c("LAC1", "RHEA:LAC", "3.2.1.108")], "retrieval_errors": []}
     fetched = {"target": "Oc1ccccc1", "routes": [route], "substrate_only": [], "refused": False, "message": "1"}
@@ -191,7 +204,7 @@ def test_discovery_reason_worker_demotes_incidental(monkeypatch):
         def set_progress(self, d, t): pass
     h = _H()
     W.discovery_reason_worker(h, "Oc1ccccc1", "ollama", 12)
-    surv = h.result["survivors"][0]
+    surv = h.result["product_homologue"][0]
     # CHI is the relevant class with a verdict; LAC is demoted, no verdict
     assert any(c.get("verdict") for c in surv.get("classes", []))
     assert surv["demoted_classes"] and surv["demoted_classes"][0]["members"][0]["accession"] == "LAC1"
@@ -208,7 +221,7 @@ def test_discovery_run_one_worker_promotes_into_bucket(monkeypatch):
     monkeypatch.setattr(W, "make_llm", lambda backend=None: object())
     monkeypatch.setattr(W, "run_one_route", lambda entry, target, **k: route)
     monkeypatch.setattr(W, "classify_and_reason", lambda routes, sub, grid, target, **k: {
-        "survivors": routes, "possible_no_rhea": [], "implausible": [], "grid": [], "relevance_error": None})
+        "product_homologue": routes, "substrate_homologue": [], "grid": [], "relevance_error": None})
 
     class _H:
         def __init__(self): self.result = None; self.progress = None
@@ -216,8 +229,8 @@ def test_discovery_run_one_worker_promotes_into_bucket(monkeypatch):
         def set_progress(self, d, t): self.progress = (d, t)
     h = _H()
     W.discovery_run_one_worker(h, "Oc1ccccc1", "ollama", {"analog_smiles": "c1ccccc1", "chebi_ids": ["CHEBI:1"]})
-    assert [r["analog_smiles"] for r in h.result["survivors"]] == ["c1ccccc1"]   # promoted into bucket 1
-    assert h.result["possible_no_rhea"] == [] and h.result["grid"] == []
+    assert [r["analog_smiles"] for r in h.result["product_homologue"]] == ["c1ccccc1"]   # promoted into bucket 1
+    assert h.result["substrate_homologue"] == [] and h.result["grid"] == []
 
 
 def test_discovery_run_one_worker_ungroundable_stays_in_grid(monkeypatch):
@@ -231,5 +244,5 @@ def test_discovery_run_one_worker_ungroundable_stays_in_grid(monkeypatch):
         def set_progress(self, d, t): self.progress = (d, t)
     h = _H()
     W.discovery_run_one_worker(h, "Oc1ccccc1", "ollama", {"analog": {"value": "G2"}, "analog_smiles": "CCO", "chebi_ids": []})
-    assert h.result["survivors"] == [] and len(h.result["grid"]) == 1
+    assert h.result["product_homologue"] == [] and len(h.result["grid"]) == 1
     assert h.result["grid"][0]["analog_smiles"] == "CCO"     # left in the grid, not dropped

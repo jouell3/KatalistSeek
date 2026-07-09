@@ -1,7 +1,7 @@
 """Novel-molecule discovery: when a target isn't grounded in Rhea, bridge to the closest
 grounded structural analog, run the producing-reaction spine ON THE ANALOG for grounded
-surrogate enzymes, then reason (cheap chemistry triage -> structural pocket transfer, for
-true candidates only) about non-native substrate acceptance. Outputs cited, confidence-graded
+surrogate enzymes, then reason (deterministic role routing -> structural pocket transfer, for
+product-siblings only) about non-native substrate acceptance. Outputs cited, confidence-graded
 HYPOTHESES. THE ONE RULE: identifiers come only from live analog lookups; verdicts are inferred."""
 from __future__ import annotations
 from dataclasses import dataclass
@@ -12,7 +12,7 @@ from ..clients.rhea_index import load_index, resolve_local, smiles_for_chebi
 from ..core.modes import build_candidates
 from ..core.pocket import resolve_representative_pockets, group_candidates_by_ec
 from ..core.relevance import rank_candidates
-from ..model import make_llm, CLASSIFY_TOOL, TRANSFER_TOOL
+from ..model import make_llm, TRANSFER_TOOL
 from ..provenance import Claim, Provenance, now_iso
 
 _REFUSAL = ("No curated analog within similarity ≥ {tau:.0%} (shared-core fraction of the "
@@ -93,53 +93,6 @@ def discover_routes(target_smiles, *, client=None, max_analogues=None, tau=0.5, 
         f"{len(routes)} auto route(s); {len(substrate_only)} substrate-only; {len(grid)} in grid.")
     return {"target": target_smiles, "routes": routes, "substrate_only": substrate_only,
             "grid": grid, "refused": refused, "message": msg}
-
-
-_TRIAGE_SYSTEM = (
-    "You are an enzymology-aware organic chemist. For each analogue, classify the single most likely "
-    "ONE-STEP biochemical transformation that would convert it into the target molecule (target is the "
-    "PRODUCT). Give direction, a short reaction_class, a one-line rationale, and whether it is plausibly a "
-    "single enzymatic step. Do NOT name any enzyme, EC number, gene, accession, or organism. "
-    "Call classify_transformations exactly once.")
-_CLASSIFY_MAX_ATTEMPTS = 4
-
-
-def _triage_prompt(target_smiles, routes):
-    lines = [f"Target (product): {target_smiles}", "", "Analogues:"]
-    for i, r in enumerate(routes):
-        lines.append(f"[{i}] {r['analog_smiles']} — {r['delta'].get('summary', '')}")
-    return "\n".join(lines)
-
-
-def _valid_class(r):
-    return (isinstance(r, dict) and isinstance(r.get("index"), int)
-            and isinstance(r.get("reaction_class"), str))
-
-
-def triage_routes(routes, target_smiles, *, llm):
-    """Stage 1 — cheap chemistry triage over all routes (NO pockets). Annotates each route
-    with `transformation` + `survivor` (one_step plausible). Retries on empty/malformed."""
-    if not routes:
-        return []
-    for r in routes:
-        r["transformation"], r["survivor"] = None, False
-    for _ in range(_CLASSIFY_MAX_ATTEMPTS):
-        resp = llm.respond(_TRIAGE_SYSTEM, [{"role": "user", "content": _triage_prompt(target_smiles, routes)}],
-                           [CLASSIFY_TOOL], max_tokens=min(150 * len(routes) + 1024, 8000))
-        calls = [b for b in resp["content"] if b.get("type") == "tool_use"]
-        if calls:
-            raw = (calls[0].get("input") or {}).get("results")
-            valid = [r for r in raw if _valid_class(r)] if isinstance(raw, list) else []
-            if valid:
-                for item in valid:
-                    i = item["index"]
-                    if 0 <= i < len(routes):
-                        routes[i]["transformation"] = {
-                            "reaction_class": item["reaction_class"], "direction": item.get("direction", "either"),
-                            "rationale": item.get("rationale", ""), "one_step": bool(item.get("one_step"))}
-                        routes[i]["survivor"] = bool(item.get("one_step"))
-                return routes
-    raise ValueError(f"chemistry triage returned no usable classification after {_CLASSIFY_MAX_ATTEMPTS} attempts")
 
 
 _TAU_SCAFFOLD = 0.6   # shared-core fraction of the target at/above which the analogue is a scaffold sibling
@@ -386,43 +339,42 @@ def split_route_by_relevance(route):
 
 
 def classify_and_reason(routes, substrate_only, grid, target_smiles, *, llm, client=None, index=None) -> dict:
-    """Chemistry-triage ALL auto analogs (producing routes + no-producer asides), then sort
-    into three processed buckets and route the unjudged ones back to the grid:
-      - survivors        (bucket 1): chemistry possible AND a producing Rhea reaction -> enzymes;
-                                     these get relevance ranking + structural transfer reasoning.
-      - possible_no_rhea (bucket 2): chemistry possible but NO producing reaction (no enzyme found).
-      - implausible      (bucket 3): chemistry judged not a viable one-step (either group).
-      - unjudged                 -> appended to `grid` (the LLM gave no verdict; retry via Run).
-    An analog is 'judged' iff triage set its transformation (LLM omitted ones stay None ->
-    unjudged, rather than being silently mislabelled impossible)."""
+    """Deterministic role classification (NO triage LLM) of ALL auto analogs into two buckets:
+      - product_homologue (Route A): a product-sibling (shares scaffold + documented product)
+        WITH a producing reaction -> relevance ranking + substrate-space transfer reasoning.
+      - substrate_homologue (Route B, DEFERRED): substrate-eligible; flagged, not processed.
+    A product-sibling that is also substrate-eligible is a product_homologue tagged
+    route_b_eligible. Analogs that are neither join the grid (drop-nothing)."""
     auto = list(routes) + list(substrate_only)
-    triaged = triage_routes(auto, target_smiles, llm=llm)   # annotates transformation + survivor
-    judged = lambda r: r.get("transformation") is not None
-    survivors        = [r for r in triaged if judged(r) and r.get("survivor") and r.get("producing")]
-    possible_no_rhea = [r for r in triaged if judged(r) and r.get("survivor") and not r.get("producing")]
-    implausible      = [r for r in triaged if judged(r) and not r.get("survivor")]
-    unjudged         = [r for r in triaged if not judged(r)]
-    # Enzyme-fit reasoning applies only to bucket 1 — the others have no producing reaction/enzyme.
-    survivors = rank_route_reactions(survivors, target_smiles, llm=llm)
-    for r in survivors:
+    for r in auto:
+        r["role"] = classify_analog_role(r["delta"], appears_as_product=r.get("appears_as_product", False),
+                                          appears_as_substrate=r.get("appears_as_substrate", False))
+    product_homologue = [r for r in auto if r["role"]["is_product_sibling"] and r.get("producing")]
+    for r in product_homologue:
+        r["route_b_eligible"] = r["role"]["is_substrate_eligible"]
+    claimed = {id(r) for r in product_homologue}
+    substrate_homologue = [r for r in auto if id(r) not in claimed and r["role"]["is_substrate_eligible"]]
+    other = [r for r in auto if id(r) not in claimed and not r["role"]["is_substrate_eligible"]]
+    # Route A engine (unchanged): relevance ranking + substrate-space pocket transfer.
+    product_homologue = rank_route_reactions(product_homologue, target_smiles, llm=llm)
+    for r in product_homologue:
         split_route_by_relevance(r)
-    survivors = transfer_feasibility(survivors, target_smiles, llm=llm, client=client, index=index)
-    survivors.sort(key=lambda r: (_best_feasible_rank(r), -r["core_fraction"]))
-    relevance_error = next((r.get("relevance_error") for r in survivors if r.get("relevance_error")), None)
-    return {"survivors": survivors, "possible_no_rhea": possible_no_rhea, "implausible": implausible,
-            "grid": list(grid) + unjudged, "relevance_error": relevance_error}
+    product_homologue = transfer_feasibility(product_homologue, target_smiles, llm=llm, client=client, index=index)
+    product_homologue.sort(key=lambda r: (_best_feasible_rank(r), -r["core_fraction"]))
+    relevance_error = next((r.get("relevance_error") for r in product_homologue if r.get("relevance_error")), None)
+    return {"product_homologue": product_homologue, "substrate_homologue": substrate_homologue,
+            "grid": list(grid) + other, "relevance_error": relevance_error}
 
 
 def run_discovery(target_smiles, *, llm=None, client=None, max_analogues=None, tau=0.5) -> dict:
-    """Compose FETCH -> triage-into-3-buckets -> structural transfer (bucket 1 only). Fails
-    loud into reasoning_error, dropping no analog (a failed reason pass sends everything to
-    the grid). Non-UI/CLI/back-compat convenience."""
+    """Compose FETCH -> deterministic role routing -> substrate-space transfer (Route A only).
+    Fails loud into reasoning_error, dropping no analog. Non-UI/CLI/back-compat convenience."""
     index = load_index() or {}
     fetched = discover_routes(target_smiles, client=client, max_analogues=max_analogues, tau=tau, index=index)
     if "error" in fetched:
         return fetched
     base = {"target": target_smiles, "refused": fetched["refused"], "message": fetched["message"]}
-    empty = {"survivors": [], "possible_no_rhea": [], "implausible": []}
+    empty = {"product_homologue": [], "substrate_homologue": []}
     if fetched["refused"]:
         return {**base, **empty, "grid": fetched["grid"], "reasoning_error": None, "relevance_error": None}
     llm = llm or make_llm()
@@ -431,6 +383,5 @@ def run_discovery(target_smiles, *, llm=None, client=None, max_analogues=None, t
                                 target_smiles, llm=llm, client=client, index=index)
         return {**base, **r, "reasoning_error": None}
     except Exception as e:
-        # Degraded: no verdicts -> every auto analog joins the grid (unjudged), nothing dropped.
         grid = list(fetched["grid"]) + list(fetched["routes"]) + list(fetched["substrate_only"])
         return {**base, **empty, "grid": grid, "reasoning_error": str(e), "relevance_error": None}
