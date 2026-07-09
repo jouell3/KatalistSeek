@@ -77,10 +77,11 @@ RANK_TOOL = {
 
 TRANSFER_TOOL = {
     "name": "assess_transfer",
-    "description": ("Assess, per enzyme class, whether an enzyme documented producing the analog "
-                    "could plausibly accept the non-native target (which differs by the given delta), "
-                    "reasoning from binding-pocket residues and the structural change. Chemistry and "
-                    "structure only — never name an enzyme, EC, accession, or organism."),
+    "description": ("Assess, per enzyme class, whether the pocket that binds its native substrate S "
+                    "could also accept a new substrate that differs from S by the given delta (the new "
+                    "substrate is en route to the target product), reasoning from binding-pocket residues "
+                    "and the structural change. Chemistry and structure only — never name an enzyme, EC, "
+                    "accession, or organism."),
     "input_schema": {
         "type": "object",
         "properties": {
@@ -91,7 +92,7 @@ TRANSFER_TOOL = {
                     "properties": {
                         "index": {"type": "integer", "description": "enzyme-class index from the prompt"},
                         "feasible": {"type": "string", "enum": ["plausible", "unlikely", "uncertain"],
-                                     "description": "could the pocket accept the target given the delta?"},
+                                     "description": "could the pocket accept the new substrate (native S + delta)?"},
                         "confidence": {"type": "string", "enum": ["high", "medium", "low"]},
                         "rationale": {"type": "string",
                                       "description": "one line, grounded in the pocket residues + delta; REQUIRED"},
