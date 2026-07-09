@@ -44,13 +44,9 @@ def _setup(monkeypatch, *, ground=True):
 class _Router:
     backend = "ollama"; model = "stub"
     def respond(self, system, messages, tools, **k):
-        if tools and tools[0]["name"] == "assess_transfer":
-            return {"stop_reason": "tool_use", "content": [{"type": "tool_use", "name": "assess_transfer",
-                "input": {"results": [{"index": 0, "feasible": "plausible", "confidence": "medium",
-                    "rationale": "pocket has room for the added hydroxyl", "pocket_features": "open hydrophobic cleft"}]}}]}
-        return {"stop_reason": "tool_use", "content": [{"type": "tool_use", "name": "classify_transformations",
-            "input": {"results": [{"index": 0, "direction": "target_is_product", "reaction_class": "hydroxylation",
-                "rationale": "adds an OH", "one_step": True}]}}]}
+        return {"stop_reason": "tool_use", "content": [{"type": "tool_use", "name": "assess_transfer",
+            "input": {"results": [{"index": 0, "feasible": "plausible", "confidence": "medium",
+                "rationale": "pocket has room for the added hydroxyl", "pocket_features": "open hydrophobic cleft"}]}}]}
 
 
 def test_discovery_bridges_novel_target_to_cited_hypothesis(monkeypatch):
@@ -106,9 +102,6 @@ def test_discovery_demotes_incidental_reaction(monkeypatch):
         backend = "ollama"; model = "s"
         def respond(self, system, messages, tools, **k):
             name = tools[0]["name"]
-            if name == "classify_transformations":
-                return {"stop_reason": "tool_use", "content": [{"type": "tool_use", "name": name,
-                    "input": {"results": [{"index": 0, "direction": "target_is_product", "reaction_class": "isomerization", "rationale": "x", "one_step": True}]}}]}
             if name == "rank_reactions":
                 return {"stop_reason": "tool_use", "content": [{"type": "tool_use", "name": name, "input": {"results": [
                     {"index": 0, "tier": "on_pathway_biosynthesis", "role": "r", "rationale": "x", "on_pathway": True},

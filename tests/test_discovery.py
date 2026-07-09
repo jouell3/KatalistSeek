@@ -124,14 +124,6 @@ def test_discover_routes_missing_index_all_grid(monkeypatch):
     assert len(out["grid"]) == 1 and out["routes"] == [] and calls["run"] == 0 and out["refused"] is False
 
 
-class _ClassifyLLM:
-    backend = "ollama"; model = "stub"
-    def __init__(self, results): self._results = results
-    def respond(self, system, messages, tools, **k):
-        return {"stop_reason": "tool_use", "content": [{"type": "tool_use",
-                "name": "classify_transformations", "input": {"results": self._results}}]}
-
-
 def _route(cid, smiles="c1ccccc1"):
     return {"analog": Claim(cid, "grounded", Provenance("COCONUT", cid, f"u/{cid}", "t")),
             "analog_smiles": smiles, "analog_name": "a", "core_fraction": 0.9,
@@ -236,13 +228,12 @@ def test_run_discovery_end_to_end_tiers(monkeypatch):
     monkeypatch.setattr(D, "run_one_route", lambda e, t, **k: _producing_route("A1"))
     monkeypatch.setattr(_D, "resolve_representative_pockets", _fake_resolver)
     monkeypatch.setattr(_D, "resolve_native_substrate", _fake_substrate)
-    classify = _ClassifyLLM([{"index": 0, "direction": "target_is_product", "reaction_class": "hydroxylation", "rationale": "x", "one_step": True}])
     transfer = _TransferLLM([{"index": 0, "feasible": "plausible", "confidence": "medium", "rationale": "room", "pocket_features": "cleft"}])
 
     class _Router:
         backend = "ollama"; model = "stub"
         def respond(self, system, messages, tools, **k):
-            return (transfer if tools and tools[0]["name"] == "assess_transfer" else classify).respond(system, messages, tools, **k)
+            return transfer.respond(system, messages, tools, **k)
     out = D.run_discovery("Oc1ccccc1", llm=_Router())
     assert out["refused"] is False and out["reasoning_error"] is None
     assert len(out["product_homologue"]) == 1
