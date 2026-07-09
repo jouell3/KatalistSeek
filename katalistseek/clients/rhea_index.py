@@ -18,13 +18,15 @@ _RELEASE_URL = "https://ftp.expasy.org/databases/rhea/rhea-release.properties"
 INDEX_PATH = Path(__file__).resolve().parents[2] / "data" / "rhea_chebi_index.json"
 
 
-def _parse_chebi_smiles(text: str) -> tuple[dict[str, list[str]], int]:
+def _parse_chebi_smiles(text: str) -> tuple[dict[str, list[str]], dict[str, str], int]:
     """Parse `rhea-chebi-smiles.tsv` text (tab-separated `CHEBI:<id>\\t<SMILES>`, no
-    header) into ({connectivity_block: sorted-unique [CHEBI ids]}, n_skipped). Rows whose
-    SMILES RDKit cannot parse (or that yield an empty connectivity block) are skipped and
-    counted -- never guessed. Lines without a tab are malformed structure and ignored (not
-    counted as unparseable SMILES)."""
+    header) into ({connectivity_block: sorted-unique [CHEBI ids]}, {chebi_id: smiles},
+    n_skipped). The reverse map keeps the first parseable SMILES seen per ChEBI id (the
+    file is one SMILES per row). Rows whose SMILES RDKit cannot parse (or that yield an
+    empty connectivity block) are skipped and counted -- never guessed. Lines without a tab
+    are malformed structure and ignored (not counted as unparseable SMILES)."""
     blocks: dict[str, set[str]] = {}
+    chebi_smiles: dict[str, str] = {}
     n_skipped = 0
     for line in text.splitlines():
         if "\t" not in line:
@@ -38,7 +40,8 @@ def _parse_chebi_smiles(text: str) -> tuple[dict[str, list[str]], int]:
             n_skipped += 1
             continue
         blocks.setdefault(block, set()).add(chebi_id)
-    return {b: sorted(ids) for b, ids in blocks.items()}, n_skipped
+        chebi_smiles.setdefault(chebi_id, smiles)   # first parseable SMILES per id
+    return {b: sorted(ids) for b, ids in blocks.items()}, chebi_smiles, n_skipped
 
 
 def _parse_release(text: str) -> dict:
@@ -60,9 +63,10 @@ def build_index(*, client: httpx.Client | None = None, dest: Path | None = None)
     dest = dest or INDEX_PATH
     release = _parse_release(get_text(_RELEASE_URL, timeout=60.0, client=client))
     tsv = get_text(_BULK_URL, timeout=120.0, client=client)
-    blocks, n_skipped = _parse_chebi_smiles(tsv)
+    blocks, chebi_smiles, n_skipped = _parse_chebi_smiles(tsv)
     prov = Provenance("Rhea", f"Rhea:release-{release['number']}", _BULK_URL, now_iso())
     index = {"provenance": prov.to_dict(), "release": release, "blocks": blocks,
+             "chebi_smiles": chebi_smiles,
              "n_rows": sum(len(ids) for ids in blocks.values()), "n_skipped": n_skipped}
     dest.parent.mkdir(parents=True, exist_ok=True)
     dest.write_text(json.dumps(index))
@@ -87,6 +91,13 @@ def resolve_local(smiles: str, index: dict) -> dict:
         return {"chebi_ids": [], "grounded": False, "provenance": None}
     return {"chebi_ids": chebi_ids, "grounded": True,
             "provenance": Provenance(**index["provenance"])}
+
+
+def smiles_for_chebi(chebi_id: str, index: dict) -> str | None:
+    """The SMILES for a ChEBI id from the cached Rhea bulk file, or None if absent
+    (an unbuilt/old cache with no reverse map, or a generic ChEBI class with no concrete
+    structure). THE ONE RULE: the string comes from the downloaded Rhea file, never recall."""
+    return (index.get("chebi_smiles") or {}).get(chebi_id)
 
 
 if __name__ == "__main__":  # build the on-disk cache: `python -m katalistseek.clients.rhea_index`

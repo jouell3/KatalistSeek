@@ -11,6 +11,12 @@ from katalistseek.provenance import Claim, Provenance
 def _p(src, rid): return Provenance(src, rid, f"https://ex/{rid}", "t")
 
 
+def _fake_substrate(match, analog_smiles, index):
+    # canned GROUNDED native substrate so transfer_feasibility reaches the LLM stub;
+    # structural placeholder SMILES/ChEBI only, no recalled biological identifiers.
+    return {"smiles": "c1ccccc1", "chebi": "CHEBI:SUB", "provenance": _p("Rhea", "release-1")}
+
+
 def _setup(monkeypatch, *, ground=True):
     analog = {"analogue": Claim("CNPX", "grounded", _p("COCONUT", "CNPX")), "smiles": "c1ccccc1",
               "name": "surrogate-analog", "organisms": [], "block": "B"}
@@ -30,6 +36,7 @@ def _setup(monkeypatch, *, ground=True):
             lambda c, **k: [{"ec": "1.14.13.1", "representative": "ENZ1", "protein_name": "monooxygenase",
                              "members": [{"accession": "ENZ1", "protein_name": "monooxygenase", "reviewed": True}],
                              "pocket": type("P", (), {"tier": "grounded", "residues": []})()}])
+        monkeypatch.setattr(_D, "resolve_native_substrate", _fake_substrate)
     else:
         monkeypatch.setattr(D, "resolve_local", lambda s, index: {"chebi_ids": [], "grounded": False, "provenance": None})
 
@@ -37,21 +44,17 @@ def _setup(monkeypatch, *, ground=True):
 class _Router:
     backend = "ollama"; model = "stub"
     def respond(self, system, messages, tools, **k):
-        if tools and tools[0]["name"] == "assess_transfer":
-            return {"stop_reason": "tool_use", "content": [{"type": "tool_use", "name": "assess_transfer",
-                "input": {"results": [{"index": 0, "feasible": "plausible", "confidence": "medium",
-                    "rationale": "pocket has room for the added hydroxyl", "pocket_features": "open hydrophobic cleft"}]}}]}
-        return {"stop_reason": "tool_use", "content": [{"type": "tool_use", "name": "classify_transformations",
-            "input": {"results": [{"index": 0, "direction": "target_is_product", "reaction_class": "hydroxylation",
-                "rationale": "adds an OH", "one_step": True}]}}]}
+        return {"stop_reason": "tool_use", "content": [{"type": "tool_use", "name": "assess_transfer",
+            "input": {"results": [{"index": 0, "feasible": "plausible", "confidence": "medium",
+                "rationale": "pocket has room for the added hydroxyl", "pocket_features": "open hydrophobic cleft"}]}}]}
 
 
 def test_discovery_bridges_novel_target_to_cited_hypothesis(monkeypatch):
     _setup(monkeypatch, ground=True)
     out = D.run_discovery("Oc1ccccc1", llm=_Router())      # target treated as "novel" via the stubbed bridge
     assert out["refused"] is False and out["reasoning_error"] is None
-    assert len(out["survivors"]) == 1
-    route = out["survivors"][0]
+    assert len(out["product_homologue"]) == 1
+    route = out["product_homologue"][0]
     assert route["analog"].value == "CNPX" and route["core_fraction"] >= 0.5
     assert [c["accession"].value for c in route["candidates"]] == ["ENZ1"]   # cited, grounded
     verdict = route["classes"][0]["verdict"]
@@ -64,7 +67,7 @@ def test_discovery_ungrounded_analog_goes_to_grid_not_refused(monkeypatch):
     out = D.run_discovery("Oc1ccccc1", llm=_Router())
     # drop-nothing: the ungrounded analog is kept in `grid`, never silently dropped or hallucinated
     # into a route; refused is only true when routes+substrate_only+grid are ALL empty.
-    assert out["refused"] is False and out["survivors"] == [] and out["implausible"] == []
+    assert out["refused"] is False and out["product_homologue"] == [] and out["substrate_homologue"] == []
     assert len(out["grid"]) == 1 and out["grid"][0]["analog"].value == "CNPX"
 
 
@@ -93,14 +96,12 @@ def test_discovery_demotes_incidental_reaction(monkeypatch):
     monkeypatch.setattr(_D, "resolve_representative_pockets",
         lambda c, **k: [{"ec": "5.5.1.6", "representative": "CHI1", "protein_name": "CHI", "members": [],
                          "pocket": type("P", (), {"tier": "grounded", "residues": []})()}])
+    monkeypatch.setattr(_D, "resolve_native_substrate", _fake_substrate)
 
     class _Router:
         backend = "ollama"; model = "s"
         def respond(self, system, messages, tools, **k):
             name = tools[0]["name"]
-            if name == "classify_transformations":
-                return {"stop_reason": "tool_use", "content": [{"type": "tool_use", "name": name,
-                    "input": {"results": [{"index": 0, "direction": "target_is_product", "reaction_class": "isomerization", "rationale": "x", "one_step": True}]}}]}
             if name == "rank_reactions":
                 return {"stop_reason": "tool_use", "content": [{"type": "tool_use", "name": name, "input": {"results": [
                     {"index": 0, "tier": "on_pathway_biosynthesis", "role": "r", "rationale": "x", "on_pathway": True},
@@ -109,7 +110,7 @@ def test_discovery_demotes_incidental_reaction(monkeypatch):
                 "input": {"results": [{"index": 0, "feasible": "plausible", "confidence": "medium", "rationale": "r", "pocket_features": "f"}]}}]}
 
     out = D.run_discovery("Oc1ccccc1", llm=_Router())
-    route = out["survivors"][0]
+    route = out["product_homologue"][0]
     verdicted = [c for c in route["classes"] if c.get("verdict")]
     assert [c["representative"] for c in verdicted] == ["CHI1"]           # CHI reasoned (on_pathway)
     dem = route["demoted_classes"]

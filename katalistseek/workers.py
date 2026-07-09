@@ -79,12 +79,12 @@ def rank_worker(handle, result, backend) -> None:
 
 def discovery_run_one_worker(handle, target, backend, entry) -> None:
     """On-demand: fetch + reason ONE grid candidate and sort it into a processed bucket
-    (survivors / possible_no_rhea / implausible), or leave it in the grid if the analog is
-    ungroundable or the LLM leaves it unjudged. `entry` is a serialized grid entry; its
+    (product_homologue / substrate_homologue), or leave it in the grid if the analog is
+    ungroundable or has neither role. `entry` is a serialized grid entry; its
     chebi_ids (empty -> None) drive run_one_route's local-first / live-fallback resolution.
     Fails loud into the handle; never calls st.*."""
     handle.set_progress(0, 2)
-    empty = {"survivors": [], "possible_no_rhea": [], "implausible": []}
+    empty = {"product_homologue": [], "substrate_homologue": []}
     try:
         llm = make_llm(backend=backend)
         route = run_one_route(entry, target, chebi_ids=(entry.get("chebi_ids") or None))
@@ -115,12 +115,12 @@ def discovery_fetch_worker(handle, target, max_analogues) -> None:
 
 def discovery_reason_worker(handle, target, backend, max_analogues) -> None:
     """REASON job (gated): re-derive raw routes (no Claim objects cross session_state), then
-    triage ALL auto analogs into the 3 processed buckets (survivors / possible_no_rhea /
-    implausible) with structural transfer on bucket 1, routing unjudged analogs into the grid.
-    Fails loud into reasoning_error; never raises out of the thread."""
+    deterministically route ALL auto analogs into product_homologue (Route A, relevance-ranked
+    + structural transfer) / substrate_homologue (Route B, deferred), routing analogs with
+    neither role into the grid. Fails loud into reasoning_error; never raises out of the thread."""
     handle.set_progress(0, 2)
     fetched, base = None, None
-    empty = {"survivors": [], "possible_no_rhea": [], "implausible": []}
+    empty = {"product_homologue": [], "substrate_homologue": []}
     try:
         llm = make_llm(backend=backend)
         fetched = discover_routes(target, max_analogues=max_analogues)

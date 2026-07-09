@@ -26,14 +26,16 @@ def _discover_and_print(smiles: str) -> None:
     if r["refused"]:
         print(f"\n[discovery] {r['message']}"); return
     print(f"\n# Discovery — hypotheses to make this target (via grounded analogs)\n")
-    for route in r.get("survivors", []):
+    for route in r.get("product_homologue", []):
         t = route.get("transformation") or {}
         print(f"analog {route['analog'].value} ({route.get('analog_name') or '?'}) "
               f"· core {route['core_fraction']:.0%} · {t.get('reaction_class', '?')}")
         for c in route.get("classes", []):
             v = c.get("verdict")
             if v:
-                print(f"   [{v.feasible} · {v.confidence}] EC {c.get('ec')} (rep {c.get('representative')}): {v.rationale}")
+                print(f"   [{v.feasible} · {v.confidence}] EC {c.get('ec')} (rep {c.get('representative')})")
+                print(f"      substrate S [grounded]: {v.substrate_smiles}")
+                print(f"      {v.rationale}")
         print()
     if r.get("reasoning_error"):
         print(f"[reasoning unavailable — routes shown without verdicts] {r['reasoning_error']}")

@@ -12,7 +12,7 @@ def test_parse_groups_chebi_ids_by_connectivity_block():
         "CHEBI:99999\tO=C1C[C@H](c2ccc(O)cc2)Oc2cc(O)cc(O)c21\n"  # enantiomer -> same block
         "CHEBI:15377\tO\n"                                          # water -> its own block
     )
-    blocks, n_skipped = _parse_chebi_smiles(text)
+    blocks, chebi_smiles, n_skipped = _parse_chebi_smiles(text)
     assert n_skipped == 0
     # naringenin + its stereo-variant land in ONE block, sorted & deduped:
     naringenin_blocks = [b for b, ids in blocks.items() if "CHEBI:17846" in ids]
@@ -20,6 +20,9 @@ def test_parse_groups_chebi_ids_by_connectivity_block():
     assert blocks[naringenin_blocks[0]] == ["CHEBI:17846", "CHEBI:99999"]
     # water is a distinct block:
     assert any(ids == ["CHEBI:15377"] for ids in blocks.values())
+    # reverse map: each parseable ChEBI id resolves to its (first-seen) SMILES
+    assert chebi_smiles["CHEBI:17846"] == "O=C1C[C@@H](c2ccc(O)cc2)Oc2cc(O)cc(O)c21"
+    assert chebi_smiles["CHEBI:15377"] == "O"
 
 
 def test_parse_skips_unparseable_smiles_rows():
@@ -28,14 +31,15 @@ def test_parse_skips_unparseable_smiles_rows():
         "CHEBI:2\t*\n"                 # polymer wildcard -> RDKit MolFromSmiles is None
         "CHEBI:3\tnot-a-smiles!!\n"    # junk -> None
     )
-    blocks, n_skipped = _parse_chebi_smiles(text)
+    blocks, chebi_smiles, n_skipped = _parse_chebi_smiles(text)
     assert n_skipped == 2
     assert sum(len(ids) for ids in blocks.values()) == 1  # only water survived
+    assert chebi_smiles == {"CHEBI:1": "O"}   # only the parseable row is stored
 
 
 def test_parse_ignores_blank_and_malformed_lines():
     text = "CHEBI:1\tO\n\nCHEBI_no_tab_here\n   \n"
-    blocks, n_skipped = _parse_chebi_smiles(text)
+    blocks, chebi_smiles, n_skipped = _parse_chebi_smiles(text)
     assert sum(len(ids) for ids in blocks.values()) == 1
     assert n_skipped == 0  # a line with no tab is malformed, not an unparseable SMILES
 
@@ -125,6 +129,20 @@ def test_resolve_local_unparseable_smiles_is_ungrounded(tmp_path):
     idx = _built_index(tmp_path)
     out = rhea_index.resolve_local("not-a-smiles!!", idx)
     assert out == {"chebi_ids": [], "grounded": False, "provenance": None}
+
+
+def test_build_index_stores_chebi_smiles_reverse_map(tmp_path):
+    idx = rhea_index.build_index(client=_fake_downloads(_handler), dest=tmp_path / "idx.json")
+    assert idx["chebi_smiles"]["CHEBI:17846"] == "O=C1C[C@@H](c2ccc(O)cc2)Oc2cc(O)cc(O)c21"
+    assert idx["chebi_smiles"]["CHEBI:15377"] == "O"
+    assert "CHEBI:2" not in idx["chebi_smiles"]   # unparseable row excluded
+
+
+def test_smiles_for_chebi_hit_and_miss(tmp_path):
+    idx = rhea_index.build_index(client=_fake_downloads(_handler), dest=tmp_path / "idx.json")
+    assert rhea_index.smiles_for_chebi("CHEBI:15377", idx) == "O"
+    assert rhea_index.smiles_for_chebi("CHEBI:absent", idx) is None
+    assert rhea_index.smiles_for_chebi("CHEBI:15377", {}) is None   # unbuilt/old cache -> None
 
 
 import pytest

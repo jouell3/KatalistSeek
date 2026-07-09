@@ -128,3 +128,26 @@ def test_discovery_to_dict_serializes_grid_claims():
     assert entry["analog"] == {"value": "A9", "label": "grounded",
         "provenance": {"source": "COCONUT", "record_id": "A9", "url": "u/A9", "retrieved_at": "t"}}
     assert entry["grounded"] is False and entry["oligomer"]["drop"] is False   # plain dicts, no Claim leak
+
+
+def test_discovery_to_dict_carries_grounded_substrate():
+    from katalistseek.serialize import discovery_to_dict
+    from katalistseek.core.discovery import TransferVerdict
+    from katalistseek.provenance import Claim, Provenance
+    sub_prov = Provenance("Rhea", "Rhea:release-1", "https://ftp.expasy.org/x", "t")
+    v = TransferVerdict(
+        feasible="plausible", confidence="medium", rationale="room", pocket_features="cleft",
+        substrate_smiles="c1ccccc1",
+        substrate=Claim("c1ccccc1", "grounded", sub_prov),
+        claim=Claim("plausible", "inferred", None),
+        reasoning={"backend": "ollama", "model": "stub", "at": "t"})
+    survivor = {"analog": Claim("A1", "grounded", Provenance("COCONUT", "A1", "u", "t")),
+                "classes": [{"ec": "5.5.1.6", "representative": "E1", "verdict": v}]}
+    out = discovery_to_dict({"target": "x", "survivors": [survivor], "grid": [],
+                             "substrate_only": [], "implausible": [], "refused": False,
+                             "message": "m", "reasoning_error": None, "relevance_error": None})
+    dv = out["survivors"][0]["classes"][0]["verdict"]
+    assert dv["substrate_smiles"] == "c1ccccc1"
+    assert dv["substrate"]["label"] == "grounded"
+    assert dv["substrate"]["provenance"]["source"] == "Rhea"   # provenance survived serialization
+    assert dv["claim"]["label"] == "inferred"                   # the judgment stays inferred

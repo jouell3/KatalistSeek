@@ -6,53 +6,97 @@ from ..ui import (draw_molecule_highlighted, transfer_feasibility_badge, relevan
 from ..chem import delta_highlight_atoms
 
 
+def _ec_link(ec):
+    """EC number as a clickable link to its Rhea search page (grounded identifier, per
+    katalistseek/clients/rhea.py's EC-search URL convention). No link if ec is missing."""
+    if not ec:
+        return "EC —"
+    return f"<a href='https://www.rhea-db.org/rhea?query=ec:{ec}' target='_blank'>EC {ec}</a>"
+
+
+def _uniprot_link(accession):
+    """A UniProt accession as a clickable link to its entry page (grounded identifier, per
+    katalistseek/clients/blast.py and uniprot.py's entry URL convention)."""
+    return f"<a href='https://www.uniprot.org/uniprotkb/{accession}/entry' target='_blank'>{accession}</a>"
+
+
+def _ortholog_links(members, cap=8):
+    """Comma-joined clickable UniProt links for each ortholog accession, capped to `cap`."""
+    return ", ".join(_uniprot_link(m["accession"]) for m in (members or [])[:cap])
+
+
+def _representative_name(c):
+    """The representative enzyme's name. `classes` dicts (resolve_representative_pockets)
+    carry it at the top level; `demoted_classes` dicts (split_route_by_relevance) only carry
+    it per-member, so look it up there by matching the representative accession."""
+    name = c.get("protein_name")
+    if name:
+        return name
+    rep_acc = c.get("representative")
+    member = next((m for m in (c.get("members") or []) if m.get("accession") == rep_acc), None)
+    return (member or {}).get("protein_name") or "(unnamed enzyme)"
+
+
 def _flow_card(route, target_smiles):
-    """The analog → Δ → target flow: two-column analog/target images + verdict lines
-    + demoted line. Rendered inside a per-molecule processed banner."""
+    """Route A: the analog IS a documented product (shares the target's scaffold + a real,
+    grounded reaction). For each candidate enzyme class we show its actual native substrate
+    (verdict.substrate_smiles, grounded via Rhea/ChEBI — not the analog itself) and ask
+    whether that pocket would also accept the substrate plus the analog→target Δ. Rendered
+    inside a per-molecule processed banner."""
     delta = route.get("delta") or {}
-    t = route.get("transformation") or {}
     with st.container(border=True):
         cols = st.columns(2)
         with cols[0]:
             hi = delta_highlight_atoms(route["analog_smiles"], delta.get("mcs_smarts", ""))
             img = draw_molecule_highlighted(route["analog_smiles"], hi)
             if img is not None:
-                st.image(img, caption=f"analog: {route.get('analog_name') or route['analog']['value']}")
+                st.image(img, caption=f"analog (documented product): "
+                                       f"{route.get('analog_name') or route['analog']['value']}")
         with cols[1]:
             tgt_hi = delta_highlight_atoms(target_smiles, delta.get("mcs_smarts", ""))
             tgt = draw_molecule_highlighted(target_smiles, tgt_hi)
             if tgt is not None:
-                st.image(tgt, caption="target (product) — Δ highlighted")
+                st.image(tgt, caption="target — Δ from the analog highlighted")
         prov = route["analog"].get("provenance") or {}
         head = f"**analog [{route['analog']['value']}]({prov.get('url','')})** · core {route['core_fraction']:.0%}"
-        if t.get("reaction_class"):
-            head += f" · **{t['reaction_class']}** → target"
         st.markdown(head)
-        if t.get("rationale"):
-            st.caption(t["rationale"])
+        st.caption(f"documented reaction produces this analog · Δ to target: {size_delta_label(delta)}")
         for c in route.get("classes", []) or []:
             v = c.get("verdict")
             if not v:
                 continue
             label, color = transfer_feasibility_badge(v["feasible"])
+            ec_link = _ec_link(c.get("ec"))
+            enzyme_name = _representative_name(c)
             st.markdown(f"<span style='color:{color};font-weight:600'>{label}</span> · "
-                        f"confidence {v['confidence']} · EC {c.get('ec')}", unsafe_allow_html=True)
+                        f"confidence {v['confidence']} · {enzyme_name} · {ec_link}", unsafe_allow_html=True)
+            sub_smiles = v.get("substrate_smiles")
+            if sub_smiles:
+                sub_img = draw_molecule(sub_smiles)
+                if sub_img is not None:
+                    st.image(sub_img, caption="this class's native substrate (grounded) — "
+                                               "would the pocket also accept it + Δ?", width="content")
             st.caption(f"{v['rationale']} — _{v['pocket_features']}_ · inferred by {v['reasoning']['model']}")
-            reps = ", ".join(m["accession"] for m in (c.get("members") or [])[:8])
+            reps = _ortholog_links(c.get("members"))
             if reps:
-                st.caption(f"orthologs: {reps}")
+                st.markdown(f"<span style='color:gray;font-size:0.85em'>orthologs: {reps}</span>",
+                            unsafe_allow_html=True)
         for c in route.get("demoted_classes", []) or []:
             rel = c.get("relevance") or {}
             tier = rel.get("tier") if isinstance(rel, dict) else None
             label, color = relevance_tier_badge(tier or "unclear")
-            st.markdown(f"<span style='color:{color}'>demoted · {label}</span> · EC {c.get('ec')} "
-                        f"({c.get('representative')})", unsafe_allow_html=True)
+            ec_link = _ec_link(c.get("ec"))
+            enzyme_name = _representative_name(c)
+            rep_acc = c.get("representative")
+            rep_link = _uniprot_link(rep_acc) if rep_acc else "?"
+            st.markdown(f"<span style='color:{color}'>demoted · {label}</span> · {enzyme_name} · {ec_link} "
+                        f"({rep_link})", unsafe_allow_html=True)
             st.caption(c.get("note", "not pursued for substrate-fit"))
 
 
 def _processed_banner(route, target_smiles, *, headline):
     """One foldable per-molecule banner. `headline` is a (text, color) the caller picks per
-    bucket (transfer verdict / 'possible' / 'impossible' / 'pending')."""
+    bucket (transfer verdict / 'substrate-route candidate' / 'pending')."""
     name = route.get("analog_name") or route.get("analog", {}).get("value", "?")
     gtext, gcolor = grounded_badge_text(route)
     htext, hcolor = headline
@@ -60,12 +104,6 @@ def _processed_banner(route, target_smiles, *, headline):
              f" · :{gcolor}[{gtext}] · :{hcolor}[{htext}]")
     with st.expander(label, expanded=False):
         _flow_card(route, target_smiles)
-
-
-def _possible_headline(route):
-    """Bucket 2 headline: the LLM-certified chemistry class, no enzyme."""
-    rc = (route.get("transformation") or {}).get("reaction_class")
-    return (f"possible · {rc}" if rc else "chemically possible", "orange")
 
 
 def _bucket(title, routes, target_smiles, headline_fn):
@@ -115,9 +153,9 @@ def _render_grid(grid, target):
 
 def _collect_promotions():
     """Gather the results of on-demand per-analog Run jobs. Returns (buckets, promoted_smiles,
-    any_running): buckets merges survivors/possible_no_rhea/implausible across all runs;
+    any_running): buckets merges product_homologue/substrate_homologue across all runs;
     promoted_smiles are analogs that landed in a bucket (so they leave the grid)."""
-    buckets = {"survivors": [], "possible_no_rhea": [], "implausible": []}
+    buckets = {"product_homologue": [], "substrate_homologue": []}
     promoted_smiles, any_running = set(), False
     for name, job in ui_jobs.jobs_by_prefix("discovery_run::").items():
         smi = name.split("::", 1)[1]
@@ -184,14 +222,12 @@ def render():
 
     # Buckets = auto-reasoned (once the main reason pass is done) + anything promoted on demand.
     auto = (lambda b: (result.get(b) or []) if reasoned else [])
-    survivors  = promoted["survivors"]        + auto("survivors")
-    possible   = promoted["possible_no_rhea"] + auto("possible_no_rhea")
-    impossible = promoted["implausible"]      + auto("implausible")
-    if survivors or possible or impossible:
-        # Three trustworthy buckets; the flow card (with Δ-highlighted structures) is inside each.
-        _bucket("Identified enzymatic reaction", survivors, target, headline_verdict)
-        _bucket("Possible reaction — not documented in Rhea", possible, target, _possible_headline)
-        _bucket("Impossible chemical reaction", impossible, target, lambda r: ("impossible one-step", "red"))
+    product = promoted["product_homologue"]  + auto("product_homologue")
+    substrate = promoted["substrate_homologue"] + auto("substrate_homologue")
+    if product or substrate:
+        _bucket("Product homologue", product, target, headline_verdict)
+        _bucket("Substrate homologue — Route B (coming soon)", substrate, target,
+                lambda r: ("substrate-route candidate", "gray"))
     if not reasoned:
         pending = (fres.get("routes") or []) + (fres.get("substrate_only") or [])
         if pending:
