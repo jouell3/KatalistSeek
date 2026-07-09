@@ -36,57 +36,92 @@ def _analog(cid, smiles, name="a"):
             "smiles": smiles, "name": name, "organisms": [], "block": cid}
 
 
-def _rhea_producing():
-    return {"query": "x", "n_matches": 1, "matches": [
-        {"rhea_id": "RHEA:9", "rhea_url": "u/9", "equation": "p = analog", "direction": "produces",
-         "ec": None,
-         "enzymes": [{"accession": Claim("E1", "grounded", Provenance("UniProt", "E1", "u/E1", "t")),
-                      "protein_name": "P", "ec": None, "organism": "E. coli", "reviewed": True}],
-         "left_chebis": set(), "right_chebis": set()}]}
-
-
-def test_discover_routes_bridges_to_producing_analog(monkeypatch):
-    # target = phenol; one analog = benzene (high core fraction), grounds as a producer
-    monkeypatch.setattr(D, "similar_molecules", lambda s, **k: {"analogues": [_analog("A1", "c1ccccc1")], "total": 1, "shown": 1})
-    monkeypatch.setattr(D, "query_rhea", lambda s, client=None: _rhea_producing())
-    out = D.discover_routes("Oc1ccccc1", tau=0.5)
-    assert out["refused"] is False and len(out["routes"]) == 1
-    r = out["routes"][0]
-    assert r["analog"].value == "A1" and r["core_fraction"] >= 0.5
-    assert [c["accession"].value for c in r["candidates"]] == ["E1"]      # surrogate enzyme, grounded
-
-
-def test_discover_routes_tau_gate_drops_distant_analog(monkeypatch):
-    # analog shares too little of the target skeleton -> dropped before any Rhea call
-    called = {"rhea": 0}
-    def spy_rhea(s, client=None): called["rhea"] += 1; return _rhea_producing()
-    monkeypatch.setattr(D, "similar_molecules", lambda s, **k: {"analogues": [_analog("A2", "CCO")], "total": 1, "shown": 1})
-    monkeypatch.setattr(D, "query_rhea", spy_rhea)
-    out = D.discover_routes("Oc1ccccc1", tau=0.5)            # ethanol vs phenol: tiny shared core
-    assert out["routes"] == [] and called["rhea"] == 0        # τ gate fired before the network call
-
-
-def test_discover_routes_substrate_only_is_set_aside(monkeypatch):
-    consuming = {"n_matches": 1, "matches": [{"rhea_id": "RHEA:7", "rhea_url": "u/7", "equation": "analog = q",
-        "direction": "consumes", "ec": None, "enzymes": [], "left_chebis": set(), "right_chebis": set()}]}
-    monkeypatch.setattr(D, "similar_molecules", lambda s, **k: {"analogues": [_analog("A3", "c1ccccc1")], "total": 1, "shown": 1})
-    monkeypatch.setattr(D, "query_rhea", lambda s, client=None: consuming)
-    out = D.discover_routes("Oc1ccccc1", tau=0.5)
-    assert out["routes"] == [] and len(out["substrate_only"]) == 1 and out["refused"] is False
-
-
-def test_discover_routes_refuses_when_nothing_grounds(monkeypatch):
-    monkeypatch.setattr(D, "similar_molecules", lambda s, **k: {"analogues": [_analog("A4", "c1ccccc1")], "total": 1, "shown": 1})
-    monkeypatch.setattr(D, "query_rhea", lambda s, client=None: {"n_matches": 0, "matches": []})
-    out = D.discover_routes("Oc1ccccc1", tau=0.5)
-    assert out["routes"] == [] and out["substrate_only"] == [] and out["refused"] is True
-    assert "novel" in out["message"].lower()
-
-
 def test_discover_routes_propagates_coconut_error(monkeypatch):
     monkeypatch.setattr(D, "similar_molecules", lambda s, **k: {"error": "COCONUT down"})
     out = D.discover_routes("Oc1ccccc1")
     assert "error" in out
+
+
+def _grounded(*ids):
+    return lambda s, index: {"chebi_ids": list(ids) or ["CHEBI:1"], "grounded": True, "provenance": None}
+
+
+def _ungrounded():
+    return lambda s, index: {"chebi_ids": [], "grounded": False, "provenance": None}
+
+
+def _route_out(cid, producing=True):
+    """What run_one_route returns for a grounded analog (stubbed in discover_routes tests)."""
+    r = {"analog": Claim(cid, "grounded", Provenance("COCONUT", cid, f"u/{cid}", "t")),
+         "analog_smiles": "c1ccccc1", "analog_name": "a", "core_fraction": 0.9,
+         "delta": {"summary": "s"}, "retrieval_errors": []}
+    r["producing"] = [{"rhea_id": "RHEA:9", "direction": "produces"}] if producing else []
+    r["candidates"] = [{"accession": _acc("E1")}] if producing else []
+    return r
+
+
+def test_discover_routes_grounds_producing_analog(monkeypatch):
+    monkeypatch.setattr(D, "similar_molecules", lambda s, **k: {"analogues": [_analog("A1", "c1ccccc1")], "total": 1, "shown": 1})
+    monkeypatch.setattr(D, "resolve_local", _grounded())
+    monkeypatch.setattr(D, "run_one_route", lambda e, t, **k: _route_out("A1", producing=True))
+    out = D.discover_routes("Oc1ccccc1", index={})
+    assert out["refused"] is False and len(out["routes"]) == 1 and out["grid"] == []
+    assert out["routes"][0]["analog"].value == "A1"
+
+
+def test_discover_routes_ungrounded_goes_to_grid_not_processed(monkeypatch):
+    calls = {"run": 0}
+    monkeypatch.setattr(D, "similar_molecules", lambda s, **k: {"analogues": [_analog("A2", "CCO")], "total": 1, "shown": 1})
+    monkeypatch.setattr(D, "resolve_local", _ungrounded())
+    monkeypatch.setattr(D, "run_one_route", lambda e, t, **k: calls.__setitem__("run", calls["run"] + 1) or _route_out("A2"))
+    out = D.discover_routes("Oc1ccccc1", index={})
+    assert out["routes"] == [] and len(out["grid"]) == 1        # ungrounded -> grid, kept (drop-nothing)
+    assert calls["run"] == 0 and out["refused"] is False        # not auto-processed; grid non-empty -> not refused
+
+
+def test_discover_routes_oligomer_grounded_goes_to_grid(monkeypatch):
+    calls = {"run": 0}
+    monkeypatch.setattr(D, "similar_molecules", lambda s, **k: {"analogues": [_analog("A5", "c1ccccc1")], "total": 1, "shown": 1})
+    monkeypatch.setattr(D, "resolve_local", _grounded())
+    monkeypatch.setattr(D, "oligomer_verdict", lambda t, a: {"drop": True, "reason": "dimer", "size_ratio": 2.1, "core_repeats": 2})
+    monkeypatch.setattr(D, "run_one_route", lambda e, t, **k: calls.__setitem__("run", calls["run"] + 1) or _route_out("A5"))
+    out = D.discover_routes("Oc1ccccc1", index={})
+    assert len(out["grid"]) == 1 and out["routes"] == [] and calls["run"] == 0   # oligomer excluded from auto
+
+
+def test_discover_routes_auto_caps_at_top_n(monkeypatch):
+    analogs = [_analog(f"A{i}", "c1ccccc1", name=f"a{i}") for i in range(12)]
+    monkeypatch.setattr(D, "similar_molecules", lambda s, **k: {"analogues": analogs, "total": 12, "shown": 12})
+    monkeypatch.setattr(D, "resolve_local", _grounded())
+    calls = {"run": 0}
+    monkeypatch.setattr(D, "run_one_route", lambda e, t, **k: calls.__setitem__("run", calls["run"] + 1) or _route_out(e["analog"].value))
+    out = D.discover_routes("Oc1ccccc1", index={})
+    assert D.AUTO_N == 10 and calls["run"] == 10               # only the top-10 auto-processed
+    assert len(out["routes"]) == 10 and len(out["grid"]) == 2  # the other 2 wait in the grid
+
+
+def test_discover_routes_substrate_only_aside(monkeypatch):
+    monkeypatch.setattr(D, "similar_molecules", lambda s, **k: {"analogues": [_analog("A3", "c1ccccc1")], "total": 1, "shown": 1})
+    monkeypatch.setattr(D, "resolve_local", _grounded())
+    monkeypatch.setattr(D, "run_one_route", lambda e, t, **k: _route_out("A3", producing=False))
+    out = D.discover_routes("Oc1ccccc1", index={})
+    assert out["routes"] == [] and len(out["substrate_only"]) == 1 and out["refused"] is False
+
+
+def test_discover_routes_refuses_only_when_no_analogs(monkeypatch):
+    monkeypatch.setattr(D, "similar_molecules", lambda s, **k: {"analogues": [], "total": 0, "shown": 0})
+    out = D.discover_routes("Oc1ccccc1")
+    assert out["routes"] == [] and out["substrate_only"] == [] and out["grid"] == [] and out["refused"] is True
+    assert "novel" in out["message"].lower()
+
+
+def test_discover_routes_missing_index_all_grid(monkeypatch):
+    calls = {"run": 0}
+    monkeypatch.setattr(D, "similar_molecules", lambda s, **k: {"analogues": [_analog("A6", "c1ccccc1")], "total": 1, "shown": 1})
+    monkeypatch.setattr(D, "load_index", lambda path=None: None)        # no cache on disk
+    monkeypatch.setattr(D, "run_one_route", lambda e, t, **k: calls.__setitem__("run", calls["run"] + 1) or _route_out("A6"))
+    out = D.discover_routes("Oc1ccccc1")                                # index=None -> load_index()->None->{} -> all ungrounded
+    assert len(out["grid"]) == 1 and out["routes"] == [] and calls["run"] == 0 and out["refused"] is False
 
 
 class _ClassifyLLM:
@@ -184,9 +219,21 @@ def test_transfer_resolves_pockets_only_for_survivors(monkeypatch):
     assert calls["n"] == 1                                                 # one survivor -> one resolve
 
 
+def _producing_route(cid):
+    ec = Claim("5.5.1.6", "grounded", Provenance("Rhea", "RHEA:9", "u/9", "t"))
+    cand = {"accession": _acc("E1"), "protein_name": "P1", "ec": ec, "organism": "E. coli",
+            "reviewed": True, "rhea_id": "RHEA:9", "rhea_url": "u/9", "reaction_ec": ec,
+            "reaction_equation": "p = analog", "grounding": "ec"}
+    return {"analog": Claim(cid, "grounded", Provenance("COCONUT", cid, f"u/{cid}", "t")),
+            "analog_smiles": "c1ccccc1", "analog_name": "a", "core_fraction": 0.9,
+            "delta": {"summary": "adds OH"}, "producing": [{"rhea_id": "RHEA:9", "direction": "produces"}],
+            "candidates": [cand], "retrieval_errors": []}
+
+
 def test_run_discovery_end_to_end_tiers(monkeypatch):
     monkeypatch.setattr(D, "similar_molecules", lambda s, **k: {"analogues": [_analog("A1", "c1ccccc1")], "total": 1, "shown": 1})
-    monkeypatch.setattr(D, "query_rhea", lambda s, client=None: _rhea_producing())
+    monkeypatch.setattr(D, "resolve_local", _grounded())
+    monkeypatch.setattr(D, "run_one_route", lambda e, t, **k: _producing_route("A1"))
     monkeypatch.setattr(_D, "resolve_representative_pockets", _fake_resolver)
     classify = _ClassifyLLM([{"index": 0, "direction": "target_is_product", "reaction_class": "hydroxylation", "rationale": "x", "one_step": True}])
     transfer = _TransferLLM([{"index": 0, "feasible": "plausible", "confidence": "medium", "rationale": "room", "pocket_features": "cleft"}])
@@ -203,7 +250,8 @@ def test_run_discovery_end_to_end_tiers(monkeypatch):
 
 def test_run_discovery_reasoning_failure_degrades(monkeypatch):
     monkeypatch.setattr(D, "similar_molecules", lambda s, **k: {"analogues": [_analog("A1", "c1ccccc1")], "total": 1, "shown": 1})
-    monkeypatch.setattr(D, "query_rhea", lambda s, client=None: _rhea_producing())
+    monkeypatch.setattr(D, "resolve_local", _grounded())
+    monkeypatch.setattr(D, "run_one_route", lambda e, t, **k: _producing_route("A1"))
     class _Boom:
         backend = "ollama"; model = "stub"
         def respond(self, *a, **k): raise RuntimeError("llm down")
@@ -300,3 +348,47 @@ def test_transfer_uses_candidates_for_transfer_when_present(monkeypatch):
     route["candidates_for_transfer"] = [route["candidates"][0]]   # CHI only
     _D2.transfer_feasibility([route], "c1ccccc1", llm=llm)
     assert seen["accs"] == ["CHI1"]                                # lactase never resolved
+
+
+def _entry(cid, smiles="c1ccccc1"):
+    return {"analog": Claim(cid, "grounded", Provenance("COCONUT", cid, f"u/{cid}", "t")),
+            "analog_smiles": smiles, "analog_name": "a", "core_fraction": 0.9,
+            "delta": {"summary": "s"}}
+
+
+def _matches(direction):
+    return {"molecule_chebi": "CHEBI:1", "matches": [
+        {"rhea_id": "RHEA:9", "rhea_url": "u/9", "equation": "p = analog", "direction": direction,
+         "ec": None, "enzymes": [_enz("E1")], "left_chebis": set(), "right_chebis": set()}]}
+
+
+def test_run_one_route_uses_local_ids_without_unichem(monkeypatch):
+    called = {"variants": 0}
+    monkeypatch.setattr(D, "chebi_variants", lambda s, client=None: called.__setitem__("variants", called["variants"] + 1) or [])
+    monkeypatch.setattr(D, "rhea_reactions_for_chebis", lambda ids, client=None: _matches("produces"))
+    route = D.run_one_route(_entry("A1"), "Oc1ccccc1", chebi_ids=["CHEBI:1"])
+    assert called["variants"] == 0                              # local ids -> NO UniChem
+    assert route["producing"] and route["producing"][0]["rhea_id"] == "RHEA:9"
+    assert [c["accession"].value for c in route["candidates"]] == ["E1"]
+
+
+def test_run_one_route_substrate_only_when_only_consumed(monkeypatch):
+    monkeypatch.setattr(D, "rhea_reactions_for_chebis", lambda ids, client=None: _matches("consumes"))
+    route = D.run_one_route(_entry("A2"), "Oc1ccccc1", chebi_ids=["CHEBI:1"])
+    assert route["producing"] == [] and route["candidates"] == []
+
+
+def test_run_one_route_live_fallback_when_ids_none(monkeypatch):
+    called = {"variants": 0}
+    def fake_variants(s, client=None):
+        called["variants"] += 1
+        return ["CHEBI:1"]
+    monkeypatch.setattr(D, "chebi_variants", fake_variants)
+    monkeypatch.setattr(D, "rhea_reactions_for_chebis", lambda ids, client=None: _matches("produces"))
+    route = D.run_one_route(_entry("A3"), "Oc1ccccc1", chebi_ids=None)   # index-miss -> live fallback
+    assert called["variants"] == 1 and route["producing"]
+
+
+def test_run_one_route_none_when_ungroundable(monkeypatch):
+    monkeypatch.setattr(D, "chebi_variants", lambda s, client=None: [])   # live fallback finds nothing
+    assert D.run_one_route(_entry("A4"), "Oc1ccccc1", chebi_ids=None) is None

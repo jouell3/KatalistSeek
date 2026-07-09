@@ -82,7 +82,12 @@ def test_discovery_reason_worker_serializes_and_degrades(monkeypatch):
     route = {"analog": Claim("A1", "grounded", Provenance("COCONUT", "A1", "u", "t")),
              "analog_smiles": "c1ccccc1", "analog_name": "x", "core_fraction": 0.9,
              "delta": {"summary": "adds OH"}, "producing": [], "candidates": [], "retrieval_errors": []}
-    fetched = {"target": "Oc1ccccc1", "routes": [route], "substrate_only": [], "refused": False, "message": "1"}
+    grid = [{"analog": Claim("A9", "grounded", Provenance("COCONUT", "A9", "u/A9", "t")),
+             "analog_smiles": "c1ccccc1", "analog_name": "a", "core_fraction": 0.8,
+             "delta": {"summary": "s"}, "oligomer": {"drop": False, "reason": None,
+             "size_ratio": 1.1, "core_repeats": 1}, "grounded": False, "chebi_ids": []}]
+    fetched = {"target": "Oc1ccccc1", "routes": [route], "substrate_only": [], "grid": grid,
+               "refused": False, "message": "1"}
     monkeypatch.setattr(W, "discover_routes", lambda target, **k: fetched)   # worker re-derives raw routes itself
 
     class _H:
@@ -100,6 +105,7 @@ def test_discovery_reason_worker_serializes_and_degrades(monkeypatch):
     # route preserved (serialized), nothing dropped
     assert len(h.result["survivors"]) + len(h.result["implausible"]) == 1
     assert isinstance(h.result["survivors"][0]["analog"], dict)   # serialized, no Claim leak
+    assert "grid" in h.result and h.result["grid"][0]["analog"]["value"] == "A9"  # grid threaded through base
 
 
 def test_discovery_reason_worker_catches_discover_routes_failure(monkeypatch):

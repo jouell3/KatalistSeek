@@ -112,36 +112,47 @@ def reaction_ec(rhea_num, client=None):
     return None
 
 
+def rhea_reactions_for_chebis(chebi_ids: list[str], client: httpx.Client | None = None) -> dict:
+    """Given resolved ChEBI ids (a molecule's connectivity forms), return
+    {molecule_chebi, matches} where matches are the curated Rhea reactions (each with
+    direction, ec Claim, enzymes, left/right chebis), produces-first. Direction is judged
+    against the set of chebi_ids. No UniChem — pure Rhea/UniProt. Raises on Rhea failure."""
+    if not chebi_ids:
+        return {"molecule_chebi": None, "matches": []}
+    target_set = set(chebi_ids)
+    seen, matches = set(), []
+    for chebi in chebi_ids:
+        for rx in _reactions_for_chebi(chebi, client=client):
+            num = rx.get("id")
+            if not num or num in seen:
+                continue
+            seen.add(num)
+            rhea_id, rhea_url = f"RHEA:{num}", _RHEA_URL.format(num=num)
+            direction = _direction(rx.get("htmlequation"), target_set)
+            enzymes = _enzymes_for_rhea(num, client=client)
+            ec_claim = reaction_ec(num, client=client)
+            left_chebis, right_chebis = _sides_chebis(rx.get("htmlequation"))
+            matches.append({
+                "rhea_id": rhea_id, "rhea_url": rhea_url,
+                "equation": rx.get("equation"), "direction": direction,
+                "ec": ec_claim, "enzymes": enzymes,
+                "left_chebis": left_chebis, "right_chebis": right_chebis,
+            })
+    matches.sort(key=lambda m: m["direction"] != "produces")  # produces first
+    return {"molecule_chebi": chebi_ids[0], "matches": matches}
+
+
 def query_rhea(smiles: str, client: httpx.Client | None = None) -> dict:
     try:
         variants = chebi_variants(smiles, client=client)
     except Exception as e:
         return {"error": f"Rhea/UniChem resolution failed: {e}"}
-    empty = {"query": smiles, "molecule_chebi": None, "n_matches": 0, "matches": []}
     if not variants:
-        return empty
-    target_set = set(variants)
+        return {"query": smiles, "molecule_chebi": None, "n_matches": 0, "matches": []}
     try:
-        seen, matches = set(), []
-        for chebi in variants:
-            for rx in _reactions_for_chebi(chebi, client=client):
-                num = rx.get("id")
-                if not num or num in seen:
-                    continue
-                seen.add(num)
-                rhea_id, rhea_url = f"RHEA:{num}", _RHEA_URL.format(num=num)
-                direction = _direction(rx.get("htmlequation"), target_set)
-                enzymes = _enzymes_for_rhea(num, client=client)
-                ec_claim = reaction_ec(num, client=client)
-                left_chebis, right_chebis = _sides_chebis(rx.get("htmlequation"))
-                matches.append({
-                    "rhea_id": rhea_id, "rhea_url": rhea_url,
-                    "equation": rx.get("equation"), "direction": direction,
-                    "ec": ec_claim, "enzymes": enzymes,
-                    "left_chebis": left_chebis, "right_chebis": right_chebis,
-                })
-        matches.sort(key=lambda m: m["direction"] != "produces")  # produces first
-        return {"query": smiles, "molecule_chebi": variants[0],
-                "n_matches": len(matches), "matches": matches[:_MATCH_CAP]}
+        res = rhea_reactions_for_chebis(variants, client=client)
     except Exception as e:
         return {"error": f"Rhea query failed: {e}"}
+    matches = res["matches"]
+    return {"query": smiles, "molecule_chebi": res["molecule_chebi"],
+            "n_matches": len(matches), "matches": matches[:_MATCH_CAP]}
