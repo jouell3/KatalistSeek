@@ -91,6 +91,14 @@ def run_mode1(name: str, client: httpx.Client | None = None,
 
     candidates, retrieval_errors = build_candidates(producing, client=client)
     out["candidates"] = candidates
+    # Curated producing reactions that yielded NO grounded enzyme (no UniProt sequence carries
+    # the EC or cross-refs the reaction). The reaction is real; the enzyme is unknown, never
+    # invented — surface it (orange), don't silently drop it.
+    cand_rhea_ids = {c["rhea_id"] for c in candidates}
+    out["enzymeless_reactions"] = [
+        {"rhea_id": m["rhea_id"], "rhea_url": m["rhea_url"], "equation": m["equation"],
+         "direction": m["direction"], "ec": m.get("ec")}
+        for m in producing if m["rhea_id"] not in cand_rhea_ids]
 
     if out["candidates"]:
         out["grounded"] = True

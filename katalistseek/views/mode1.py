@@ -49,6 +49,25 @@ def _render_reaction_group(head, group, relevance=None):
                         f"EC: {claim_link_md(ec_claim)}")
 
 
+def _render_enzymeless_reaction(m):
+    """A curated producing reaction with a grounded EC but NO UniProt enzyme sequence — the
+    reaction is real, the enzyme is unknown (never invented). Rendered under the orange banner."""
+    rhea_id = m.get("rhea_id")
+    rhea_num = str(rhea_id).split(":")[-1] if rhea_id else ""
+    dep = _depiction(rhea_num) if rhea_num else None
+    img = draw_reaction(dep["reactant_smiles"], dep["product_smiles"]) if dep and dep["drawable"] else None
+    with st.container(border=True):
+        if img is not None:
+            st.image(img)
+        st.markdown(f"**{m.get('equation') or rhea_id}**")
+        if m.get("rhea_url"):
+            st.caption(f"[{rhea_id}]({m['rhea_url']})")
+        ec = m.get("ec")
+        st.markdown(f":orange[**no grounded enzyme sequence**] · EC {claim_link_md(ec) if ec else '—'}")
+        st.caption("Reaction curated in Rhea, but no UniProt protein carries this EC or "
+                   "cross-references it — a real gap (enzyme unknown), never invented.")
+
+
 def render():
     dossier = st.session_state.get("dossier")
     if not dossier:
@@ -132,3 +151,13 @@ def render():
             with st.spinner("Ranking candidates by relevance…"):
                 time.sleep(1.5)
             st.rerun()
+
+    # Producing reactions that are curated in Rhea but have NO grounded enzyme sequence —
+    # shown below the grounded ones under an orange banner (real reaction, unknown enzyme).
+    enzymeless = dossier.get("enzymeless_reactions") or []
+    if enzymeless:
+        st.warning(f"{len(enzymeless)} curated producing reaction(s) with **no grounded enzyme "
+                   f"sequence** — documented in Rhea, but no UniProt protein is linked "
+                   f"(enzyme unknown, never invented).")
+        for m in enzymeless:
+            _render_enzymeless_reaction(m)

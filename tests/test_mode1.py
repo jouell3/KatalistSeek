@@ -301,3 +301,46 @@ def test_mode1_pocket_failure_degrades_not_aborts():
     cand = out["candidates"][0]
     assert cand["pocket"] is None
     assert "pocket_note" in cand and cand["pocket_note"]
+
+
+def test_mode1_surfaces_enzymeless_producing_reaction():
+    # Two producing reactions: RHEA:11111 has a UniProt enzyme; RHEA:22222 carries a grounded
+    # EC (4.1.1.58) but NO enzyme anywhere (direct + EC-bridge both empty) — like orsellinate
+    # decarboxylase -> orcinol. The enzyme-less one must be surfaced, not silently dropped.
+    rhea_search = {"results": [
+        {"id": "11111", "equation": "A = target",
+         "htmlequation": '<span data-molid="chebi:88888"></span> = <span data-molid="chebi:99999"></span>'},
+        {"id": "22222", "equation": "B = target",
+         "htmlequation": '<span data-molid="chebi:77777"></span> = <span data-molid="chebi:99999"></span>'}]}
+
+    def handler(req):
+        host, path = req.url.host, req.url.path
+        if "pubchem" in host:
+            return httpx.Response(200, json=_PROP)
+        if "coconut" in host:
+            if path.endswith("/search"):
+                return httpx.Response(200, json={"data": {"data": [{"identifier": "C", "name": "t"}]}})
+            return httpx.Response(200, json={"name": "t", "about": {"taxonomicRange": []}, "citation": []})
+        if "unichem" in host or "unichem" in path:
+            return httpx.Response(200, json=_UNICHEM)
+        if "rhea-db.org" in host:
+            if req.url.params.get("format") == "tsv":
+                num = (req.url.params.get("query") or "").split(":")[-1]
+                if num == "22222":
+                    return httpx.Response(200, text="Reaction identifier\tEC number\nRHEA:22222\tEC:4.1.1.58\n")
+                return httpx.Response(200, text="Reaction identifier\tEC number\n")   # 11111: no EC
+            return httpx.Response(200, json=rhea_search)
+        if "uniprot.org" in host:
+            query = req.url.params.get("query", "")
+            if "rhea:11111" in query:                       # only reaction 11111 has an enzyme
+                return httpx.Response(200, json=_UNIPROT)
+            return httpx.Response(200, json={"results": []})  # rhea:22222 + any ec -> no enzyme
+        return httpx.Response(404, text="unexpected")
+
+    out = run_mode1("t", client=_client(handler))
+    assert out["grounded"] is True
+    assert [c["rhea_id"] for c in out["candidates"]] == ["RHEA:11111"]
+    enzymeless = out["enzymeless_reactions"]
+    assert [m["rhea_id"] for m in enzymeless] == ["RHEA:22222"]     # surfaced, not dropped
+    assert enzymeless[0]["ec"].value == "4.1.1.58"                  # grounded EC carried
+    assert enzymeless[0]["equation"] == "B = target"
