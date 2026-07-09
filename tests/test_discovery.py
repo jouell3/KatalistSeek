@@ -1,0 +1,213 @@
+from katalistseek.core.modes import build_candidates
+from katalistseek.core import discovery as D
+from katalistseek.provenance import Claim, Provenance
+
+
+def _prov(x): return Provenance("Rhea", x, f"https://www.rhea-db.org/rhea/{x}", "t")
+def _acc(a): return Claim(a, "grounded", Provenance("UniProt", a, f"u/{a}", "t"))
+def _enz(a, ec=None, reviewed=True, org="Escherichia coli"):
+    return {"accession": _acc(a), "protein_name": "P", "ec": (Claim(ec, "grounded", _prov("1")) if ec else None),
+            "organism": org, "reviewed": reviewed}
+
+
+def test_build_candidates_rhea_reaction_and_ec_bridge(monkeypatch):
+    import katalistseek.core.modes as M
+    monkeypatch.setattr(M, "enzymes_by_ec", lambda ec, client=None: [_enz("BRIDGE1", ec="5.5.1.6")])
+    producing = [{"rhea_id": "RHEA:1", "rhea_url": "u/1", "equation": "a = b", "direction": "produces",
+                  "ec": Claim("5.5.1.6", "grounded", _prov("1")), "enzymes": [_enz("DIRECT1")]}]
+    cands, errors = build_candidates(producing, client=None)
+    assert errors == []
+    groundings = {c["accession"].value: c["grounding"] for c in cands}
+    assert groundings == {"DIRECT1": "rhea-reaction", "BRIDGE1": "ec"}  # both paths, deduped
+
+
+def test_build_candidates_records_ec_bridge_error(monkeypatch):
+    import katalistseek.core.modes as M
+    def boom(ec, client=None): raise RuntimeError("uniprot down")
+    monkeypatch.setattr(M, "enzymes_by_ec", boom)
+    producing = [{"rhea_id": "RHEA:2", "rhea_url": "u/2", "equation": "a = b", "direction": "produces",
+                  "ec": Claim("1.1.1.1", "grounded", _prov("2")), "enzymes": []}]
+    cands, errors = build_candidates(producing, client=None)
+    assert cands == [] and len(errors) == 1 and "1.1.1.1" in errors[0]
+
+
+def _analog(cid, smiles, name="a"):
+    return {"analogue": Claim(cid, "grounded", Provenance("COCONUT", cid, f"u/{cid}", "t")),
+            "smiles": smiles, "name": name, "organisms": [], "block": cid}
+
+
+def _rhea_producing():
+    return {"query": "x", "n_matches": 1, "matches": [
+        {"rhea_id": "RHEA:9", "rhea_url": "u/9", "equation": "p = analog", "direction": "produces",
+         "ec": None,
+         "enzymes": [{"accession": Claim("E1", "grounded", Provenance("UniProt", "E1", "u/E1", "t")),
+                      "protein_name": "P", "ec": None, "organism": "E. coli", "reviewed": True}],
+         "left_chebis": set(), "right_chebis": set()}]}
+
+
+def test_discover_routes_bridges_to_producing_analog(monkeypatch):
+    # target = phenol; one analog = benzene (high core fraction), grounds as a producer
+    monkeypatch.setattr(D, "similar_molecules", lambda s, **k: {"analogues": [_analog("A1", "c1ccccc1")], "total": 1, "shown": 1})
+    monkeypatch.setattr(D, "query_rhea", lambda s, client=None: _rhea_producing())
+    out = D.discover_routes("Oc1ccccc1", tau=0.5)
+    assert out["refused"] is False and len(out["routes"]) == 1
+    r = out["routes"][0]
+    assert r["analog"].value == "A1" and r["core_fraction"] >= 0.5
+    assert [c["accession"].value for c in r["candidates"]] == ["E1"]      # surrogate enzyme, grounded
+
+
+def test_discover_routes_tau_gate_drops_distant_analog(monkeypatch):
+    # analog shares too little of the target skeleton -> dropped before any Rhea call
+    called = {"rhea": 0}
+    def spy_rhea(s, client=None): called["rhea"] += 1; return _rhea_producing()
+    monkeypatch.setattr(D, "similar_molecules", lambda s, **k: {"analogues": [_analog("A2", "CCO")], "total": 1, "shown": 1})
+    monkeypatch.setattr(D, "query_rhea", spy_rhea)
+    out = D.discover_routes("Oc1ccccc1", tau=0.5)            # ethanol vs phenol: tiny shared core
+    assert out["routes"] == [] and called["rhea"] == 0        # τ gate fired before the network call
+
+
+def test_discover_routes_substrate_only_is_set_aside(monkeypatch):
+    consuming = {"n_matches": 1, "matches": [{"rhea_id": "RHEA:7", "rhea_url": "u/7", "equation": "analog = q",
+        "direction": "consumes", "ec": None, "enzymes": [], "left_chebis": set(), "right_chebis": set()}]}
+    monkeypatch.setattr(D, "similar_molecules", lambda s, **k: {"analogues": [_analog("A3", "c1ccccc1")], "total": 1, "shown": 1})
+    monkeypatch.setattr(D, "query_rhea", lambda s, client=None: consuming)
+    out = D.discover_routes("Oc1ccccc1", tau=0.5)
+    assert out["routes"] == [] and len(out["substrate_only"]) == 1 and out["refused"] is False
+
+
+def test_discover_routes_refuses_when_nothing_grounds(monkeypatch):
+    monkeypatch.setattr(D, "similar_molecules", lambda s, **k: {"analogues": [_analog("A4", "c1ccccc1")], "total": 1, "shown": 1})
+    monkeypatch.setattr(D, "query_rhea", lambda s, client=None: {"n_matches": 0, "matches": []})
+    out = D.discover_routes("Oc1ccccc1", tau=0.5)
+    assert out["routes"] == [] and out["substrate_only"] == [] and out["refused"] is True
+    assert "novel" in out["message"].lower()
+
+
+def test_discover_routes_propagates_coconut_error(monkeypatch):
+    monkeypatch.setattr(D, "similar_molecules", lambda s, **k: {"error": "COCONUT down"})
+    out = D.discover_routes("Oc1ccccc1")
+    assert "error" in out
+
+
+class _ClassifyLLM:
+    backend = "ollama"; model = "stub"
+    def __init__(self, results): self._results = results
+    def respond(self, system, messages, tools, **k):
+        return {"stop_reason": "tool_use", "content": [{"type": "tool_use",
+                "name": "classify_transformations", "input": {"results": self._results}}]}
+
+
+def _route(cid, smiles="c1ccccc1"):
+    return {"analog": Claim(cid, "grounded", Provenance("COCONUT", cid, f"u/{cid}", "t")),
+            "analog_smiles": smiles, "analog_name": "a", "core_fraction": 0.9,
+            "delta": {"summary": "adds OH"}, "producing": [], "candidates": [], "retrieval_errors": []}
+
+
+def test_triage_flags_one_step_survivors():
+    routes = [_route("A1"), _route("A2")]
+    llm = _ClassifyLLM([
+        {"index": 0, "direction": "target_is_product", "reaction_class": "hydroxylation", "rationale": "x", "one_step": True},
+        {"index": 1, "direction": "either", "reaction_class": "polymerization", "rationale": "y", "one_step": False}])
+    out = D.triage_routes(routes, "Oc1ccccc1", llm=llm)
+    assert out[0]["survivor"] is True and out[0]["transformation"]["reaction_class"] == "hydroxylation"
+    assert out[1]["survivor"] is False
+
+
+def test_triage_empty_routes_returns_empty():
+    assert D.triage_routes([], "Oc1ccccc1", llm=_ClassifyLLM([])) == []
+
+
+import katalistseek.core.discovery as _D
+
+
+def _survivor_with_candidates():
+    acc = lambda a: Claim(a, "grounded", Provenance("UniProt", a, f"u/{a}", "t"))
+    ec = Claim("5.5.1.6", "grounded", Provenance("Rhea", "RHEA:9", "u/9", "t"))
+    cands = [{"accession": acc("E1"), "protein_name": "P1", "ec": ec, "organism": "E. coli",
+              "reviewed": True, "rhea_id": "RHEA:9", "rhea_url": "u/9", "reaction_ec": ec,
+              "reaction_equation": "p = analog", "grounding": "ec"}]
+    r = _route("A1"); r["candidates"] = cands; r["survivor"] = True
+    r["transformation"] = {"reaction_class": "hydroxylation", "direction": "target_is_product", "rationale": "x", "one_step": True}
+    return r
+
+
+class _TransferLLM:
+    backend = "ollama"; model = "stub"
+    def __init__(self, results): self._results = results
+    def respond(self, system, messages, tools, **k):
+        return {"stop_reason": "tool_use", "content": [{"type": "tool_use",
+                "name": "assess_transfer", "input": {"results": self._results}}]}
+
+
+class _FakePocket:
+    def __init__(self, tier): self.tier = tier
+
+
+def _fake_resolver(candidates, *, client=None, resolver=None):
+    # one class, pocket tier "grounded"
+    return [{"ec": "5.5.1.6", "representative": "E1", "protein_name": "P1",
+             "members": [{"accession": "E1", "protein_name": "P1", "reviewed": True}],
+             "pocket": _FakePocket("grounded")}]
+
+
+def test_transfer_returns_rationale_for_plausible_and_unlikely(monkeypatch):
+    monkeypatch.setattr(_D, "resolve_representative_pockets", _fake_resolver)
+    for verdict in ("plausible", "unlikely"):
+        llm = _TransferLLM([{"index": 0, "feasible": verdict, "confidence": "medium",
+                             "rationale": "pocket has room", "pocket_features": "roomy hydrophobic cleft"}])
+        out = _D.transfer_feasibility([_survivor_with_candidates()], "Oc1ccccc1", llm=llm)
+        v = out[0]["classes"][0]["verdict"]
+        assert v.feasible == verdict and v.rationale                       # reason-don't-refuse
+        assert v.claim.label == "inferred" and v.claim.provenance is None  # ONE RULE
+
+
+def test_transfer_caps_confidence_low_when_no_pocket(monkeypatch):
+    monkeypatch.setattr(_D, "resolve_representative_pockets",
+        lambda c, **k: [{"ec": "5.5.1.6", "representative": "E1", "protein_name": "P1",
+                         "members": [], "pocket": _FakePocket("none")}])
+    llm = _TransferLLM([{"index": 0, "feasible": "plausible", "confidence": "high",
+                         "rationale": "r", "pocket_features": "f"}])
+    out = _D.transfer_feasibility([_survivor_with_candidates()], "Oc1ccccc1", llm=llm)
+    v = out[0]["classes"][0]["verdict"]
+    assert v.confidence == "low" and "structural reasoning unavailable" in v.pocket_features.lower()
+
+
+def test_transfer_resolves_pockets_only_for_survivors(monkeypatch):
+    calls = {"n": 0}
+    def spy(c, **k):
+        calls["n"] += 1
+        return [{"ec": "5.5.1.6", "representative": "E1", "protein_name": "P1", "members": [], "pocket": _FakePocket("grounded")}]
+    monkeypatch.setattr(_D, "resolve_representative_pockets", spy)
+    llm = _TransferLLM([{"index": 0, "feasible": "plausible", "confidence": "medium", "rationale": "r", "pocket_features": "f"}])
+    survivors = [_survivor_with_candidates()]
+    _D.transfer_feasibility(survivors, "Oc1ccccc1", llm=llm)
+    assert calls["n"] == 1                                                 # one survivor -> one resolve
+
+
+def test_run_discovery_end_to_end_tiers(monkeypatch):
+    monkeypatch.setattr(D, "similar_molecules", lambda s, **k: {"analogues": [_analog("A1", "c1ccccc1")], "total": 1, "shown": 1})
+    monkeypatch.setattr(D, "query_rhea", lambda s, client=None: _rhea_producing())
+    monkeypatch.setattr(_D, "resolve_representative_pockets", _fake_resolver)
+    classify = _ClassifyLLM([{"index": 0, "direction": "target_is_product", "reaction_class": "hydroxylation", "rationale": "x", "one_step": True}])
+    transfer = _TransferLLM([{"index": 0, "feasible": "plausible", "confidence": "medium", "rationale": "room", "pocket_features": "cleft"}])
+
+    class _Router:
+        backend = "ollama"; model = "stub"
+        def respond(self, system, messages, tools, **k):
+            return (transfer if tools and tools[0]["name"] == "assess_transfer" else classify).respond(system, messages, tools, **k)
+    out = D.run_discovery("Oc1ccccc1", llm=_Router())
+    assert out["refused"] is False and out["reasoning_error"] is None
+    assert len(out["survivors"]) == 1
+    assert out["survivors"][0]["classes"][0]["verdict"].feasible == "plausible"
+
+
+def test_run_discovery_reasoning_failure_degrades(monkeypatch):
+    monkeypatch.setattr(D, "similar_molecules", lambda s, **k: {"analogues": [_analog("A1", "c1ccccc1")], "total": 1, "shown": 1})
+    monkeypatch.setattr(D, "query_rhea", lambda s, client=None: _rhea_producing())
+    class _Boom:
+        backend = "ollama"; model = "stub"
+        def respond(self, *a, **k): raise RuntimeError("llm down")
+    out = D.run_discovery("Oc1ccccc1", llm=_Boom())
+    assert out["reasoning_error"] and "llm down" in out["reasoning_error"]
+    # routes preserved (nothing dropped) even though reasoning failed
+    assert len(out["survivors"]) + len(out["implausible"]) == 1

@@ -75,6 +75,37 @@ RANK_TOOL = {
     },
 }
 
+TRANSFER_TOOL = {
+    "name": "assess_transfer",
+    "description": ("Assess, per enzyme class, whether an enzyme documented producing the analog "
+                    "could plausibly accept the non-native target (which differs by the given delta), "
+                    "reasoning from binding-pocket residues and the structural change. Chemistry and "
+                    "structure only — never name an enzyme, EC, accession, or organism."),
+    "input_schema": {
+        "type": "object",
+        "properties": {
+            "results": {
+                "type": "array",
+                "items": {
+                    "type": "object",
+                    "properties": {
+                        "index": {"type": "integer", "description": "enzyme-class index from the prompt"},
+                        "feasible": {"type": "string", "enum": ["plausible", "unlikely", "uncertain"],
+                                     "description": "could the pocket accept the target given the delta?"},
+                        "confidence": {"type": "string", "enum": ["high", "medium", "low"]},
+                        "rationale": {"type": "string",
+                                      "description": "one line, grounded in the pocket residues + delta; REQUIRED"},
+                        "pocket_features": {"type": "string",
+                                            "description": "which residues / pocket properties drive the call"},
+                    },
+                    "required": ["index", "feasible", "confidence", "rationale", "pocket_features"],
+                },
+            }
+        },
+        "required": ["results"],
+    },
+}
+
 
 def _tools_to_ollama(tools: list) -> list:
     return [{"type": "function",

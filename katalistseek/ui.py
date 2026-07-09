@@ -74,6 +74,26 @@ def relevance_tier_badge(tier: str) -> tuple:
     return _TIER_BADGES.get(tier, (str(tier).replace("_", " "), "#57606a"))
 
 
+_FEASIBLE_BADGES = {
+    "plausible": ("plausible", "#1a7f37"),
+    "uncertain": ("uncertain", "#9a6700"),
+    "unlikely": ("unlikely", "#b35900"),
+}
+
+
+def transfer_feasibility_badge(feasible: str) -> tuple:
+    """(label, color) for a transfer-feasibility verdict; unknown degrades to neutral."""
+    return _FEASIBLE_BADGES.get(feasible, (str(feasible).replace("_", " "), "#57606a"))
+
+
+def draw_molecule_highlighted(smiles: str, highlight_atoms, size: tuple[int, int] = (320, 240)):
+    """2D structure with the given atom indices highlighted (the structural delta). None if unparseable."""
+    mol = Chem.MolFromSmiles((smiles or "").strip())
+    if mol is None:
+        return None
+    return Draw.MolToImage(mol, size=size, highlightAtoms=list(highlight_atoms or []))
+
+
 def claim_link_md(claim) -> str:
     """A serialized claim dict -> Markdown. [value](url) when grounded with a url,
     else 'value [label]'. '-' for None / non-dict."""

@@ -1,5 +1,5 @@
 """Shared main-body header: target · Run · backend · per-LLM auto/manual toggle.
-On Run: run_mode1 (sync) -> reset jobs -> start fetch jobs (BLAST + analogue fetch)."""
+On Run: run_mode1 (sync) -> reset jobs -> start fetch jobs (BLAST + discovery fetch)."""
 import streamlit as st
 from ..core.modes import run_mode1, seed_from_mode1
 from ..serialize import dossier_to_dict
@@ -20,10 +20,10 @@ def render():
     # local -> auto by default; cloud -> manual by default (cost-aware), user-overridable.
     # Only reset the toggle when the backend selection actually changes; let manual overrides stick.
     if st.session_state.get("_last_backend") != backend:
-        st.session_state["analogue_auto"] = (backend == "local")
+        st.session_state["discovery_auto"] = (backend == "local")
         st.session_state["rank_auto"] = (backend == "local")
         st.session_state["_last_backend"] = backend
-    st.toggle("Auto-run analogue reasoning on Run", key="analogue_auto")
+    st.toggle("Auto-run discovery reasoning on Run", key="discovery_auto")
     st.toggle("Auto-rank candidates by relevance on Run", key="rank_auto")
     st.session_state["max_analogues"] = st.slider("Max analogues to classify", 5, 100,
                                                   st.session_state.get("max_analogues", 15))
@@ -46,10 +46,7 @@ def render():
             # Capture all values on the script thread — worker lambdas run in daemon
             # threads with no Streamlit context, so session_state reads inside them
             # always return defaults rather than the current widget values.
-            orgs = (raw.get("natural_signal") or {}).get("organisms") or []
             n = st.session_state.get("max_analogues", 15)
-            rhea_matches = raw.get("rhea_matches")
-            ui_jobs.start_job("analogue_fetch", f"{target}|{n}",
-                              lambda h: workers.analogue_fetch_worker(
-                                  h, target, orgs, rhea_matches, n))
+            ui_jobs.start_job("discovery_fetch", f"{target}|{n}",
+                              lambda h: workers.discovery_fetch_worker(h, target, n))
     st.divider()

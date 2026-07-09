@@ -1,0 +1,218 @@
+"""Novel-molecule discovery: when a target isn't grounded in Rhea, bridge to the closest
+grounded structural analog, run the producing-reaction spine ON THE ANALOG for grounded
+surrogate enzymes, then reason (cheap chemistry triage -> structural pocket transfer, for
+true candidates only) about non-native substrate acceptance. Outputs cited, confidence-graded
+HYPOTHESES. THE ONE RULE: identifiers come only from live analog lookups; verdicts are inferred."""
+from __future__ import annotations
+from dataclasses import dataclass
+from ..clients.coconut import similar_molecules
+from ..clients.rhea import query_rhea
+from ..chem import structural_delta
+from ..core.modes import build_candidates
+from ..core.pocket import resolve_representative_pockets
+from ..model import make_llm, CLASSIFY_TOOL, TRANSFER_TOOL
+from ..provenance import Claim, now_iso
+
+_REFUSAL = ("No curated analog within similarity ≥ {tau:.0%} (shared-core fraction of the "
+            "target skeleton) — genuinely novel chemistry with no documented neighbor to reason from.")
+
+
+def discover_routes(target_smiles, *, client=None, max_analogues=None, tau=0.5) -> dict:
+    """FETCH phase (free): COCONUT analogs -> τ gate (MCS core fraction) -> Rhea-membership
+    filter (producing = route; consumed-only = substrate_only aside) -> surrogate enzymes."""
+    sim = similar_molecules(target_smiles, max_analogues=max_analogues, client=client)
+    if "error" in sim:
+        return sim
+    routes, substrate_only = [], []
+    for a in sim.get("analogues", []):
+        try:
+            delta = structural_delta(target_smiles, a["smiles"])
+        except Exception:
+            continue                                    # unparseable analog — skip, never guess
+        if delta.get("core_fraction", 0.0) < tau:
+            continue                                    # τ gate BEFORE the network call
+        rhea = query_rhea(a["smiles"], client=client)
+        if "error" in rhea:
+            continue                                    # this analog's lookup failed — skip it
+        matches = rhea.get("matches", [])
+        if not matches:
+            continue                                    # not a grounded analog
+        producing = [m for m in matches if m["direction"] == "produces"]
+        base = {"analog": a["analogue"], "analog_smiles": a["smiles"], "analog_name": a.get("name"),
+                "core_fraction": delta["core_fraction"], "delta": delta}
+        if producing:
+            candidates, errors = build_candidates(producing, client=client)
+            routes.append({**base, "producing": producing, "candidates": candidates,
+                           "retrieval_errors": errors})
+        else:
+            substrate_only.append(base)                 # grounded but only consumed — not a route to make T
+    routes.sort(key=lambda r: r["core_fraction"], reverse=True)   # closest analog first
+    refused = not routes and not substrate_only
+    msg = _REFUSAL.format(tau=tau) if refused else (
+        f"{len(routes)} grounded producing-analog route(s); {len(substrate_only)} substrate-only aside(s).")
+    return {"target": target_smiles, "routes": routes, "substrate_only": substrate_only,
+            "refused": refused, "message": msg}
+
+
+_TRIAGE_SYSTEM = (
+    "You are an enzymology-aware organic chemist. For each analogue, classify the single most likely "
+    "ONE-STEP biochemical transformation that would convert it into the target molecule (target is the "
+    "PRODUCT). Give direction, a short reaction_class, a one-line rationale, and whether it is plausibly a "
+    "single enzymatic step. Do NOT name any enzyme, EC number, gene, accession, or organism. "
+    "Call classify_transformations exactly once.")
+_CLASSIFY_MAX_ATTEMPTS = 4
+
+
+def _triage_prompt(target_smiles, routes):
+    lines = [f"Target (product): {target_smiles}", "", "Analogues:"]
+    for i, r in enumerate(routes):
+        lines.append(f"[{i}] {r['analog_smiles']} — {r['delta'].get('summary', '')}")
+    return "\n".join(lines)
+
+
+def _valid_class(r):
+    return (isinstance(r, dict) and isinstance(r.get("index"), int)
+            and isinstance(r.get("reaction_class"), str))
+
+
+def triage_routes(routes, target_smiles, *, llm):
+    """Stage 1 — cheap chemistry triage over all routes (NO pockets). Annotates each route
+    with `transformation` + `survivor` (one_step plausible). Retries on empty/malformed."""
+    if not routes:
+        return []
+    for r in routes:
+        r["transformation"], r["survivor"] = None, False
+    for _ in range(_CLASSIFY_MAX_ATTEMPTS):
+        resp = llm.respond(_TRIAGE_SYSTEM, [{"role": "user", "content": _triage_prompt(target_smiles, routes)}],
+                           [CLASSIFY_TOOL], max_tokens=min(150 * len(routes) + 1024, 8000))
+        calls = [b for b in resp["content"] if b.get("type") == "tool_use"]
+        if calls:
+            raw = (calls[0].get("input") or {}).get("results")
+            valid = [r for r in raw if _valid_class(r)] if isinstance(raw, list) else []
+            if valid:
+                for item in valid:
+                    i = item["index"]
+                    if 0 <= i < len(routes):
+                        routes[i]["transformation"] = {
+                            "reaction_class": item["reaction_class"], "direction": item.get("direction", "either"),
+                            "rationale": item.get("rationale", ""), "one_step": bool(item.get("one_step"))}
+                        routes[i]["survivor"] = bool(item.get("one_step"))
+                return routes
+    raise ValueError(f"chemistry triage returned no usable classification after {_CLASSIFY_MAX_ATTEMPTS} attempts")
+
+
+_TRANSFER_SYSTEM = (
+    "You are an enzymology-aware structural biologist. For each enzyme class — documented PRODUCING the "
+    "analogue — judge whether its binding pocket could plausibly accept the non-native TARGET, which "
+    "differs from the analogue by the given delta. Reason ONLY from the pocket residues and the structural "
+    "change. Assign feasible (plausible|unlikely|uncertain) and confidence (high|medium|low), and ALWAYS give "
+    "a rationale and the pocket_features that drive the call — even when unlikely or uncertain. Do NOT name "
+    "any enzyme, EC, gene, accession, or organism. Call assess_transfer exactly once.")
+_TRANSFER_MAX_ATTEMPTS = 4
+
+
+@dataclass(frozen=True)
+class TransferVerdict:
+    feasible: str
+    confidence: str
+    rationale: str
+    pocket_features: str
+    claim: Claim            # value=feasible, label="inferred", provenance=None
+    reasoning: dict         # {backend, model, at}
+
+
+def _pocket_residue_summary(pocket):
+    """Compact, identifier-free description of a serialized-or-object pocket for the prompt."""
+    tier = getattr(pocket, "tier", None) if pocket is not None else None
+    residues = getattr(pocket, "residues", None) or []
+    parts = [f"tier={tier}"]
+    for r in residues[:12]:
+        aa = getattr(r, "amino_acid", "?"); pos = getattr(r, "position", "?"); role = getattr(r, "role", "?")
+        parts.append(f"{aa}{pos}:{role}")
+    return "; ".join(parts)
+
+
+def _transfer_prompt(target_smiles, analog_smiles, delta_summary, classes):
+    lines = [f"Target: {target_smiles}", f"Analogue: {analog_smiles}", f"Delta: {delta_summary}", "",
+             "Enzyme classes (each documented producing the analogue):"]
+    for i, c in enumerate(classes):
+        lines.append(f"[{i}] pocket: {_pocket_residue_summary(c['pocket'])}")
+    return "\n".join(lines)
+
+
+def _valid_transfer(r):
+    return (isinstance(r, dict) and isinstance(r.get("index"), int)
+            and r.get("feasible") in ("plausible", "unlikely", "uncertain"))
+
+
+def _transfer_classes(llm, target_smiles, analog_smiles, delta_summary, classes):
+    for _ in range(_TRANSFER_MAX_ATTEMPTS):
+        resp = llm.respond(_TRANSFER_SYSTEM,
+                           [{"role": "user", "content": _transfer_prompt(target_smiles, analog_smiles, delta_summary, classes)}],
+                           [TRANSFER_TOOL], max_tokens=min(200 * len(classes) + 1024, 4000))
+        calls = [b for b in resp["content"] if b.get("type") == "tool_use"]
+        if calls:
+            raw = (calls[0].get("input") or {}).get("results")
+            valid = {r["index"]: r for r in raw if _valid_transfer(r)} if isinstance(raw, list) else {}
+            if valid:
+                return valid
+    raise ValueError(f"transfer reasoning returned no usable call after {_TRANSFER_MAX_ATTEMPTS} attempts")
+
+
+def transfer_feasibility(survivors, target_smiles, *, llm, client=None, resolver=None):
+    """Stage 2 — resolve a representative pocket per class for SURVIVORS ONLY, then reason
+    structurally. Confidence capped 'low' when a class has no pocket (tier 'none')."""
+    resolve = resolver or resolve_representative_pockets
+    for r in survivors:
+        classes = resolve(r["candidates"], client=client)
+        stamp = {"backend": llm.backend, "model": llm.model, "at": now_iso()}
+        verdicts = _transfer_classes(llm, target_smiles, r["analog_smiles"],
+                                     r["delta"].get("summary", ""), classes)
+        for i, c in enumerate(classes):
+            v = verdicts.get(i)
+            pocket_tier = getattr(c.get("pocket"), "tier", None)
+            if v is None:
+                c["verdict"] = None
+                continue
+            confidence, features = v["confidence"], v.get("pocket_features", "")
+            if pocket_tier == "none":
+                confidence = "low"
+                features = (features + " — structural reasoning unavailable (no pocket resolved).").strip()
+            c["verdict"] = TransferVerdict(
+                feasible=v["feasible"], confidence=confidence, rationale=v.get("rationale", ""),
+                pocket_features=features, claim=Claim(v["feasible"], "inferred", None), reasoning=dict(stamp))
+        r["classes"] = classes
+    return survivors
+
+
+_FEASIBLE_RANK = {"plausible": 0, "uncertain": 1, "unlikely": 2}
+
+
+def _best_feasible_rank(route):
+    verdicts = [c.get("verdict") for c in route.get("classes", []) if c.get("verdict")]
+    if not verdicts:
+        return 3
+    return min(_FEASIBLE_RANK.get(v.feasible, 3) for v in verdicts)
+
+
+def run_discovery(target_smiles, *, llm=None, client=None, max_analogues=None, tau=0.5) -> dict:
+    """Compose FETCH -> Stage-1 triage -> Stage-2 transfer. Fails loud into reasoning_error,
+    dropping no route. Non-UI/CLI/back-compat convenience."""
+    fetched = discover_routes(target_smiles, client=client, max_analogues=max_analogues, tau=tau)
+    if "error" in fetched:
+        return fetched
+    base = {"target": target_smiles, "substrate_only": fetched["substrate_only"],
+            "refused": fetched["refused"], "message": fetched["message"]}
+    routes = fetched["routes"]
+    if fetched["refused"]:
+        return {**base, "survivors": [], "implausible": [], "reasoning_error": None}
+    llm = llm or make_llm()
+    try:
+        triaged = triage_routes(routes, target_smiles, llm=llm)
+        survivors = [r for r in triaged if r.get("survivor")]
+        implausible = [r for r in triaged if not r.get("survivor")]
+        survivors = transfer_feasibility(survivors, target_smiles, llm=llm, client=client)
+        survivors.sort(key=lambda r: (_best_feasible_rank(r), -r["core_fraction"]))
+        return {**base, "survivors": survivors, "implausible": implausible, "reasoning_error": None}
+    except Exception as e:
+        return {**base, "survivors": routes, "implausible": [], "reasoning_error": str(e)}
