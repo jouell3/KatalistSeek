@@ -113,3 +113,18 @@ def test_ranked_to_dict_leaves_no_claim_objects():
         if isinstance(o, dict): [_no_claims(v) for v in o.values()]
         if isinstance(o, list): [_no_claims(v) for v in o]
     _no_claims(d)
+
+
+def test_discovery_to_dict_serializes_grid_claims():
+    from katalistseek.serialize import discovery_to_dict
+    from katalistseek.provenance import Claim, Provenance
+    grid = [{"analog": Claim("A9", "grounded", Provenance("COCONUT", "A9", "u/A9", "t")),
+             "analog_smiles": "c1ccccc1", "analog_name": "a", "core_fraction": 0.8,
+             "delta": {"summary": "s"}, "oligomer": {"drop": False, "reason": None,
+             "size_ratio": 1.1, "core_repeats": 1}, "grounded": False, "chebi_ids": []}]
+    out = discovery_to_dict({"target": "x", "routes": [], "substrate_only": [], "grid": grid,
+                             "refused": False, "message": "m"})
+    entry = out["grid"][0]
+    assert entry["analog"] == {"value": "A9", "label": "grounded",
+        "provenance": {"source": "COCONUT", "record_id": "A9", "url": "u/A9", "retrieved_at": "t"}}
+    assert entry["grounded"] is False and entry["oligomer"]["drop"] is False   # plain dicts, no Claim leak

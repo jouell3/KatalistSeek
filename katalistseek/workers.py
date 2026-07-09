@@ -97,6 +97,7 @@ def discovery_reason_worker(handle, target, backend, max_analogues) -> None:
         fetched = discover_routes(target, max_analogues=max_analogues)
         routes = fetched.get("routes", [])
         base = {"target": target, "substrate_only": fetched.get("substrate_only", []),
+                "grid": fetched.get("grid", []),
                 "refused": fetched.get("refused", False), "message": fetched.get("message", "")}
         triaged = triage_routes(routes, target, llm=llm)
         survivors = [r for r in triaged if r.get("survivor")]
@@ -115,7 +116,7 @@ def discovery_reason_worker(handle, target, backend, max_analogues) -> None:
         handle.set_progress(3, 3)
     except Exception as e:
         if base is None:
-            base = {"target": target, "substrate_only": [], "refused": False, "message": ""}
+            base = {"target": target, "substrate_only": [], "grid": [], "refused": False, "message": ""}
         handle.set_result(discovery_to_dict({**base, "survivors": routes, "implausible": [],
                                              "reasoning_error": str(e)}))
         handle.set_progress(3, 3)
