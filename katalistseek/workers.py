@@ -6,7 +6,7 @@ import dataclasses
 import time
 from .clients import blast
 from .core.analogues import fetch_analogues, classify_analogues
-from .core.discovery import discover_routes, triage_routes, transfer_feasibility, rank_route_reactions, split_route_by_relevance
+from .core.discovery import discover_routes, run_one_route, classify_and_reason
 from .core.pocket import resolve_representative_pockets
 from .core.relevance import rank_candidates
 from .model import make_llm
@@ -77,6 +77,34 @@ def rank_worker(handle, result, backend) -> None:
     handle.set_progress(1, 1)
 
 
+def discovery_run_one_worker(handle, target, backend, entry) -> None:
+    """On-demand: fetch + reason ONE grid candidate and sort it into a processed bucket
+    (survivors / possible_no_rhea / implausible), or leave it in the grid if the analog is
+    ungroundable or the LLM leaves it unjudged. `entry` is a serialized grid entry; its
+    chebi_ids (empty -> None) drive run_one_route's local-first / live-fallback resolution.
+    Fails loud into the handle; never calls st.*."""
+    handle.set_progress(0, 2)
+    empty = {"survivors": [], "possible_no_rhea": [], "implausible": []}
+    try:
+        llm = make_llm(backend=backend)
+        route = run_one_route(entry, target, chebi_ids=(entry.get("chebi_ids") or None))
+        if route is None:                                   # ungroundable — stays in the grid
+            handle.set_result(discovery_to_dict({**empty, "grid": [entry],
+                                                 "reasoning_error": None, "message": "ungroundable — no reaction found"}))
+            handle.set_progress(2, 2)
+            return
+        handle.set_progress(1, 2)
+        routes = [route] if route.get("producing") else []
+        substrate_only = [] if route.get("producing") else [route]
+        r = classify_and_reason(routes, substrate_only, [], target, llm=llm)
+        handle.set_result(discovery_to_dict({**r, "reasoning_error": None}))
+        handle.set_progress(2, 2)
+    except Exception as e:
+        handle.set_result(discovery_to_dict({**empty, "grid": [entry],
+                                             "reasoning_error": str(e), "message": "run failed — retry"}))
+        handle.set_progress(2, 2)
+
+
 def discovery_fetch_worker(handle, target, max_analogues) -> None:
     """FETCH job (free): analog bridge, no reasoning. Stores serialized routes."""
     handle.set_progress(0, 1)
@@ -87,36 +115,30 @@ def discovery_fetch_worker(handle, target, max_analogues) -> None:
 
 def discovery_reason_worker(handle, target, backend, max_analogues) -> None:
     """REASON job (gated): re-derive raw routes (no Claim objects cross session_state), then
-    Stage-1 triage and Stage-2 transfer on survivors. Progressive. Fails loud into
-    reasoning_error; never raises out of the thread."""
-    handle.set_progress(0, 3)
-    routes = []
-    base = None
+    triage ALL auto analogs into the 3 processed buckets (survivors / possible_no_rhea /
+    implausible) with structural transfer on bucket 1, routing unjudged analogs into the grid.
+    Fails loud into reasoning_error; never raises out of the thread."""
+    handle.set_progress(0, 2)
+    fetched, base = None, None
+    empty = {"survivors": [], "possible_no_rhea": [], "implausible": []}
     try:
         llm = make_llm(backend=backend)
         fetched = discover_routes(target, max_analogues=max_analogues)
-        routes = fetched.get("routes", [])
-        base = {"target": target, "substrate_only": fetched.get("substrate_only", []),
-                "grid": fetched.get("grid", []),
-                "refused": fetched.get("refused", False), "message": fetched.get("message", "")}
-        triaged = triage_routes(routes, target, llm=llm)
-        survivors = [r for r in triaged if r.get("survivor")]
-        implausible = [r for r in triaged if not r.get("survivor")]
-        handle.set_result(discovery_to_dict({**base, "survivors": survivors,
-                                             "implausible": implausible, "reasoning_error": None}))
-        handle.set_progress(1, 3)
-        survivors = rank_route_reactions(survivors, target, llm=llm)
-        for r in survivors:
-            split_route_by_relevance(r)
-        handle.set_progress(2, 3)
-        survivors = transfer_feasibility(survivors, target, llm=llm)
-        relevance_error = next((r.get("relevance_error") for r in survivors if r.get("relevance_error")), None)
-        handle.set_result(discovery_to_dict({**base, "survivors": survivors, "implausible": implausible,
-                                             "reasoning_error": None, "relevance_error": relevance_error}))
-        handle.set_progress(3, 3)
+        base = {"target": target, "refused": fetched.get("refused", False),
+                "message": fetched.get("message", "")}
+        if fetched.get("refused"):
+            handle.set_result(discovery_to_dict({**base, **empty, "grid": fetched.get("grid", []),
+                                                 "reasoning_error": None, "relevance_error": None}))
+        else:
+            handle.set_progress(1, 2)
+            r = classify_and_reason(fetched.get("routes", []), fetched.get("substrate_only", []),
+                                    fetched.get("grid", []), target, llm=llm)
+            handle.set_result(discovery_to_dict({**base, **r, "reasoning_error": None}))
+        handle.set_progress(2, 2)
     except Exception as e:
-        if base is None:
-            base = {"target": target, "substrate_only": [], "grid": [], "refused": False, "message": ""}
-        handle.set_result(discovery_to_dict({**base, "survivors": routes, "implausible": [],
-                                             "reasoning_error": str(e)}))
+        f = fetched or {}
+        base = base or {"target": target, "refused": False, "message": ""}
+        grid = list(f.get("grid", [])) + list(f.get("routes", [])) + list(f.get("substrate_only", []))
+        handle.set_result(discovery_to_dict({**base, **empty, "grid": grid, "reasoning_error": str(e)}))
+        handle.set_progress(2, 2)
         handle.set_progress(3, 3)

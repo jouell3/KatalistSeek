@@ -1,0 +1,153 @@
+import pytest
+from streamlit.testing.v1 import AppTest
+from katalistseek import ui_jobs as _uij
+
+
+@pytest.fixture(autouse=True)
+def _clear_jobs():
+    # AppTest runs all share session_id "default"; the ui_jobs registry is a module global,
+    # so jobs from one test would leak into the next. Clear before and after each test.
+    _uij._JOBS.clear()
+    yield
+    _uij._JOBS.clear()
+
+
+def _seeded_app(fetch_result):
+    """Run the discovery view headlessly with a seeded fetch job + target."""
+    def script():
+        import types
+        import streamlit as st
+        from katalistseek import ui_jobs
+        # seed target + a completed fetch job in the module-global registry.
+        # dossier_raw["smiles"] is a Claim-like object (has .value), matching how
+        # header.py populates it and how render() reads raw["smiles"].value.
+        st.session_state["dossier_raw"] = {"smiles": types.SimpleNamespace(value="Oc1ccc(cc1)C1CC(=O)c2c(O)cc(O)cc2O1")}
+        ui_jobs._JOBS[(ui_jobs.session_id(), "discovery_fetch")] = {
+            "status": "done", "target": "Oc1ccc(cc1)C1CC(=O)c2c(O)cc(O)cc2O1",
+            "result": st.session_state["_fetch"], "progress": {"done": 1, "total": 1}, "error": None}
+        from katalistseek.views import discovery
+        discovery.render()
+    at = AppTest.from_function(script)
+    at.session_state["_fetch"] = fetch_result
+    return at.run()
+
+
+def _route(cid="A1", producing=True):
+    # verdict carries feasible/confidence/rationale/pocket_features/reasoning — the
+    # required fields real serialized discovery data always includes (see model.py /
+    # test_discovery.py). The flow-card body reads them, so the fixture must supply them.
+    r = {"analog": {"value": cid, "label": "grounded", "provenance": {"url": "u"}},
+         "analog_smiles": "c1ccccc1", "analog_name": cid, "core_fraction": 0.9,
+         "delta": {"summary": "s", "mcs_smarts": "", "analogue_only": ["O"], "target_only": []},
+         "producing": [{"rhea_id": "RHEA:9"}] if producing else [], "candidates": [],
+         "classes": [{"verdict": {"feasible": "plausible", "confidence": "high",
+                                  "rationale": "room", "pocket_features": "cleft",
+                                  "reasoning": {"model": "stub"}},
+                      "ec": "5.5.1.6", "members": []}],
+         "demoted_classes": []}
+    return r
+
+
+def test_processed_banner_renders_without_error_and_shows_name():
+    at = _seeded_app({"routes": [_route("naringenin")], "substrate_only": [], "grid": [],
+                      "refused": False, "message": "1 auto route"})
+    assert not at.exception
+    text = " ".join(el.value for el in at.markdown) + " ".join(str(e.label) for e in at.expander)
+    assert "naringenin" in text          # the per-molecule banner is present by name
+
+
+def _grid_entry(cid, smiles="c1ccccc1"):
+    return {"analog": {"value": cid, "label": "grounded", "provenance": {"url": "u"}},
+            "analog_smiles": smiles, "analog_name": cid, "core_fraction": 0.7,
+            "delta": {"analogue_only": [], "target_only": ["O"], "mcs_smarts": ""},
+            "oligomer": {"drop": False}, "grounded": False, "chebi_ids": []}
+
+
+def test_grid_renders_tiles_and_show_count_caption():
+    grid = [_grid_entry(f"cand{i}") for i in range(8)]
+    at = _seeded_app({"routes": [], "substrate_only": [], "grid": grid,
+                      "refused": False, "message": "8 in grid"})
+    assert not at.exception
+    blob = " ".join(el.value for el in at.markdown) + " ".join(el.value for el in at.caption)
+    assert "cand0" in blob                      # first tile rendered
+    assert "of 8" in blob                        # "showing N of 8" caption present
+
+
+def _seeded_app_reasoned(reason_result):
+    """Run the discovery view with a completed fetch AND reason job seeded."""
+    def script():
+        import types
+        import streamlit as st
+        from katalistseek import ui_jobs
+        tgt = "Oc1ccc(cc1)C1CC(=O)c2c(O)cc(O)cc2O1"
+        st.session_state["dossier_raw"] = {"smiles": types.SimpleNamespace(value=tgt)}
+        sid = ui_jobs.session_id()
+        ui_jobs._JOBS[(sid, "discovery_fetch")] = {
+            "status": "done", "target": tgt,
+            "result": {"routes": [], "substrate_only": [], "grid": [], "refused": False, "message": "m"},
+            "progress": {"done": 1, "total": 1}, "error": None}
+        ui_jobs._JOBS[(sid, "discovery_reason")] = {
+            "status": "done", "target": tgt, "result": st.session_state["_reason"],
+            "progress": {"done": 2, "total": 2}, "error": None}
+        from katalistseek.views import discovery
+        discovery.render()
+    at = AppTest.from_function(script)
+    at.session_state["_reason"] = reason_result
+    return at.run()
+
+
+def test_reasoned_view_shows_three_labelled_buckets():
+    reason = {
+        "target": "x", "refused": False, "message": "m", "reasoning_error": None, "relevance_error": None,
+        "survivors": [_route("ENZ", producing=True)],
+        "possible_no_rhea": [dict(_route("POSS", producing=False),
+                                  transformation={"reaction_class": "reduction"}, classes=[])],
+        "implausible": [dict(_route("IMP", producing=True),
+                             transformation={"reaction_class": "polymerization"}, classes=[])],
+        "grid": [_grid_entry("G1")]}
+    at = _seeded_app_reasoned(reason)
+    assert not at.exception
+    subs = " ".join(el.value for el in at.subheader)
+    exps = " ".join(str(e.label) for e in at.expander)
+    assert "Identified enzymatic reaction" in subs
+    assert "Possible reaction" in subs
+    assert "Impossible chemical reaction" in subs
+    assert "Other candidates" in subs                        # grid still present
+    assert "ENZ" in exps and "POSS" in exps and "IMP" in exps  # each bucket's molecule banner rendered
+
+
+def test_ondemand_run_promotes_grid_candidate_into_bucket():
+    # A done discovery_run:: job returns a survivor -> the candidate is promoted into bucket 1
+    # and removed from the grid (even with no main reason job present).
+    grid_entry = _grid_entry("PROMO", smiles="CCO")
+    promo = dict(_route("PROMO", producing=True), analog_smiles="CCO")
+
+    def script():
+        import types
+        import streamlit as st
+        from katalistseek import ui_jobs
+        tgt = "Oc1ccc(cc1)C1CC(=O)c2c(O)cc(O)cc2O1"
+        st.session_state["dossier_raw"] = {"smiles": types.SimpleNamespace(value=tgt)}
+        sid = ui_jobs.session_id()
+        ui_jobs._JOBS[(sid, "discovery_fetch")] = {
+            "status": "done", "target": tgt,
+            "result": {"routes": [], "substrate_only": [], "grid": [st.session_state["_grid"]],
+                       "refused": False, "message": "m"},
+            "progress": {"done": 1, "total": 1}, "error": None}
+        ui_jobs._JOBS[(sid, "discovery_run::CCO")] = {
+            "status": "done", "target": "CCO",
+            "result": {"survivors": [st.session_state["_promo"]], "possible_no_rhea": [],
+                       "implausible": [], "grid": []},
+            "progress": {"done": 2, "total": 2}, "error": None}
+        from katalistseek.views import discovery
+        discovery.render()
+    at = AppTest.from_function(script)
+    at.session_state["_grid"] = grid_entry
+    at.session_state["_promo"] = promo
+    at = at.run()
+    assert not at.exception
+    subs = " ".join(el.value for el in at.subheader)
+    exps = " ".join(str(e.label) for e in at.expander)
+    assert "Identified enzymatic reaction" in subs      # bucket shown purely from an on-demand promotion
+    assert "PROMO" in exps                               # promoted molecule banner present
+    assert "Other candidates" not in subs                # promoted -> removed from the grid (grid now empty)

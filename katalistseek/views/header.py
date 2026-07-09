@@ -25,8 +25,11 @@ def render():
         st.session_state["_last_backend"] = backend
     st.toggle("Auto-run discovery reasoning on Run", key="discovery_auto")
     st.toggle("Auto-rank candidates by relevance on Run", key="rank_auto")
-    st.session_state["max_analogues"] = st.slider("Max analogues to classify", 5, 100,
-                                                  st.session_state.get("max_analogues", 15))
+    # Discovery auto-processes the top-10 grounded analogs and grids the rest, so the old
+    # "max analogues" slider is gone. This fixed listing breadth is the total pulled from
+    # COCONUT (≈10 auto-processed + the remainder in the "Other candidates" grid); bump it
+    # for a richer grid.
+    st.session_state["max_analogues"] = 25
 
     if run and name.strip():
         st.session_state["target_name"] = name.strip()

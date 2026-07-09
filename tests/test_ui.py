@@ -78,3 +78,29 @@ def test_transfer_feasibility_badge_covers_enums_and_unknown():
         assert label and color.startswith("#")
     label, color = transfer_feasibility_badge("weird")
     assert label and color.startswith("#")
+
+
+from katalistseek.ui import size_delta_label, headline_verdict, grounded_badge_text
+
+
+def test_size_delta_label_gains_and_losses():
+    # target adds one O; analog has an extra C removed going analog->target
+    assert size_delta_label({"target_only": ["O"], "analogue_only": []}) == "+1 O"
+    assert size_delta_label({"target_only": [], "analogue_only": ["O"]}) == "-1 O"
+    assert size_delta_label({"target_only": ["O", "O"], "analogue_only": ["C"]}) == "+2 O -1 C"
+    assert size_delta_label({"target_only": [], "analogue_only": []}) == "no heavy-atom change"
+
+
+def test_headline_verdict_picks_best_and_colors():
+    route = {"classes": [
+        {"verdict": {"feasible": "unlikely", "confidence": "low"}},
+        {"verdict": {"feasible": "plausible", "confidence": "high"}}]}
+    assert headline_verdict(route) == ("plausible/high", "green")
+    assert headline_verdict({"classes": [{"verdict": {"feasible": "uncertain", "confidence": "medium"}}]}) == ("uncertain/medium", "orange")
+    assert headline_verdict({"classes": []}) == ("no verdict", "gray")
+    assert headline_verdict({}) == ("pending", "gray")
+
+
+def test_grounded_badge_text():
+    assert grounded_badge_text({"producing": [{"rhea_id": "RHEA:1"}]}) == ("grounded", "green")
+    assert grounded_badge_text({"producing": []}) == ("no producing reaction", "orange")
