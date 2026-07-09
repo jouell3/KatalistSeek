@@ -60,3 +60,46 @@ def test_grid_renders_tiles_and_show_count_caption():
     blob = " ".join(el.value for el in at.markdown) + " ".join(el.value for el in at.caption)
     assert "cand0" in blob                      # first tile rendered
     assert "of 8" in blob                        # "showing N of 8" caption present
+
+
+def _seeded_app_reasoned(reason_result):
+    """Run the discovery view with a completed fetch AND reason job seeded."""
+    def script():
+        import types
+        import streamlit as st
+        from katalistseek import ui_jobs
+        tgt = "Oc1ccc(cc1)C1CC(=O)c2c(O)cc(O)cc2O1"
+        st.session_state["dossier_raw"] = {"smiles": types.SimpleNamespace(value=tgt)}
+        sid = ui_jobs.session_id()
+        ui_jobs._JOBS[(sid, "discovery_fetch")] = {
+            "status": "done", "target": tgt,
+            "result": {"routes": [], "substrate_only": [], "grid": [], "refused": False, "message": "m"},
+            "progress": {"done": 1, "total": 1}, "error": None}
+        ui_jobs._JOBS[(sid, "discovery_reason")] = {
+            "status": "done", "target": tgt, "result": st.session_state["_reason"],
+            "progress": {"done": 2, "total": 2}, "error": None}
+        from katalistseek.views import discovery
+        discovery.render()
+    at = AppTest.from_function(script)
+    at.session_state["_reason"] = reason_result
+    return at.run()
+
+
+def test_reasoned_view_shows_three_labelled_buckets():
+    reason = {
+        "target": "x", "refused": False, "message": "m", "reasoning_error": None, "relevance_error": None,
+        "survivors": [_route("ENZ", producing=True)],
+        "possible_no_rhea": [dict(_route("POSS", producing=False),
+                                  transformation={"reaction_class": "reduction"}, classes=[])],
+        "implausible": [dict(_route("IMP", producing=True),
+                             transformation={"reaction_class": "polymerization"}, classes=[])],
+        "grid": [_grid_entry("G1")]}
+    at = _seeded_app_reasoned(reason)
+    assert not at.exception
+    subs = " ".join(el.value for el in at.subheader)
+    exps = " ".join(str(e.label) for e in at.expander)
+    assert "Identified enzymatic reaction" in subs
+    assert "Possible reaction" in subs
+    assert "Impossible chemical reaction" in subs
+    assert "Other candidates" in subs                        # grid still present
+    assert "ENZ" in exps and "POSS" in exps and "IMP" in exps  # each bucket's molecule banner rendered

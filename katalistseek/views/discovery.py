@@ -49,15 +49,63 @@ def _flow_card(route, target_smiles):
             st.caption(c.get("note", "not pursued for substrate-fit"))
 
 
-def _processed_banner(route, target_smiles, *, reasoned):
-    from ..ui import size_delta_label, headline_verdict, grounded_badge_text
+def _processed_banner(route, target_smiles, *, headline):
+    """One foldable per-molecule banner. `headline` is a (text, color) the caller picks per
+    bucket (transfer verdict / 'possible' / 'impossible' / 'pending')."""
+    from ..ui import size_delta_label, grounded_badge_text
     name = route.get("analog_name") or route.get("analog", {}).get("value", "?")
     gtext, gcolor = grounded_badge_text(route)
-    vtext, vcolor = headline_verdict(route) if reasoned else ("pending", "gray")
+    htext, hcolor = headline
     label = (f"**{name}** · sim {route.get('core_fraction', 0):.0%} · Δ {size_delta_label(route.get('delta') or {})}"
-             f" · :{gcolor}[{gtext}] · :{vcolor}[{vtext}]")
+             f" · :{gcolor}[{gtext}] · :{hcolor}[{htext}]")
     with st.expander(label, expanded=False):
         _flow_card(route, target_smiles)
+
+
+def _possible_headline(route):
+    """Bucket 2 headline: the LLM-certified chemistry class, no enzyme."""
+    rc = (route.get("transformation") or {}).get("reaction_class")
+    return (f"possible · {rc}" if rc else "chemically possible", "orange")
+
+
+def _bucket(title, routes, target_smiles, headline_fn):
+    """Render a labelled processed bucket (heading + banners) only when it has members."""
+    if not routes:
+        return
+    st.subheader(title)
+    for route in routes:
+        _processed_banner(route, target_smiles, headline=headline_fn(route))
+
+
+def _render_grid(grid):
+    """The 'Other candidates' grid: tiles + a narrow show-N dropdown + per-tile Run."""
+    if not grid:
+        return
+    head_col, show_col = st.columns([4, 1])
+    with head_col:
+        st.subheader("Other candidates")
+    with show_col:
+        options = [5, 10, 15, 20, "all"]
+        choice = st.selectbox("show", options, index=0, key="grid_show_n")  # narrow column keeps it from stretching
+    st.caption("Not resolved into a bucket above — click Run to fetch + reason a candidate on demand.")
+    n = len(grid) if choice == "all" else min(int(choice), len(grid))
+    st.caption(f"showing {n} of {len(grid)}")
+    cols_per_row = 5
+    shown = grid[:n]
+    for i in range(0, len(shown), cols_per_row):
+        row = st.columns(cols_per_row)
+        for col, entry in zip(row, shown[i:i + cols_per_row]):
+            with col, st.container(border=True):
+                img = draw_molecule(entry["analog_smiles"])
+                if img is not None:
+                    st.image(img, width="stretch")
+                name = entry.get("analog_name") or (entry.get("analog") or {}).get("value", "?")
+                st.caption(f"**{name}**")
+                st.caption(f"sim {entry.get('core_fraction', 0):.0%} · Δ {size_delta_label(entry.get('delta') or {})}")
+                key_id = (entry.get("analog") or {}).get("value", entry["analog_smiles"])
+                if st.button("Run", key=f"run_{key_id}_{entry['analog_smiles']}", width="stretch"):
+                    st.session_state["discovery_run_pending"] = entry["analog_smiles"]
+                    st.rerun()
 
 
 def render():
@@ -106,50 +154,23 @@ def render():
     if fres.get("message"):
         st.caption(fres["message"])
 
-    survivors = result.get("survivors") if reasoned else fres.get("routes", [])
-    st.subheader("Processed — auto top matches")
-    for route in (survivors or []):
-        _processed_banner(route, target, reasoned=reasoned)
-    for aside in (result.get("substrate_only") if reasoned else fres.get("substrate_only", [])) or []:
-        _processed_banner(aside, target, reasoned=reasoned)
-
     grid = (result.get("grid") if reasoned else fres.get("grid", [])) or []
-    if grid:
-        head_col, show_col = st.columns([4, 1])
-        with head_col:
-            st.subheader("Other candidates")
-        with show_col:
-            options = [5, 10, 15, 20, "all"]
-            choice = st.selectbox("show", options, index=0, key="grid_show_n")  # narrow column keeps it from stretching
-        st.caption("Click Run on any candidate to fetch + reason its full pathway.")
-        n = len(grid) if choice == "all" else min(int(choice), len(grid))
-        st.caption(f"showing {n} of {len(grid)}")
-        cols_per_row = 5
-        shown = grid[:n]
-        for i in range(0, len(shown), cols_per_row):
-            row = st.columns(cols_per_row)
-            for col, entry in zip(row, shown[i:i + cols_per_row]):
-                with col, st.container(border=True):
-                    img = draw_molecule(entry["analog_smiles"])
-                    if img is not None:
-                        st.image(img, width="stretch")
-                    st.caption(f"**{entry.get('analog_name') or entry['analog']['value']}**")
-                    st.caption(f"sim {entry.get('core_fraction', 0):.0%} · Δ {size_delta_label(entry.get('delta') or {})}")
-                    if st.button("Run", key=f"run_{entry['analog']['value']}_{entry['analog_smiles']}", width="stretch"):
-                        st.session_state["discovery_run_pending"] = entry["analog_smiles"]
-                        st.rerun()
-
     if reasoned:
-        for route in result.get("implausible", []) or []:
-            with st.expander(f"chemistry-implausible: {route.get('analog',{}).get('value','?')} "
-                             f"({(route.get('transformation') or {}).get('reaction_class','?')})"):
-                st.caption("no plausible one-step route — not pursued")
-                # Draw it anyway (Δ highlighted) so a trained eye can judge the structure.
-                delta = route.get("delta") or {}
-                hi = delta_highlight_atoms(route.get("analog_smiles", ""), delta.get("mcs_smarts", ""))
-                img = draw_molecule_highlighted(route.get("analog_smiles", ""), hi)
-                if img is not None:
-                    st.image(img, caption=f"analog: {route.get('analog_name') or route.get('analog', {}).get('value', '?')} — Δ highlighted")
+        from ..ui import headline_verdict
+        # Three trustworthy buckets; the flow card (with Δ-highlighted structures) is inside each.
+        _bucket("Identified enzymatic reaction", result.get("survivors") or [], target, headline_verdict)
+        _bucket("Possible reaction — not documented in Rhea", result.get("possible_no_rhea") or [], target,
+                _possible_headline)
+        _bucket("Impossible chemical reaction", result.get("implausible") or [], target,
+                lambda r: ("impossible one-step", "red"))
+    else:
+        pending = (fres.get("routes") or []) + (fres.get("substrate_only") or [])
+        if pending:
+            st.subheader("Processed — reasoning pending")
+            for route in pending:
+                _processed_banner(route, target, headline=("pending", "gray"))
+
+    _render_grid(grid)
 
     running = (fetch["status"] == "running") or (reason and reason["status"] == "running")
     if running:
