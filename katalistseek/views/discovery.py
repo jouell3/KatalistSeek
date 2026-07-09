@@ -115,10 +115,13 @@ def render():
 
     grid = (result.get("grid") if reasoned else fres.get("grid", [])) or []
     if grid:
-        st.subheader("Other candidates")
+        head_col, show_col = st.columns([4, 1])
+        with head_col:
+            st.subheader("Other candidates")
+        with show_col:
+            options = [5, 10, 15, 20, "all"]
+            choice = st.selectbox("show", options, index=0, key="grid_show_n")  # narrow column keeps it from stretching
         st.caption("Click Run on any candidate to fetch + reason its full pathway.")
-        options = [5, 10, 15, 20, "all"]
-        choice = st.selectbox("show", options, index=0, key="grid_show_n")
         n = len(grid) if choice == "all" else min(int(choice), len(grid))
         st.caption(f"showing {n} of {len(grid)}")
         cols_per_row = 5
@@ -141,6 +144,12 @@ def render():
             with st.expander(f"chemistry-implausible: {route.get('analog',{}).get('value','?')} "
                              f"({(route.get('transformation') or {}).get('reaction_class','?')})"):
                 st.caption("no plausible one-step route — not pursued")
+                # Draw it anyway (Δ highlighted) so a trained eye can judge the structure.
+                delta = route.get("delta") or {}
+                hi = delta_highlight_atoms(route.get("analog_smiles", ""), delta.get("mcs_smarts", ""))
+                img = draw_molecule_highlighted(route.get("analog_smiles", ""), hi)
+                if img is not None:
+                    st.image(img, caption=f"analog: {route.get('analog_name') or route.get('analog', {}).get('value', '?')} — Δ highlighted")
 
     running = (fetch["status"] == "running") or (reason and reason["status"] == "running")
     if running:
