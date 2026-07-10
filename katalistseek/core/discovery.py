@@ -284,7 +284,7 @@ def transfer_feasibility(survivors, target_smiles, *, llm, client=None, resolver
         for c in classes:
             sub = c.get("substrate")
             if not sub:
-                continue
+                continue   # invariant: substrate-unresolvable => no reaction_compat => falls to the honest-note elif below
             sA = reaction_centre_overlap(sub["smiles"], r["analog_smiles"], target_smiles)
             sB = delta_direction_peak(sub["smiles"], r["analog_smiles"], target_smiles)
             verdict = compat(llm, sub["smiles"], r["analog_smiles"], target_smiles,
