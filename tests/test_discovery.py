@@ -636,30 +636,32 @@ def test_reaction_compatibility_prompt_reads_rearrangement_and_removes_o_for_chi
 
 # --- Task 4: wire the reaction-compatibility pass into transfer_feasibility ---
 
-def _incompatible_resolver(llm, substrate_smiles, analog_smiles, target_smiles):
-    return {"compatible": "incompatible", "confidence": "high", "rationale": "reaction strips the exact feature the target needs"}
-
-
-def test_transfer_demotes_incompatible_class_no_pocket_llm(monkeypatch):
+def test_transfer_demotes_on_signal_verdict_not_llm(monkeypatch):
+    # The GATE is the deterministic signals, not the LLM. Signals fire (overlap) -> demote,
+    # even though the advisory LLM says compatible; the pocket LLM is never reached.
     monkeypatch.setattr(_D, "resolve_representative_pockets", _fake_resolver)
     monkeypatch.setattr(_D, "resolve_native_substrate", _fake_substrate)
+    monkeypatch.setattr(_D, "reaction_centre_overlap", lambda s, a, t: {"overlap": True})
+    monkeypatch.setattr(_D, "delta_direction_peak", lambda s, a, t: {"peak": False})
     calls = {"pocket_llm": 0}
     class _NoCallLLM(_TransferLLM):
         def respond(self, *a, **k):
             calls["pocket_llm"] += 1
             return super().respond(*a, **k)
     out = _D.transfer_feasibility([_survivor_with_candidates()], "Oc1ccccc1",
-                                  llm=_NoCallLLM([]), index={}, compat_resolver=_incompatible_resolver)
+                                  llm=_NoCallLLM([]), index={}, compat_resolver=_compatible_resolver)
     c = out[0]["classes"][0]
     assert c["verdict"] is None
-    assert c["note"].startswith("reaction-incompatible:")
-    assert "reaction strips the exact feature the target needs" in c["note"]
-    assert calls["pocket_llm"] == 0                                # incompatible -> pocket LLM never called
+    assert c["note"].startswith("reaction-incompatible")
+    assert calls["pocket_llm"] == 0                                # demoted before pocket reasoning
+    assert c["reaction_compat"]["disagrees"] is True              # LLM (compatible) vs signals (incompatible)
 
 
 def test_transfer_compatible_class_proceeds_to_pocket_reasoning(monkeypatch):
     monkeypatch.setattr(_D, "resolve_representative_pockets", _fake_resolver)
     monkeypatch.setattr(_D, "resolve_native_substrate", _fake_substrate)
+    monkeypatch.setattr(_D, "reaction_centre_overlap", lambda s, a, t: {"overlap": False})
+    monkeypatch.setattr(_D, "delta_direction_peak", lambda s, a, t: {"peak": False})
     llm = _TransferLLM([{"index": 0, "feasible": "plausible", "confidence": "medium",
                          "rationale": "pocket has room", "pocket_features": "roomy hydrophobic cleft"}])
     out = _D.transfer_feasibility([_survivor_with_candidates()], "Oc1ccccc1",

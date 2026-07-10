@@ -324,6 +324,18 @@ def _compat_for_class(substrate_smiles, analog_smiles, target_smiles, *, compat,
     return {**verdict, "signals": signals, "signal_verdict": signal_verdict, "disagrees": disagrees}
 
 
+def _signal_demotion_note(signals):
+    """Deterministic, human-readable reason the signals gate demoted a class (the LLM does not
+    drive this — its verdict is advisory)."""
+    reasons = []
+    if signals.get("reaction_centre_overlap"):
+        reasons.append("the target's difference lies on the part of the molecule the reaction acts on")
+    if signals.get("delta_direction_peak"):
+        reasons.append("substrate→analog and analog→target both add mass (size-direction conflict)")
+    why = "; ".join(reasons) or "the deterministic reaction-compatibility signals fired"
+    return f"reaction-incompatible (deterministic): {why}"
+
+
 def transfer_feasibility(survivors, target_smiles, *, llm, client=None, resolver=None, index=None,
                           compat_resolver=None):
     """Stage 2 — resolve a representative pocket per class for SURVIVORS ONLY, resolve each
@@ -362,7 +374,7 @@ def _reason_one_survivor(r, target_smiles, *, llm, client, index, resolve, compa
             continue   # invariant: substrate-unresolvable => no reaction_compat => falls to the honest-note elif below
         c["reaction_compat"] = _compat_for_class(sub["smiles"], r["analog_smiles"], target_smiles, compat=compat, llm=llm)
     reasoned = [c for c in classes if c.get("substrate")
-                and (c.get("reaction_compat") or {}).get("compatible") != "incompatible"]
+                and (c.get("reaction_compat") or {}).get("signal_verdict") != "incompatible"]
     stamp = {"backend": llm.backend, "model": llm.model, "at": now_iso()}
     try:
         verdicts = _transfer_classes(llm, r["delta"].get("summary", ""), reasoned) if reasoned else {}
@@ -388,9 +400,9 @@ def _reason_one_survivor(r, target_smiles, *, llm, client, index, resolve, compa
             claim=Claim(v["feasible"], "inferred", None), reasoning=dict(stamp))
     for c in classes:
         rc = c.get("reaction_compat") or {}
-        if c.get("substrate") and rc.get("compatible") == "incompatible":
+        if c.get("substrate") and rc.get("signal_verdict") == "incompatible":
             c["verdict"] = None
-            c["note"] = f"reaction-incompatible: {rc.get('rationale', 'enzyme reaction cannot yield the target')}"
+            c["note"] = _signal_demotion_note(rc.get("signals") or {})
         elif not c.get("substrate"):
             c["verdict"] = None
             c["note"] = ("substrate-space fit check unavailable "
