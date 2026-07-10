@@ -182,10 +182,15 @@ _REACTION_COMPAT_SYSTEM = (
     "You are given the three structures and two neutral net-atom-change facts (what the S-to-A reaction "
     "changes, and how T differs from A; a rearrangement with no atoms added or removed is reported as "
     "such). Work out for yourself which part of the molecule the reaction acts on; nothing here tells "
-    "you. Assign a compatibility verdict (compatible, not compatible, or uncertain) and confidence "
-    "(high|medium|low) with a one-line structural rationale. Do NOT name any enzyme, EC, gene, "
-    "accession, or organism. Call assess_reaction_compatibility exactly once.")
+    "you. Fill the tool's `reasoning` field FIRST — work out there which part of the molecule the "
+    "reaction acts on and where T's difference sits — THEN assign a compatibility verdict (compatible, "
+    "not compatible, or uncertain) and confidence (high|medium|low) with a one-line structural "
+    "rationale. Do NOT name any enzyme, EC, gene, accession, or organism. Call "
+    "assess_reaction_compatibility exactly once.")
 _REACTION_COMPAT_MAX_ATTEMPTS = 4
+# Single-verdict call, but headroom for verbose reasoners (Sonnet/Opus write longer rationales
+# than haiku/qwen and would otherwise truncate at stop_reason=max_tokens on large molecules).
+_REACTION_COMPAT_MAX_TOKENS = 8192
 
 
 def reaction_compatibility(llm, substrate_smiles, analog_smiles, target_smiles):
@@ -208,13 +213,14 @@ def reaction_compatibility(llm, substrate_smiles, analog_smiles, target_smiles):
             f"enzyme's one fixed reaction still yields T?")
     for _ in range(_REACTION_COMPAT_MAX_ATTEMPTS):
         resp = llm.respond(_REACTION_COMPAT_SYSTEM, [{"role": "user", "content": user}],
-                           [REACTION_COMPAT_TOOL], max_tokens=1024)
+                           [REACTION_COMPAT_TOOL], max_tokens=_REACTION_COMPAT_MAX_TOKENS,
+                           tool_choice=REACTION_COMPAT_TOOL["name"])
         calls = [b for b in resp["content"] if b.get("type") == "tool_use"]
         if calls:
             inp = calls[0].get("input") or {}
             if inp.get("compatible") in ("compatible", "incompatible", "uncertain") and inp.get("rationale"):
                 return {"compatible": inp["compatible"], "confidence": inp.get("confidence", "low"),
-                        "rationale": inp["rationale"]}
+                        "rationale": inp["rationale"], "reasoning": inp.get("reasoning", "")}
     raise ValueError(f"reaction-compatibility returned no usable call after {_REACTION_COMPAT_MAX_ATTEMPTS} attempts")
 
 
@@ -271,7 +277,8 @@ def _transfer_classes(llm, delta_summary, classes):
     for _ in range(_TRANSFER_MAX_ATTEMPTS):
         resp = llm.respond(_TRANSFER_SYSTEM,
                            [{"role": "user", "content": _transfer_prompt(delta_summary, classes)}],
-                           [TRANSFER_TOOL], max_tokens=min(200 * len(classes) + 1024, 4000))
+                           [TRANSFER_TOOL], max_tokens=min(1500 * len(classes) + 2048, 16000),
+                           tool_choice=TRANSFER_TOOL["name"])
         calls = [b for b in resp["content"] if b.get("type") == "tool_use"]
         if calls:
             raw = (calls[0].get("input") or {}).get("results")
@@ -279,6 +286,34 @@ def _transfer_classes(llm, delta_summary, classes):
             if valid:
                 return valid
     raise ValueError(f"transfer reasoning returned no usable call after {_TRANSFER_MAX_ATTEMPTS} attempts")
+
+
+def _compat_for_class(substrate_smiles, analog_smiles, target_smiles, *, compat, llm):
+    """Deterministic signals + LLM reaction-compat verdict for ONE class, fully isolated. A failed
+    LLM call (truncation / no-usable-call / network) falls back to the free deterministic signals
+    for THIS class only — marked with reasoning_error so the failure stays visible and is never
+    mistaken for a real model verdict — rather than sinking every other class's reasoning."""
+    try:
+        sA = reaction_centre_overlap(substrate_smiles, analog_smiles, target_smiles)["overlap"]
+        sB = delta_direction_peak(substrate_smiles, analog_smiles, target_smiles)["peak"]
+    except Exception:
+        sA = sB = None
+    signals = {"reaction_centre_overlap": sA, "delta_direction_peak": sB}
+    try:
+        verdict = compat(llm, substrate_smiles, analog_smiles, target_smiles)
+    except Exception as e:
+        if sA is None:   # signals also unavailable -> stay honest, do not guess a verdict
+            verdict = {"compatible": "uncertain", "confidence": "low",
+                       "rationale": f"compatibility check unavailable ({type(e).__name__}); "
+                                    "deterministic signals also failed.",
+                       "reasoning_error": str(e)[:200]}
+        else:
+            verdict = {"compatible": "incompatible" if (sA or sB) else "compatible",
+                       "confidence": "low",
+                       "rationale": f"LLM compatibility check unavailable ({type(e).__name__}); "
+                                    "deterministic signals only.",
+                       "reasoning_error": str(e)[:200]}
+    return {**verdict, "signals": signals}
 
 
 def transfer_feasibility(survivors, target_smiles, *, llm, client=None, resolver=None, index=None,
@@ -296,50 +331,63 @@ def transfer_feasibility(survivors, target_smiles, *, llm, client=None, resolver
     if index is None:
         index = load_index() or {}
     for r in survivors:
-        classes = resolve(r.get("candidates_for_transfer", r["candidates"]), client=client)
-        for c in classes:
-            match = _match_for_class(r, c)
-            c["substrate"] = resolve_native_substrate(match, r["analog_smiles"], index) if match else None
-        # --- reaction-compatibility pass (per class, one LLM call each) ---
-        for c in classes:
-            sub = c.get("substrate")
-            if not sub:
-                continue   # invariant: substrate-unresolvable => no reaction_compat => falls to the honest-note elif below
-            sA = reaction_centre_overlap(sub["smiles"], r["analog_smiles"], target_smiles)
-            sB = delta_direction_peak(sub["smiles"], r["analog_smiles"], target_smiles)
-            verdict = compat(llm, sub["smiles"], r["analog_smiles"], target_smiles)
-            c["reaction_compat"] = {**verdict, "signals": {"reaction_centre_overlap": sA["overlap"],
-                                                           "delta_direction_peak": sB["peak"]}}
-        reasoned = [c for c in classes if c.get("substrate")
-                    and (c.get("reaction_compat") or {}).get("compatible") != "incompatible"]
-        stamp = {"backend": llm.backend, "model": llm.model, "at": now_iso()}
-        verdicts = _transfer_classes(llm, r["delta"].get("summary", ""), reasoned) if reasoned else {}
-        for i, c in enumerate(reasoned):
-            v = verdicts.get(i)
-            if v is None:
-                c["verdict"] = None
-                continue
-            sub = c["substrate"]
-            confidence, features = v["confidence"], v.get("pocket_features", "")
-            if getattr(c.get("pocket"), "tier", None) == "none":
-                confidence = "low"
-                features = (features + " — structural reasoning unavailable (no pocket resolved).").strip()
-            c["verdict"] = TransferVerdict(
-                feasible=v["feasible"], confidence=confidence, rationale=v.get("rationale", ""),
-                pocket_features=features, substrate_smiles=sub["smiles"],
-                substrate=Claim(sub["smiles"], "grounded", sub["provenance"]),
-                claim=Claim(v["feasible"], "inferred", None), reasoning=dict(stamp))
-        for c in classes:
-            rc = c.get("reaction_compat") or {}
-            if c.get("substrate") and rc.get("compatible") == "incompatible":
-                c["verdict"] = None
-                c["note"] = f"reaction-incompatible: {rc.get('rationale', 'enzyme reaction cannot yield the target')}"
-            elif not c.get("substrate"):
-                c["verdict"] = None
-                c["note"] = ("substrate-space fit check unavailable "
-                             "(native substrate not resolvable to a concrete structure)")
-        r["classes"] = classes
+        try:
+            _reason_one_survivor(r, target_smiles, llm=llm, client=client, index=index,
+                                 resolve=resolve, compat=compat)
+        except Exception as e:
+            # Last-resort per-survivor guard: pocket/substrate resolution or an unforeseen error
+            # must not sink the other survivors (or the whole molecule). Record it, keep going.
+            r.setdefault("classes", [])
+            r["transfer_error"] = f"{type(e).__name__}: {str(e)[:200]}"
     return survivors
+
+
+def _reason_one_survivor(r, target_smiles, *, llm, client, index, resolve, compat):
+    classes = resolve(r.get("candidates_for_transfer", r["candidates"]), client=client)
+    for c in classes:
+        match = _match_for_class(r, c)
+        c["substrate"] = resolve_native_substrate(match, r["analog_smiles"], index) if match else None
+    # --- reaction-compatibility pass (per class, one LLM call each; each call isolated) ---
+    for c in classes:
+        sub = c.get("substrate")
+        if not sub:
+            continue   # invariant: substrate-unresolvable => no reaction_compat => falls to the honest-note elif below
+        c["reaction_compat"] = _compat_for_class(sub["smiles"], r["analog_smiles"], target_smiles, compat=compat, llm=llm)
+    reasoned = [c for c in classes if c.get("substrate")
+                and (c.get("reaction_compat") or {}).get("compatible") != "incompatible"]
+    stamp = {"backend": llm.backend, "model": llm.model, "at": now_iso()}
+    try:
+        verdicts = _transfer_classes(llm, r["delta"].get("summary", ""), reasoned) if reasoned else {}
+    except Exception as e:
+        # The batched pocket-transfer call failing must not discard the per-class compat verdicts
+        # already computed above; drop only the transfer verdicts (each class -> verdict None).
+        verdicts = {}
+        r["transfer_error"] = f"{type(e).__name__}: {str(e)[:200]}"
+    for i, c in enumerate(reasoned):
+        v = verdicts.get(i)
+        if v is None:
+            c["verdict"] = None
+            continue
+        sub = c["substrate"]
+        confidence, features = v["confidence"], v.get("pocket_features", "")
+        if getattr(c.get("pocket"), "tier", None) == "none":
+            confidence = "low"
+            features = (features + " — structural reasoning unavailable (no pocket resolved).").strip()
+        c["verdict"] = TransferVerdict(
+            feasible=v["feasible"], confidence=confidence, rationale=v.get("rationale", ""),
+            pocket_features=features, substrate_smiles=sub["smiles"],
+            substrate=Claim(sub["smiles"], "grounded", sub["provenance"]),
+            claim=Claim(v["feasible"], "inferred", None), reasoning=dict(stamp))
+    for c in classes:
+        rc = c.get("reaction_compat") or {}
+        if c.get("substrate") and rc.get("compatible") == "incompatible":
+            c["verdict"] = None
+            c["note"] = f"reaction-incompatible: {rc.get('rationale', 'enzyme reaction cannot yield the target')}"
+        elif not c.get("substrate"):
+            c["verdict"] = None
+            c["note"] = ("substrate-space fit check unavailable "
+                         "(native substrate not resolvable to a concrete structure)")
+    r["classes"] = classes
 
 
 _FEASIBLE_RANK = {"plausible": 0, "uncertain": 1, "unlikely": 2}

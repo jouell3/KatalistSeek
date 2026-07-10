@@ -137,6 +137,30 @@ def test_anthropic_passes_effective_max_tokens_to_create():
     assert captured["kw"]["max_tokens"] == 4096
 
 
+def test_anthropic_forces_tool_choice_when_given():
+    """tool_choice=<name> forces the structured call so the model cannot emit a runaway
+    prose preamble before the tool; omitting it leaves the choice free."""
+    captured = {}
+    class _Block:
+        type = "tool_use"; id = "t1"; name = "classify_transformations"
+        input = {"results": []}
+    class _Resp:
+        stop_reason = "tool_use"; content = [_Block()]
+    class _Msgs:
+        def create(self, **kw):
+            captured["kw"] = kw
+            return _Resp()
+    class _SDK:
+        messages = _Msgs()
+    llm = model.AnthropicLLM(model="claude-haiku-4-5-20251001", client=_SDK())
+    llm.respond("s", [{"role": "user", "content": "x"}], [model.CLASSIFY_TOOL],
+                tool_choice="classify_transformations")
+    assert captured["kw"]["tool_choice"] == {"type": "tool", "name": "classify_transformations"}
+    # omitted -> no tool_choice key, model is free to choose
+    llm.respond("s", [{"role": "user", "content": "x"}], [model.CLASSIFY_TOOL])
+    assert "tool_choice" not in captured["kw"]
+
+
 def test_rank_tool_schema_has_no_identifier_field():
     props = model.RANK_TOOL["input_schema"]["properties"]["results"]["items"]["properties"]
     # the ONE RULE: the model cannot emit any identifier

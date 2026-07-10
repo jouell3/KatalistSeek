@@ -35,7 +35,7 @@ def test_analogue_reason_worker_fills_transformations(monkeypatch):
     records = [rec("Oc1ccccc1"), rec("CC=O")]
     class _LLM:
         backend = "ollama"; model = "m"
-        def respond(self, s, m, t, max_tokens=None):
+        def respond(self, s, m, t, max_tokens=None, tool_choice=None):
             return {"stop_reason": "tool_use", "content": [{"type": "tool_use", "name": "classify_transformations",
                 "input": {"results": [{"index": 0, "direction": "either", "reaction_class": "hydroxylation", "rationale": "r", "one_step": True},
                                       {"index": 1, "direction": "either", "reaction_class": "oxidation", "rationale": "r", "one_step": True}]}}]}
@@ -112,12 +112,17 @@ def test_discovery_reason_worker_serializes_and_degrades(monkeypatch):
     monkeypatch.setattr(W, "make_llm", lambda backend=None: _Boom())
     h = _H()
     W.discovery_reason_worker(h, "Oc1ccccc1", "ollama", 15)
-    assert h.result is not None and h.result["reasoning_error"] and "down" in h.result["reasoning_error"]
-    # nothing dropped: on a failed reason pass every auto analog falls back into the grid.
-    assert h.result["product_homologue"] == [] and h.result["substrate_homologue"] == []
-    assert len(h.result["grid"]) == 2                              # original grid entry + the auto route
-    assert all(isinstance(g["analog"], dict) for g in h.result["grid"])   # serialized, no Claim leak
-    assert "grid" in h.result and h.result["grid"][0]["analog"]["value"] == "A9"  # grid threaded through base
+    # Per-call isolation: the transfer pass catches its own failure, so the product homologue is
+    # recovered (via deterministic signals, marked) instead of the molecule degrading into the grid.
+    assert h.result is not None and h.result["reasoning_error"] is None
+    assert len(h.result["product_homologue"]) == 1 and h.result["substrate_homologue"] == []
+    assert len(h.result["grid"]) == 1                             # only the original grid entry
+    assert isinstance(h.result["product_homologue"][0]["analog"], dict)  # serialized, no Claim leak
+    assert isinstance(h.result["grid"][0]["analog"], dict)               # serialized, no Claim leak
+    assert h.result["grid"][0]["analog"]["value"] == "A9"        # grid threaded through base
+    # the recovered class carries the visible failure marker (signal-fallback), not a silent guess
+    rc = h.result["product_homologue"][0]["classes"][0]["reaction_compat"]
+    assert rc["reasoning_error"] == "down"
 
 
 def test_discovery_reason_worker_catches_discover_routes_failure(monkeypatch):

@@ -10,7 +10,7 @@ from .http import post_json
 
 OLLAMA_URL = "http://localhost:11434/api/chat"
 DEFAULT_OLLAMA_MODEL = "qwen3.6:35b"
-DEFAULT_ANTHROPIC_MODEL = "claude-haiku-4-5-20251001"
+DEFAULT_ANTHROPIC_MODEL = "claude-opus-4-8" #"claude-sonnet-5" "claude-haiku-4-5-20251001"
 DEFAULT_OLLAMA_TIMEOUT = 600.0
 
 CLASSIFY_TOOL = {
@@ -118,12 +118,20 @@ REACTION_COMPAT_TOOL = {
     "input_schema": {
         "type": "object",
         "properties": {
+            # reasoning MUST be first: the model generates fields in schema order, so this is its
+            # bounded scratchpad — it works out the reaction site here BEFORE committing to a verdict.
+            # (Forcing the tool with the verdict first makes the model decide blind and fail on hard
+            # cases; leaving it unforced lets the prose preamble run away past max_tokens.)
+            "reasoning": {"type": "string", "description": (
+                "Think step by step FIRST, in a few sentences: which atoms or bond does the reaction "
+                "change when it converts S into A (the reaction site)? Does the way T differs from A "
+                "sit AT that site or away from it? Decide the verdict only after this.")},
             "compatible": {"type": "string", "enum": ["compatible", "incompatible", "uncertain"],
-                           "description": "could this reaction produce the target?"},
+                           "description": "could this reaction produce the target? Decide AFTER reasoning."},
             "confidence": {"type": "string", "enum": ["high", "medium", "low"]},
             "rationale": {"type": "string", "description": "one line, structural; REQUIRED"},
         },
-        "required": ["compatible", "confidence", "rationale"],
+        "required": ["reasoning", "compatible", "confidence", "rationale"],
     },
 }
 
@@ -166,7 +174,10 @@ class OllamaLLM:
                  timeout: float = DEFAULT_OLLAMA_TIMEOUT, client=None, think: bool = False):
         self.model, self.url, self.timeout, self.client, self.think = model, url, timeout, client, think
 
-    def respond(self, system: str, messages: list, tools: list, max_tokens: int | None = None) -> dict:
+    def respond(self, system: str, messages: list, tools: list, max_tokens: int | None = None,
+                tool_choice: str | None = None) -> dict:
+        # tool_choice is accepted for signature parity with AnthropicLLM but ignored: local
+        # models are terse and do not emit a runaway prose preamble before the tool call.
         body = {"model": self.model, "messages": _messages_to_ollama(system, messages),
                 "tools": _tools_to_ollama(tools), "stream": False, "think": self.think}
         if max_tokens is not None:
@@ -183,10 +194,22 @@ class AnthropicLLM:
             client = Anthropic()
         self.client, self.model, self.max_tokens = client, model, max_tokens
 
-    def respond(self, system: str, messages: list, tools: list, max_tokens: int | None = None) -> dict:
+    def respond(self, system: str, messages: list, tools: list, max_tokens: int | None = None,
+                tool_choice: str | None = None) -> dict:
         effective = max_tokens or self.max_tokens
-        resp = self.client.messages.create(model=self.model, max_tokens=effective,
-                                            system=system, messages=messages, tools=tools)
+        # Prompt caching: the system prompt + tool schemas are byte-identical on every call for a
+        # given reasoning step, so mark the static prefix cacheable. Anthropic caches tools+system
+        # up to the marked block, serving them from cache on subsequent molecules/analogues (cheaper
+        # and faster). A cache_control on the system block covers the tools that precede it too.
+        system_blocks = [{"type": "text", "text": system, "cache_control": {"type": "ephemeral"}}]
+        kwargs = dict(model=self.model, max_tokens=effective,
+                      system=system_blocks, messages=messages, tools=tools)
+        if tool_choice is not None:
+            # Force the structured call: the model emits the tool JSON directly with no prose
+            # preamble, which is what otherwise runs away (Sonnet/Opus can ramble thousands of
+            # tokens before calling the tool, truncating at max_tokens on ambiguous cases).
+            kwargs["tool_choice"] = {"type": "tool", "name": tool_choice}
+        resp = self.client.messages.create(**kwargs)
         if resp.stop_reason == "max_tokens":
             raise RuntimeError(
                 f"reasoning truncated at max_tokens={effective}; "

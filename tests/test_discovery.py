@@ -250,7 +250,7 @@ def test_run_discovery_end_to_end_tiers(monkeypatch):
     assert out["product_homologue"][0]["classes"][0]["verdict"].feasible == "plausible"
 
 
-def test_run_discovery_reasoning_failure_degrades(monkeypatch):
+def test_run_discovery_reasoning_failure_recovers_per_call(monkeypatch):
     monkeypatch.setattr(D, "similar_molecules", lambda s, **k: {"analogues": [_analog("A1", "c1ccccc1")], "total": 1, "shown": 1})
     monkeypatch.setattr(D, "resolve_local", _grounded())
     monkeypatch.setattr(D, "run_one_route", lambda e, t, **k: _producing_route("A1"))
@@ -260,10 +260,18 @@ def test_run_discovery_reasoning_failure_degrades(monkeypatch):
         backend = "ollama"; model = "stub"
         def respond(self, *a, **k): raise RuntimeError("llm down")
     out = D.run_discovery("Oc1ccccc1", llm=_Boom())
-    assert out["reasoning_error"] and "llm down" in out["reasoning_error"]
-    # nothing dropped: on a failed reason pass every auto analog falls back to the grid (retry).
-    assert out["product_homologue"] == [] and out["substrate_homologue"] == []
-    assert len(out["grid"]) == 1
+    # Per-call isolation: even a total LLM outage no longer sinks the molecule. Relevance and the
+    # transfer pass each catch their own failure; the product homologue is recovered via the free
+    # deterministic signals, every failure VISIBLY marked (not silently dropped, not silently guessed).
+    assert out["reasoning_error"] is None                                   # transfer recovered -> nothing propagated
+    assert out["relevance_error"] and "llm down" in out["relevance_error"]  # relevance caught its own failure
+    assert len(out["product_homologue"]) == 1                              # recovered, not dumped to the grid
+    assert out["substrate_homologue"] == [] and out["grid"] == []
+    r0 = out["product_homologue"][0]
+    assert "llm down" in r0["transfer_error"]                              # batched transfer failure marked
+    rc = r0["classes"][0]["reaction_compat"]
+    assert rc["reasoning_error"] == "llm down"                             # compat fell back to signals, marked
+    assert rc["compatible"] in ("compatible", "incompatible")             # verdict from the deterministic signals
 
 
 def test_classify_and_reason_routes_product_sibling_to_route_a(monkeypatch):

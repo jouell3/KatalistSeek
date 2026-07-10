@@ -67,7 +67,8 @@ def _rank_reactions(llm, target_name, target_smiles, reactions) -> dict:
     for _ in range(_RANK_MAX_ATTEMPTS):
         result = llm.respond(_SYSTEM,
                              [{"role": "user", "content": _prompt(target_name, target_smiles, reactions)}],
-                             [RANK_TOOL], max_tokens=min(200 * len(reactions) + 1024, 4000))
+                             [RANK_TOOL], max_tokens=min(1500 * len(reactions) + 2048, 16000),
+                             tool_choice=RANK_TOOL["name"])
         calls = [b for b in result["content"] if b.get("type") == "tool_use"]
         if calls:
             raw = (calls[0].get("input") or {}).get("results")
