@@ -40,11 +40,14 @@ def test_cmd_generate_tops_up_in_record_mode_and_saves(monkeypatch):
     assert dumped["rows"] == [{"analogue_id": "A"}]
 
 
-def test_cmd_scorecard_uses_strict_replay(monkeypatch):
+def test_cmd_scorecard_uses_replay_or_fetch_and_saves(monkeypatch):
+    # scorecard is offline-first but self-heals: a non-deterministic LLM band that fetches an
+    # un-recorded DB call (e.g. a pocket) should top up the cassette live instead of aborting.
     seen = {}
+    cas = _Cas()
     def fake_build(path, *, mode):
         seen["mode"] = mode
-        return _Client(), _Cas()
+        return _Client(), cas
     monkeypatch.setattr(M, "build_client", fake_build)
     monkeypatch.setattr(M, "make_llm", lambda *a, **k: object())
     monkeypatch.setattr(M, "load_truth", lambda p: [])
@@ -55,4 +58,37 @@ def test_cmd_scorecard_uses_strict_replay(monkeypatch):
 
     M.cmd_scorecard([Molecule(name="x", smiles="C", analogues=[])], runs=1, at=None)
 
-    assert seen["mode"] == "replay"                 # scoring is fully offline
+    assert seen["mode"] == "replay_or_fetch"         # self-healing, not strict replay
+    assert cas.saved is True                          # on-the-fly fetches persisted
+
+
+def test_cmd_scorecard_isolates_per_molecule_errors(monkeypatch, capsys):
+    # one molecule's pipeline raising (e.g. an unrecoverable cassette miss) must NOT abort the
+    # whole run — the other molecule still gets scored and reported.
+    good = Molecule(name="good_mol", smiles="C", analogues=[])
+    bad = Molecule(name="bad_mol", smiles="C", analogues=[])
+
+    def fake_build(path, *, mode):
+        return _Client(), _Cas()
+    monkeypatch.setattr(M, "build_client", fake_build)
+    monkeypatch.setattr(M, "make_llm", lambda *a, **k: object())
+    monkeypatch.setattr(M, "load_truth", lambda p: [])
+
+    def fake_actual_rows(mol, **k):
+        if mol.name == "bad_mol":
+            raise RuntimeError("boom: unrecoverable cassette miss")
+        return [{"analogue_id": "A"}]
+    monkeypatch.setattr(M, "actual_rows", fake_actual_rows)
+    monkeypatch.setattr(M, "deterministic_drift", lambda a, t: [])
+    monkeypatch.setattr(M, "llm_breadth", lambda runs, t: {})
+    monkeypatch.setattr(M, "render_report", lambda name, drift, breadth, rows: f"# Scorecard — {name}\n\nOK")
+
+    M.cmd_scorecard([good, bad], runs=1, at=None)
+
+    out = capsys.readouterr().out
+    assert "# Scorecard — good_mol" in out
+    assert "OK" in out
+    assert "bad_mol" in out
+    assert "ERRORED" in out
+    assert "RuntimeError" in out
+    assert "boom: unrecoverable cassette miss" in out

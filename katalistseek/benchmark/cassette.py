@@ -84,8 +84,13 @@ class _ReplayTransport(httpx.BaseTransport):
 def build_client(path: str, *, mode: str):
     """Return (httpx.Client, Cassette). mode='record' delegates misses to the network and stores
     them (call cassette.save() after); mode='replay' serves only from disk and raises CassetteMiss
-    on an unrecorded request."""
+    on an unrecorded request; mode='replay_or_fetch' serves cached hits from disk and, on a miss,
+    fetches live from the network and records it (purely additive — never overwrites an existing
+    cached entry) instead of raising. Used by the --scorecard CLI so a non-deterministic LLM band
+    fetching an un-recorded DB call (e.g. a pocket) self-heals the cassette instead of aborting the
+    whole run; the strict offline regression (tests/corpus/test_corpus_regression.py) must keep
+    using 'replay' so drift/misses still hard-fail there."""
     cas = Cassette.load(path)
-    transport = _RecordTransport(cas) if mode == "record" else _ReplayTransport(cas)
+    transport = _RecordTransport(cas) if mode in ("record", "replay_or_fetch") else _ReplayTransport(cas)
     client = httpx.Client(transport=transport, follow_redirects=True, timeout=60.0)
     return client, cas

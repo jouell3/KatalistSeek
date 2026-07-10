@@ -51,17 +51,26 @@ def cmd_generate(mol):
 
 
 def cmd_scorecard(mols, runs=3, at=None):
+    # Per-molecule isolation: one molecule's pipeline raising (e.g. a non-deterministic LLM band
+    # fetching an un-recorded DB call) must not abort the rest of the run. mode='replay_or_fetch'
+    # self-heals by fetching the miss live and caching it (additive only); cas.save() persists any
+    # such top-up so the next scorecard run replays clean. Strict offline mode='replay' stays
+    # reserved for tests/corpus/test_corpus_regression.py.
     lines = []
+    errored = []
     for mol in mols:
-        truth = load_truth(_card(mol.name, "truth.csv"))
-        client, _ = build_client(_card(mol.name, "cassette.json"), mode="replay")
+        client, cas = build_client(_card(mol.name, "cassette.json"), mode="replay_or_fetch")
         try:
+            truth = load_truth(_card(mol.name, "truth.csv"))
             all_runs = [actual_rows(mol, client=client, llm=make_llm()) for _ in range(runs)]
+            drift = deterministic_drift(all_runs[0], truth)
+            breadth = llm_breadth(all_runs, truth)
+            lines.append(render_report(mol.name, drift, breadth, all_runs[0]))
+        except Exception as e:
+            errored.append((mol.name, e))
+            lines.append(f"# Scorecard — {mol.name}\n\n**ERRORED:** {type(e).__name__}: {e}")
         finally:
-            client.close()
-        drift = deterministic_drift(all_runs[0], truth)
-        breadth = llm_breadth(all_runs, truth)
-        lines.append(render_report(mol.name, drift, breadth, all_runs[0]))
+            cas.save(); client.close()
     report = "\n\n---\n\n".join(lines)
     if at:
         os.makedirs(os.path.join(CORPUS_DIR, "scorecard"), exist_ok=True)
@@ -69,6 +78,9 @@ def cmd_scorecard(mols, runs=3, at=None):
         open(out, "w", encoding="utf-8").write(report)
         print(f"wrote {out}")
     print(report)
+    if errored:
+        print(f"\n{len(errored)} molecule(s) errored: " +
+              ", ".join(f"{name} ({type(e).__name__})" for name, e in errored))
 
 
 def main(argv=None):

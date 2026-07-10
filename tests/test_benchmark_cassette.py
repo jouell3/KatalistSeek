@@ -63,3 +63,45 @@ def test_error_response_not_recorded(tmp_path, monkeypatch):
     r = client.get("https://example.org/flaky")
     assert r.status_code == 500
     assert cas.entries == {}            # not cached -> a retry re-hits the network live
+
+
+def test_replay_or_fetch_serves_cached_and_fetches_on_miss(tmp_path, monkeypatch):
+    calls = {"n": 0}
+    def handler(request):
+        calls["n"] += 1
+        return httpx.Response(200, json={"echo": str(request.url), "hit": calls["n"]})
+    path = str(tmp_path / "card.cassette.json")
+
+    # pre-seed the cassette with one cached entry (as if recorded during --generate)
+    client, cas = C.build_client(path, mode="record")
+    monkeypatch.setattr(client._transport, "upstream", _fake_upstream(handler))
+    r1 = client.get("https://example.org/cached")
+    assert r1.json()["hit"] == 1
+    cas.save()
+    assert calls["n"] == 1
+
+    # replay_or_fetch: cached key served from disk (no upstream hit); missing key fetched live and recorded
+    client2, cas2 = C.build_client(path, mode="replay_or_fetch")
+    monkeypatch.setattr(client2._transport, "upstream", _fake_upstream(handler))
+
+    r_cached = client2.get("https://example.org/cached")
+    assert r_cached.json()["hit"] == 1          # served from cache, not a fresh upstream hit
+    assert calls["n"] == 1                      # upstream NOT called for the cached key
+
+    r_miss = client2.get("https://example.org/uncached")
+    assert r_miss.json()["hit"] == 2            # fetched live from the (mocked) upstream
+    assert calls["n"] == 2
+    assert "https://example.org/uncached" in json.dumps(cas2.entries)   # added, not raised
+
+    cas2.save()
+    entries_on_disk = json.load(open(path))
+    urls = {e["url"] for e in entries_on_disk}
+    assert "https://example.org/cached" in urls
+    assert "https://example.org/uncached" in urls        # additive: original entry preserved + new one added
+
+
+def test_replay_still_raises_on_miss_unchanged(tmp_path):
+    path = str(tmp_path / "empty2.cassette.json")
+    client, _ = C.build_client(path, mode="replay")
+    with pytest.raises(C.CassetteMiss):
+        client.get("https://example.org/never-recorded")
