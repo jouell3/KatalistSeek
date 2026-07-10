@@ -1,0 +1,6 @@
+analogue_id,analogue_smiles,analogue_name,oligomer_drop,grounded,appears_as_product,appears_as_substrate,role,bucket,relevance_tier,transfer_feasible,routeB_one_step,notes
+CNP0233335.0,NC(C(=O)O)C(O)C(=O)O,3-Hydroxyaspartic acid,False,True,False,True,neither,grid,,,,
+CNP0165783.3,C[C@@H](C(=O)O)[C@H](N)C(=O)O,"L-Aspartic acid, 3-methyl-, (3R)-",False,True,False,True,neither,grid,,,,
+CNP0276088.0,NC(=O)C(O)C(N)C(=O)O,89196-21-4,False,True,True,False,product_sibling,product_homologue,peripheral_modification,unlikely,,
+CNP0207254.5,C[C@H]([C@@H](C)O)[C@@H](N)C(=O)O,"D-Isoleucine, 4-hydroxy-, (4R)-",False,True,True,False,product_sibling,product_homologue,on_pathway_biosynthesis,unlikely,,
+CNP0152507.0,CC(C)C(N)C(=O)O,DL-Valine,False,True,True,True,product_sibling,product_homologue,incidental_release,,,

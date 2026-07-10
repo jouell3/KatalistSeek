@@ -1,0 +1,6 @@
+analogue_id,analogue_smiles,analogue_name,oligomer_drop,grounded,appears_as_product,appears_as_substrate,role,bucket,relevance_tier,transfer_feasible,routeB_one_step,notes
+CNP0267849.2,NC(=O)C[C@@H](N)C(=O)O,D-Asparagine,False,True,True,True,product_sibling,product_homologue,on_pathway_biosynthesis,uncertain,,
+CNP0533011.0,CC(=O)CC(N)C(=O)O,2-Amino-4-oxopentanoic acid,False,True,True,False,product_sibling,product_homologue,on_pathway_biosynthesis,uncertain,,
+CNP0289364.0,NC(CC(=O)NO)C(=O)O,beta-Aspartylhydroxamate,False,True,True,False,product_sibling,product_homologue,,,,
+CNP0307430.2,N[C@@H](CS[C@H](CC(=O)O)C(=O)O)C(=O)O,(2R)-2-{[(2R)-2-amino-2-carboxyethyl]sulfanyl}butanedioic acid,False,True,True,True,product_sibling,product_homologue,on_pathway_biosynthesis,unlikely,,
+CNP0200662.1,N[C@@H](C[C@H](O)C(=O)O)C(=O)O,3913-68-6,False,True,True,True,product_sibling,product_homologue,on_pathway_biosynthesis,plausible,,

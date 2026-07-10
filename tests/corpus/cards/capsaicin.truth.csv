@@ -1,0 +1,6 @@
+analogue_id,analogue_smiles,analogue_name,oligomer_drop,grounded,appears_as_product,appears_as_substrate,role,bucket,relevance_tier,transfer_feasible,routeB_one_step,notes
+CNP0324293.0,COC1=CC(COC(=O)CCCCC=CC(C)C)=CC=C1O,Capsiate Natura;CH-19 Capsiate,False,True,True,False,neither,grid,,,,
+CNP0317820.1,COC1=CC(CNC(=O)CCCC/C=C/[C@@H](C)CO)=CC=C1O,,False,False,False,False,neither,grid,,,,
+CNP0320821.0,CCC(C)C=CCCCCC(=O)NCC1=CC=C(O)C(OC)=C1,,False,False,False,False,neither,grid,,,,
+CNP0270398.0,COC1=CC=C(CNC(=O)CCCCC=CC(C)C)C=C1OC,,False,False,False,False,neither,grid,,,,
+CNP0245576.0,COC1=CC(CNC(=O)CCCCC=CC(C)C)=CC(C2=CC(CNC(=O)CCCCCCC(C)C)=CC(OC)=C2O)=C1O,,True,False,False,False,neither,grid,,,,

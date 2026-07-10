@@ -1,0 +1,6 @@
+analogue_id,analogue_smiles,analogue_name,oligomer_drop,grounded,appears_as_product,appears_as_substrate,role,bucket,relevance_tier,transfer_feasible,routeB_one_step,notes
+CNP0315621.1,C/C=C/C1=CC=C(O)C(OC)=C1,,False,True,False,True,neither,grid,,,,
+CNP0168428.0,COC1=CC(C=CC2=CC(O)=CC(O)=C2)=CC=C1O,"3,4',5-trihydroxy-3'-methoxystilbene",False,True,False,True,neither,grid,,,,
+CNP0216130.0,COC1=CC=C(C=O)C=C1OC,"3,4-Dimethoxybenzaldehyde",False,True,True,False,product_sibling,product_homologue,peripheral_modification,unlikely,,
+CNP0326347.0,COC1=CC(C=CC=O)=CC=C1O,"2-Propenal, 3-(4-hydroxy-3-methoxyphenyl)-",False,True,True,True,product_sibling,product_homologue,on_pathway_biosynthesis,plausible,,
+CNP0357819.0,C=CC1=CC=C(O)C(OC)=C1,2-Methoxy-4-vinylphenol,False,True,True,True,product_sibling,product_homologue,on_pathway_biosynthesis,unlikely,,
