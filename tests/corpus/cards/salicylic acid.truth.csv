@@ -1,0 +1,6 @@
+analogue_id,analogue_smiles,analogue_name,oligomer_drop,grounded,appears_as_product,appears_as_substrate,role,bucket,relevance_tier,transfer_feasible,routeB_one_step,notes
+CNP0285956.0,O=C(O)C1=CC=C(O)C=C1O,"2,4-dihydroxybenzoic acid",False,True,False,True,neither,grid,,,,
+CNP0156098.0,COC1=CC=CC=C1C(=O)O,2-METHOXYBENZOIC ACID,False,True,False,True,neither,grid,,,,
+CNP0283277.0,O=C(O)C1=CC=CC(O)=C1O,"2,3-Dihydroxybenzoic acid",False,True,True,True,product_sibling,product_homologue,on_pathway_biosynthesis,plausible,,
+CNP0187458.0,O=C(O)C1=CC(O)=CC=C1O,"2,5-DIHYDROXYBENZOIC ACID",False,True,True,True,product_sibling,product_homologue,on_pathway_biosynthesis,plausible,,
+CNP0320906.0,COC(=O)C1=CC=CC=C1O,methyl salicylate,False,True,True,True,product_sibling,product_homologue,peripheral_modification,plausible,,

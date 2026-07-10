@@ -1,0 +1,6 @@
+analogue_id,analogue_smiles,analogue_name,oligomer_drop,grounded,appears_as_product,appears_as_substrate,role,bucket,relevance_tier,transfer_feasible,routeB_one_step,notes
+CNP0357953.2,OC[C@H]1OC(O)[C@H](O)[C@@H]1O,D-ribofuranose,False,True,True,True,substrate,substrate_homologue,,,,
+CNP0210547.13,O.OC[C@H]1OC(O)[C@H](O)[C@@H](O)[C@@H]1O,8029-43-4,False,False,False,False,neither,grid,,,,
+CNP0494808.0,CC1OC(O)C(O)C(O)C1O.OCC1OC(O)C(O)C(O)C1O.OCC1OC(O)C(O)C(O)C1O.OCC1OC(O)C(O)C1O,Luridomycin,True,False,False,False,neither,grid,,,,
+CNP0603125.0,CC1OC(O)C(O)C(O)C1O.OCC1OC(O)C(O)C(O)C1O.OCC1OC(O)C(O)C(O)C1O,Actaplanin-B,True,False,False,False,neither,grid,,,,
+CNP0198218.28,OC[C@H]1O[C@@H](O[C@@H]2[C@H](O)[C@@H](O)[C@H](O[C@@H]3[C@H](O)[C@@H](O)[C@H](O)O[C@@H]3CO)O[C@@H]2CO)[C@H](O)[C@@H](O)[C@H]1O,GALACTOTRIOSE,True,True,True,True,product_sibling,product_homologue,incidental_release,,,

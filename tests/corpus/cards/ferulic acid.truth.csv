@@ -1,0 +1,6 @@
+analogue_id,analogue_smiles,analogue_name,oligomer_drop,grounded,appears_as_product,appears_as_substrate,role,bucket,relevance_tier,transfer_feasible,routeB_one_step,notes
+CNP0201458.0,COC1=CC(C=CC(=O)O)=CC(O)=C1O,"3-(3,4-dihydroxy-5-methoxyphenyl)prop-2-enoic acid",False,True,False,True,neither,grid,,,,
+CNP0110049.0,COC1=CC(C=CC2=CC=C(O)C(OC)=C2)=CC=C1O,Oprea1_075000,False,True,False,True,neither,grid,,,,
+CNP0235910.0,COC1=CC=C(C=CC(=O)O)C=C1OC,"3-(3,4-dimethoxyphenyl)acrylic acid",False,True,True,False,product_sibling,product_homologue,on_pathway_biosynthesis,plausible,,
+CNP0304940.8,COC1=CC(/C=C/C(=O)O)=CC=C1O.COC1=CC(/C=C/C(=O)O)=CC=C1O,,True,False,False,False,neither,grid,,,,
+CNP0304940.7,COC1=CC(/C=C/C(=O)O)=CC=C1O.[Na],,False,False,False,False,neither,grid,,,,

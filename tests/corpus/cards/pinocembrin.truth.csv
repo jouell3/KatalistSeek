@@ -1,0 +1,6 @@
+analogue_id,analogue_smiles,analogue_name,oligomer_drop,grounded,appears_as_product,appears_as_substrate,role,bucket,relevance_tier,transfer_feasible,routeB_one_step,notes
+CNP0218028.1,O=C1C[C@@H](C2=CC=C(O)C=C2)OC2=CC(O)=CC(O)=C12,naringenin,False,True,True,True,product_sibling,product_homologue,on_pathway_biosynthesis,plausible,,
+CNP0318793.1,O=C1C[C@@H](C2=CC(O)=C(O)C(O)=C2)OC2=CC(O)=CC(O)=C12,(2S)-dihydrotricetin,False,True,True,False,product_sibling,product_homologue,on_pathway_biosynthesis,plausible,,
+CNP0229912.1,O=C1C[C@@H](C2=CC=C(O)C(O)=C2)OC2=CC(O)=CC(O)=C12,ERIODICTYOL,False,True,True,True,product_sibling,product_homologue,on_pathway_biosynthesis,plausible,,
+CNP0161664.1,COC1=CC=C([C@@H]2CC(=O)C3=C(O)C=C(O)C=C3O2)C=C1,Isosakuranetin,False,True,True,False,product_sibling,product_homologue,on_pathway_biosynthesis,unlikely,,
+CNP0316345.0,O=C1CC(C2=CC=CC=C2)OC2=CC(O)=CC=C12,7-Hydroxyflavanone,False,True,True,False,both,product_homologue,,,,

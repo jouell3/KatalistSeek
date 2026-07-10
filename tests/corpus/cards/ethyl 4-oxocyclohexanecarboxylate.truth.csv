@@ -1,0 +1,6 @@
+analogue_id,analogue_smiles,analogue_name,oligomer_drop,grounded,appears_as_product,appears_as_substrate,role,bucket,relevance_tier,transfer_feasible,routeB_one_step,notes
+CNP0408576.0,CCOC(=O)C1CCCCC1,Ethyl cyclohexanecarboxylate,False,False,False,False,substrate,substrate_homologue,,,,
+CNP0367585.2,CCOC(=O)[C@@H]1CCC(=O)N1,7149-65-7,False,False,False,False,substrate,substrate_homologue,,,,
+CNP0503075.0,CCCCCCCCCCCOC(=O)C1CC1,Undecyl cyclopropanecarboxylate,False,False,False,False,neither,grid,,,,
+CNP0001512.0,CCOC(=O)C1CCC(=O)O1,ethyl 5-oxooxolane-2-carboxylate,False,False,False,False,substrate,substrate_homologue,,,,
+CNP0206039.1,CCOC(=O)[C@H]1CCNC1,Ethyl (S)-Pyrrolidine-3-carboxylate,False,False,False,False,substrate,substrate_homologue,,,,
