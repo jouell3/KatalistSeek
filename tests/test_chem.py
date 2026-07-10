@@ -153,3 +153,15 @@ def test_reaction_centre_overlap_false_when_delta_is_peripheral():
 
 def test_reaction_centre_overlap_unparseable_is_false_not_raise():
     assert reaction_centre_overlap("x!!", "c1ccccc1", "c1ccccc1")["overlap"] is False
+
+
+def test_reaction_centre_overlap_isomerisation_guard_fires_on_equal_heavy_count():
+    # CHI-shaped case: S = open chalcone, A = closed flavanone (naringenin) — same heavy-atom
+    # count (ring closure, no net atom change) -> the isomerisation guard must fire regardless
+    # of MCS behavior, so overlap must be False and never reach the (fuzzy, unreliable) MCS path.
+    S = "O=C(/C=C/c1ccc(O)cc1)c1c(O)cc(O)cc1O"                     # open chalcone (naringenin chalcone)
+    A = "O=C1C[C@@H](c2ccc(O)cc2)Oc2cc(O)cc(O)c21"                 # closed flavanone (naringenin)
+    T = "O=C1CC(c2ccccc2)Oc2cc(O)cc(O)c21"                         # pinocembrin-like target
+    out = reaction_centre_overlap(S, A, T)
+    assert out["overlap"] is False
+    assert "rearrangement" in out["description"]

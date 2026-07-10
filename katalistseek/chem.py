@@ -89,6 +89,14 @@ def reaction_centre_overlap(substrate_smiles: str, analog_smiles: str, target_sm
     T = Chem.MolFromSmiles((target_smiles or "").strip())
     if A is None or S is None or T is None:
         return {"overlap": False, "description": "unparseable structure"}
+    if S.GetNumHeavyAtoms() == A.GetNumHeavyAtoms():
+        # Isomerisation / rearrangement (no net atom add or remove): the enzyme's "reaction
+        # centre" isn't a localised set of added/changed atoms MCS can isolate — ring-closure-
+        # style changes (e.g. chalcone -> flavanone) break the MCS heuristic below and falsely
+        # fire. There's no well-defined atom-set to overlap against, so skip straight to False.
+        return {"overlap": False,
+                "description": ("the enzyme reaction is a rearrangement (no net atom change); "
+                                 "reaction-centre localisation not applicable")}
     centre = _atoms_outside_mcs(A, S)     # enzyme's added/changed region on the analogue
     tchange = _atoms_outside_mcs(A, T)    # region removed/changed to reach the target
     overlap = bool(centre & tchange)

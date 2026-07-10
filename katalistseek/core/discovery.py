@@ -172,20 +172,28 @@ _REACTION_COMPAT_SYSTEM = (
     "You are an enzymology-aware organic chemist. An enzyme's documented reaction converts a native "
     "substrate S into a product A. Given a desired target T, decide whether that SAME reaction, run on "
     "a modified substrate, could plausibly yield T: T must retain the feature the reaction produces, "
-    "with any other structural difference lying away from the reaction site. Reason only from the "
-    "structures and the given observations. Assign a compatibility verdict (compatible, not compatible, "
-    "or uncertain) and confidence (high|medium|low) with a one-line structural rationale. Do NOT name "
-    "any enzyme, EC, gene, accession, or organism. Call assess_reaction_compatibility exactly once.")
+    "with any other structural difference lying away from the reaction site. You are given the three "
+    "structures plus two neutral structural-delta summaries (formulae, shared-core size, which heavy "
+    "atoms sit outside the shared core on each side) — locate the reaction site yourself from these "
+    "facts; nothing below tells you where it is or whether it is disturbed. Assign a compatibility "
+    "verdict (compatible, not compatible, or uncertain) and confidence (high|medium|low) with a "
+    "one-line structural rationale. Do NOT name any enzyme, EC, gene, accession, or organism. Call "
+    "assess_reaction_compatibility exactly once.")
 _REACTION_COMPAT_MAX_ATTEMPTS = 4
 
 
-def reaction_compatibility(llm, substrate_smiles, analog_smiles, target_smiles, *, observations):
+def reaction_compatibility(llm, substrate_smiles, analog_smiles, target_smiles):
     """One-class-at-a-time reaction-outcome check (its own prompt/tool, distinct from Route B and the
-    pocket reasoner). `observations` are NEUTRAL structural facts (from the signals' descriptions) —
-    never the signal verdict. Returns {"compatible","confidence","rationale"}."""
-    obs = "\n".join(f"- {o}" for o in (observations or []))
+    pocket reasoner). Feeds the model ONLY raw structural facts — the three SMILES plus two neutral
+    structural_delta summaries (S->A, the enzyme's reaction; A->T, the target modification) — never a
+    signal's boolean verdict or description/conclusion. The model must locate the reaction site itself
+    from the structures. Returns {"compatible","confidence","rationale"}."""
+    reaction_delta = structural_delta(substrate_smiles, analog_smiles)["summary"]
+    target_delta = structural_delta(analog_smiles, target_smiles)["summary"]
     user = (f"Native substrate S: {substrate_smiles}\nReaction product A (the analogue): {analog_smiles}\n"
-            f"Desired target T: {target_smiles}\n\nStructural observations:\n{obs or '- (none)'}")
+            f"Desired target T: {target_smiles}\n\n"
+            f"Structural delta, enzyme's reaction (S vs A): {reaction_delta}\n"
+            f"Structural delta, target modification (A vs T): {target_delta}")
     for _ in range(_REACTION_COMPAT_MAX_ATTEMPTS):
         resp = llm.respond(_REACTION_COMPAT_SYSTEM, [{"role": "user", "content": user}],
                            [REACTION_COMPAT_TOOL], max_tokens=1024)
@@ -287,8 +295,7 @@ def transfer_feasibility(survivors, target_smiles, *, llm, client=None, resolver
                 continue   # invariant: substrate-unresolvable => no reaction_compat => falls to the honest-note elif below
             sA = reaction_centre_overlap(sub["smiles"], r["analog_smiles"], target_smiles)
             sB = delta_direction_peak(sub["smiles"], r["analog_smiles"], target_smiles)
-            verdict = compat(llm, sub["smiles"], r["analog_smiles"], target_smiles,
-                             observations=[sA["description"], sB["description"]])
+            verdict = compat(llm, sub["smiles"], r["analog_smiles"], target_smiles)
             c["reaction_compat"] = {**verdict, "signals": {"reaction_centre_overlap": sA["overlap"],
                                                            "delta_direction_peak": sB["peak"]}}
         reasoned = [c for c in classes if c.get("substrate")

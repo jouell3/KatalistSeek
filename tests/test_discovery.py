@@ -170,7 +170,7 @@ def _fake_substrate(match, analog_smiles, index):
             "provenance": Provenance("Rhea", "Rhea:release-1", "u", "t")}
 
 
-def _compatible_resolver(llm, substrate_smiles, analog_smiles, target_smiles, *, observations):
+def _compatible_resolver(llm, substrate_smiles, analog_smiles, target_smiles):
     return {"compatible": "compatible", "confidence": "high", "rationale": "reaction site untouched"}
 
 
@@ -580,28 +580,32 @@ class _CompatLLM:
 
 
 def test_reaction_compatibility_returns_verdict_and_is_not_steered():
-    out = D.reaction_compatibility(_CompatLLM("incompatible"), "c1ccccc1", "Cc1ccccc1", "c1ccccc1",
-                                   observations=["the change is on the reaction site"])
+    out = D.reaction_compatibility(_CompatLLM("incompatible"), "c1ccccc1", "Cc1ccccc1", "c1ccccc1")
     assert out["compatible"] == "incompatible" and out["rationale"]
 
 
-def test_reaction_compatibility_prompt_has_observations_not_verdict():
+def test_reaction_compatibility_prompt_has_raw_facts_not_signal_conclusions():
     seen = {}
     class _Spy(_CompatLLM):
         def respond(self, system, messages, tools, **k):
             seen["system"] = system; seen["user"] = messages[0]["content"]
             return super().respond(system, messages, tools, **k)
-    D.reaction_compatibility(_Spy("uncertain"), "c1ccccc1", "Cc1ccccc1", "c1ccccc1",
-                             observations=["the change is on the reaction site"])
+    D.reaction_compatibility(_Spy("uncertain"), "c1ccccc1", "Cc1ccccc1", "c1ccccc1")
+    user = seen["user"].lower()
+    # raw structural facts (from structural_delta) must be present, as neutral facts, in the USER turn
+    assert "shared core" in user or "formula" in user or "core" in user
+    # the exact signal-A/B CONCLUSION strings must never be fed to the model (neither turn)
     blob = (seen["system"] + seen["user"]).lower()
-    assert "the change is on the reaction site" in blob        # neutral observation present
-    for steer in ("incompatible", "rule", "flag", "signal"):    # no verdict/steering language
+    for steer in ("coincides with the enzyme's reaction site",
+                  "the analogue->target change is away from the reaction site",
+                  "reaction centre", "reaction-centre", "overlap", "size peak",
+                  "rule", "flag", "signal"):
         assert steer not in blob
 
 
 # --- Task 4: wire the reaction-compatibility pass into transfer_feasibility ---
 
-def _incompatible_resolver(llm, substrate_smiles, analog_smiles, target_smiles, *, observations):
+def _incompatible_resolver(llm, substrate_smiles, analog_smiles, target_smiles):
     return {"compatible": "incompatible", "confidence": "high", "rationale": "reaction strips the exact feature the target needs"}
 
 
@@ -651,9 +655,8 @@ def test_transfer_compat_resolver_receives_substrate_analog_target(monkeypatch):
     monkeypatch.setattr(_D, "resolve_representative_pockets", _fake_resolver)
     monkeypatch.setattr(_D, "resolve_native_substrate", _fake_substrate)
     seen = {}
-    def spy(llm, substrate_smiles, analog_smiles, target_smiles, *, observations):
+    def spy(llm, substrate_smiles, analog_smiles, target_smiles):
         seen["args"] = (substrate_smiles, analog_smiles, target_smiles)
-        seen["observations"] = observations
         return {"compatible": "compatible", "confidence": "high", "rationale": "ok"}
     llm = _TransferLLM([{"index": 0, "feasible": "plausible", "confidence": "medium", "rationale": "r", "pocket_features": "f"}])
     _D.transfer_feasibility([_survivor_with_candidates()], "Oc1ccccc1", llm=llm, index={}, compat_resolver=spy)
@@ -661,4 +664,3 @@ def test_transfer_compat_resolver_receives_substrate_analog_target(monkeypatch):
     assert substrate_smiles == "c1ccccc1"          # native substrate resolved for the class
     assert analog_smiles == "c1ccccc1"             # route's analog_smiles
     assert target_smiles == "Oc1ccccc1"            # the discovery target
-    assert len(seen["observations"]) == 2          # both signals' descriptions passed as neutral observations
