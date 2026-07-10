@@ -170,13 +170,18 @@ def _fake_substrate(match, analog_smiles, index):
             "provenance": Provenance("Rhea", "Rhea:release-1", "u", "t")}
 
 
+def _compatible_resolver(llm, substrate_smiles, analog_smiles, target_smiles, *, observations):
+    return {"compatible": "compatible", "confidence": "high", "rationale": "reaction site untouched"}
+
+
 def test_transfer_returns_rationale_for_plausible_and_unlikely(monkeypatch):
     monkeypatch.setattr(_D, "resolve_representative_pockets", _fake_resolver)
     monkeypatch.setattr(_D, "resolve_native_substrate", _fake_substrate)
     for verdict in ("plausible", "unlikely"):
         llm = _TransferLLM([{"index": 0, "feasible": verdict, "confidence": "medium",
                              "rationale": "pocket has room", "pocket_features": "roomy hydrophobic cleft"}])
-        out = _D.transfer_feasibility([_survivor_with_candidates()], "Oc1ccccc1", llm=llm, index={})
+        out = _D.transfer_feasibility([_survivor_with_candidates()], "Oc1ccccc1", llm=llm, index={},
+                                      compat_resolver=_compatible_resolver)
         v = out[0]["classes"][0]["verdict"]
         assert v.feasible == verdict and v.rationale                       # reason-don't-refuse
         assert v.claim.label == "inferred" and v.claim.provenance is None  # ONE RULE (the judgment)
@@ -191,7 +196,8 @@ def test_transfer_caps_confidence_low_when_no_pocket(monkeypatch):
     monkeypatch.setattr(_D, "resolve_native_substrate", _fake_substrate)
     llm = _TransferLLM([{"index": 0, "feasible": "plausible", "confidence": "high",
                          "rationale": "r", "pocket_features": "f"}])
-    out = _D.transfer_feasibility([_survivor_with_candidates()], "Oc1ccccc1", llm=llm, index={})
+    out = _D.transfer_feasibility([_survivor_with_candidates()], "Oc1ccccc1", llm=llm, index={},
+                                  compat_resolver=_compatible_resolver)
     v = out[0]["classes"][0]["verdict"]
     assert v.confidence == "low" and "structural reasoning unavailable" in v.pocket_features.lower()
 
@@ -205,7 +211,7 @@ def test_transfer_resolves_pockets_only_for_survivors(monkeypatch):
     monkeypatch.setattr(_D, "resolve_native_substrate", _fake_substrate)
     llm = _TransferLLM([{"index": 0, "feasible": "plausible", "confidence": "medium", "rationale": "r", "pocket_features": "f"}])
     survivors = [_survivor_with_candidates()]
-    _D.transfer_feasibility(survivors, "Oc1ccccc1", llm=llm, index={})
+    _D.transfer_feasibility(survivors, "Oc1ccccc1", llm=llm, index={}, compat_resolver=_compatible_resolver)
     assert calls["n"] == 1                                                 # one survivor -> one resolve
 
 
@@ -233,6 +239,10 @@ def test_run_discovery_end_to_end_tiers(monkeypatch):
     class _Router:
         backend = "ollama"; model = "stub"
         def respond(self, system, messages, tools, **k):
+            if tools[0]["name"] == "assess_reaction_compatibility":
+                return {"stop_reason": "tool_use", "content": [{"type": "tool_use",
+                        "name": "assess_reaction_compatibility",
+                        "input": {"compatible": "compatible", "confidence": "high", "rationale": "reaction site untouched"}}]}
             return transfer.respond(system, messages, tools, **k)
     out = D.run_discovery("Oc1ccccc1", llm=_Router())
     assert out["refused"] is False and out["reasoning_error"] is None
@@ -374,7 +384,7 @@ def test_transfer_uses_candidates_for_transfer_when_present(monkeypatch):
     llm = _TransferLLM([{"index": 0, "feasible": "plausible", "confidence": "medium", "rationale": "r", "pocket_features": "f"}])
     route = _route2(); route["survivor"] = True
     route["candidates_for_transfer"] = [route["candidates"][0]]   # CHI only
-    _D2.transfer_feasibility([route], "c1ccccc1", llm=llm, index={})
+    _D2.transfer_feasibility([route], "c1ccccc1", llm=llm, index={}, compat_resolver=_compatible_resolver)
     assert seen["accs"] == ["CHI1"]                                # lactase never resolved
 
 
@@ -587,3 +597,68 @@ def test_reaction_compatibility_prompt_has_observations_not_verdict():
     assert "the change is on the reaction site" in blob        # neutral observation present
     for steer in ("incompatible", "rule", "flag", "signal"):    # no verdict/steering language
         assert steer not in blob
+
+
+# --- Task 4: wire the reaction-compatibility pass into transfer_feasibility ---
+
+def _incompatible_resolver(llm, substrate_smiles, analog_smiles, target_smiles, *, observations):
+    return {"compatible": "incompatible", "confidence": "high", "rationale": "reaction strips the exact feature the target needs"}
+
+
+def test_transfer_demotes_incompatible_class_no_pocket_llm(monkeypatch):
+    monkeypatch.setattr(_D, "resolve_representative_pockets", _fake_resolver)
+    monkeypatch.setattr(_D, "resolve_native_substrate", _fake_substrate)
+    calls = {"pocket_llm": 0}
+    class _NoCallLLM(_TransferLLM):
+        def respond(self, *a, **k):
+            calls["pocket_llm"] += 1
+            return super().respond(*a, **k)
+    out = _D.transfer_feasibility([_survivor_with_candidates()], "Oc1ccccc1",
+                                  llm=_NoCallLLM([]), index={}, compat_resolver=_incompatible_resolver)
+    c = out[0]["classes"][0]
+    assert c["verdict"] is None
+    assert c["note"].startswith("reaction-incompatible:")
+    assert "reaction strips the exact feature the target needs" in c["note"]
+    assert calls["pocket_llm"] == 0                                # incompatible -> pocket LLM never called
+
+
+def test_transfer_compatible_class_proceeds_to_pocket_reasoning(monkeypatch):
+    monkeypatch.setattr(_D, "resolve_representative_pockets", _fake_resolver)
+    monkeypatch.setattr(_D, "resolve_native_substrate", _fake_substrate)
+    llm = _TransferLLM([{"index": 0, "feasible": "plausible", "confidence": "medium",
+                         "rationale": "pocket has room", "pocket_features": "roomy hydrophobic cleft"}])
+    out = _D.transfer_feasibility([_survivor_with_candidates()], "Oc1ccccc1",
+                                  llm=llm, index={}, compat_resolver=_compatible_resolver)
+    c = out[0]["classes"][0]
+    assert c["verdict"].feasible == "plausible" and c["verdict"].rationale   # normal pocket verdict
+
+
+def test_transfer_attaches_reaction_compat_signals_to_class(monkeypatch):
+    monkeypatch.setattr(_D, "resolve_representative_pockets", _fake_resolver)
+    monkeypatch.setattr(_D, "resolve_native_substrate", _fake_substrate)
+    llm = _TransferLLM([{"index": 0, "feasible": "plausible", "confidence": "medium", "rationale": "r", "pocket_features": "f"}])
+    out = _D.transfer_feasibility([_survivor_with_candidates()], "Oc1ccccc1",
+                                  llm=llm, index={}, compat_resolver=_compatible_resolver)
+    c = out[0]["classes"][0]
+    rc = c["reaction_compat"]
+    assert rc["compatible"] == "compatible" and rc["confidence"] == "high" and rc["rationale"]
+    assert set(rc["signals"]) == {"reaction_centre_overlap", "delta_direction_peak"}
+    assert isinstance(rc["signals"]["reaction_centre_overlap"], bool)
+    assert isinstance(rc["signals"]["delta_direction_peak"], bool)
+
+
+def test_transfer_compat_resolver_receives_substrate_analog_target(monkeypatch):
+    monkeypatch.setattr(_D, "resolve_representative_pockets", _fake_resolver)
+    monkeypatch.setattr(_D, "resolve_native_substrate", _fake_substrate)
+    seen = {}
+    def spy(llm, substrate_smiles, analog_smiles, target_smiles, *, observations):
+        seen["args"] = (substrate_smiles, analog_smiles, target_smiles)
+        seen["observations"] = observations
+        return {"compatible": "compatible", "confidence": "high", "rationale": "ok"}
+    llm = _TransferLLM([{"index": 0, "feasible": "plausible", "confidence": "medium", "rationale": "r", "pocket_features": "f"}])
+    _D.transfer_feasibility([_survivor_with_candidates()], "Oc1ccccc1", llm=llm, index={}, compat_resolver=spy)
+    substrate_smiles, analog_smiles, target_smiles = seen["args"]
+    assert substrate_smiles == "c1ccccc1"          # native substrate resolved for the class
+    assert analog_smiles == "c1ccccc1"             # route's analog_smiles
+    assert target_smiles == "Oc1ccccc1"            # the discovery target
+    assert len(seen["observations"]) == 2          # both signals' descriptions passed as neutral observations

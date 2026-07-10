@@ -44,6 +44,9 @@ def _setup(monkeypatch, *, ground=True):
 class _Router:
     backend = "ollama"; model = "stub"
     def respond(self, system, messages, tools, **k):
+        if tools[0]["name"] == "assess_reaction_compatibility":
+            return {"stop_reason": "tool_use", "content": [{"type": "tool_use", "name": "assess_reaction_compatibility",
+                "input": {"compatible": "compatible", "confidence": "high", "rationale": "compatible"}}]}
         return {"stop_reason": "tool_use", "content": [{"type": "tool_use", "name": "assess_transfer",
             "input": {"results": [{"index": 0, "feasible": "plausible", "confidence": "medium",
                 "rationale": "pocket has room for the added hydroxyl", "pocket_features": "open hydrophobic cleft"}]}}]}
@@ -106,6 +109,9 @@ def test_discovery_demotes_incidental_reaction(monkeypatch):
                 return {"stop_reason": "tool_use", "content": [{"type": "tool_use", "name": name, "input": {"results": [
                     {"index": 0, "tier": "on_pathway_biosynthesis", "role": "r", "rationale": "x", "on_pathway": True},
                     {"index": 1, "tier": "incidental_release", "role": "r", "rationale": "y", "on_pathway": False}]}}]}
+            if name == "assess_reaction_compatibility":
+                return {"stop_reason": "tool_use", "content": [{"type": "tool_use", "name": name,
+                    "input": {"compatible": "compatible", "confidence": "high", "rationale": "compatible"}}]}
             return {"stop_reason": "tool_use", "content": [{"type": "tool_use", "name": name,
                 "input": {"results": [{"index": 0, "feasible": "plausible", "confidence": "medium", "rationale": "r", "pocket_features": "f"}]}}]}
 

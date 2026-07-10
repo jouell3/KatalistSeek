@@ -194,6 +194,9 @@ def test_discovery_reason_worker_demotes_incidental(monkeypatch):
                 return {"stop_reason": "tool_use", "content": [{"type": "tool_use", "name": name, "input": {"results": [
                     {"index": 0, "tier": "on_pathway_biosynthesis", "role": "r", "rationale": "x", "on_pathway": True},
                     {"index": 1, "tier": "incidental_release", "role": "r", "rationale": "y", "on_pathway": False}]}}]}
+            if name == "assess_reaction_compatibility":
+                return {"stop_reason": "tool_use", "content": [{"type": "tool_use", "name": name,
+                    "input": {"compatible": "compatible", "confidence": "high", "rationale": "compatible"}}]}
             return {"stop_reason": "tool_use", "content": [{"type": "tool_use", "name": name,
                 "input": {"results": [{"index": 0, "feasible": "plausible", "confidence": "medium", "rationale": "r", "pocket_features": "f"}]}}]}
     monkeypatch.setattr(W, "make_llm", lambda backend=None: _Router())

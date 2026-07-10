@@ -10,6 +10,7 @@ from ..clients.rhea import chebi_variants, rhea_reactions_for_chebis
 from ..chem import structural_delta, oligomer_verdict, tanimoto
 from ..clients.rhea_index import load_index, resolve_local, smiles_for_chebi
 from ..core.modes import build_candidates
+from ..chem import reaction_centre_overlap, delta_direction_peak
 from ..core.pocket import resolve_representative_pockets, group_candidates_by_ec
 from ..core.relevance import rank_candidates
 from ..model import make_llm, TRANSFER_TOOL, REACTION_COMPAT_TOOL
@@ -260,14 +261,18 @@ def _transfer_classes(llm, delta_summary, classes):
     raise ValueError(f"transfer reasoning returned no usable call after {_TRANSFER_MAX_ATTEMPTS} attempts")
 
 
-def transfer_feasibility(survivors, target_smiles, *, llm, client=None, resolver=None, index=None):
+def transfer_feasibility(survivors, target_smiles, *, llm, client=None, resolver=None, index=None,
+                          compat_resolver=None):
     """Stage 2 — resolve a representative pocket per class for SURVIVORS ONLY, resolve each
-    class's native SUBSTRATE from its producing Rhea reaction, then reason in substrate space
-    (would the pocket accept S + delta). Confidence capped 'low' when a class has no pocket
-    (tier 'none'); a class whose native substrate can't be resolved to a concrete structure is
-    skipped with an honest note (no guessed verdict). `target_smiles` is retained for call-site
-    stability — the substrate + delta now carry the framing."""
+    class's native SUBSTRATE from its producing Rhea reaction, run a reaction-compatibility check
+    (does the SAME reaction, on a modified substrate, plausibly reach the target?) per class, then
+    reason in substrate space (would the pocket accept S + delta) for compatible/uncertain classes
+    only. Confidence capped 'low' when a class has no pocket (tier 'none'); a class whose native
+    substrate can't be resolved to a concrete structure is skipped with an honest note (no guessed
+    verdict); a class whose reaction is judged incompatible is demoted with a structural note and
+    never reaches the pocket LLM. `target_smiles` frames both the compat check and the delta."""
     resolve = resolver or resolve_representative_pockets
+    compat = compat_resolver or reaction_compatibility
     if index is None:
         index = load_index() or {}
     for r in survivors:
@@ -275,7 +280,19 @@ def transfer_feasibility(survivors, target_smiles, *, llm, client=None, resolver
         for c in classes:
             match = _match_for_class(r, c)
             c["substrate"] = resolve_native_substrate(match, r["analog_smiles"], index) if match else None
-        reasoned = [c for c in classes if c.get("substrate")]
+        # --- reaction-compatibility pass (per class, one LLM call each) ---
+        for c in classes:
+            sub = c.get("substrate")
+            if not sub:
+                continue
+            sA = reaction_centre_overlap(sub["smiles"], r["analog_smiles"], target_smiles)
+            sB = delta_direction_peak(sub["smiles"], r["analog_smiles"], target_smiles)
+            verdict = compat(llm, sub["smiles"], r["analog_smiles"], target_smiles,
+                             observations=[sA["description"], sB["description"]])
+            c["reaction_compat"] = {**verdict, "signals": {"reaction_centre_overlap": sA["overlap"],
+                                                           "delta_direction_peak": sB["peak"]}}
+        reasoned = [c for c in classes if c.get("substrate")
+                    and (c.get("reaction_compat") or {}).get("compatible") != "incompatible"]
         stamp = {"backend": llm.backend, "model": llm.model, "at": now_iso()}
         verdicts = _transfer_classes(llm, r["delta"].get("summary", ""), reasoned) if reasoned else {}
         for i, c in enumerate(reasoned):
@@ -294,7 +311,11 @@ def transfer_feasibility(survivors, target_smiles, *, llm, client=None, resolver
                 substrate=Claim(sub["smiles"], "grounded", sub["provenance"]),
                 claim=Claim(v["feasible"], "inferred", None), reasoning=dict(stamp))
         for c in classes:
-            if not c.get("substrate"):
+            rc = c.get("reaction_compat") or {}
+            if c.get("substrate") and rc.get("compatible") == "incompatible":
+                c["verdict"] = None
+                c["note"] = f"reaction-incompatible: {rc.get('rationale', 'enzyme reaction cannot yield the target')}"
+            elif not c.get("substrate"):
                 c["verdict"] = None
                 c["note"] = ("substrate-space fit check unavailable "
                              "(native substrate not resolvable to a concrete structure)")

@@ -60,6 +60,9 @@ class _PipelineLLM:
     backend = "ollama"; model = "stub"
     def respond(self, system, messages, tools, **k):
         name = tools[0]["name"]
+        if name == "assess_reaction_compatibility":
+            return {"stop_reason": "tool_use", "content": [{"type": "tool_use", "name": name,
+                "input": {"compatible": "compatible", "confidence": "high", "rationale": "compatible"}}]}
         if name == "rank_reactions":
             res = [{"index": 0, "tier": "on_pathway_biosynthesis", "role": "x", "rationale": "r", "on_pathway": True}]
         elif name == "assess_transfer":
