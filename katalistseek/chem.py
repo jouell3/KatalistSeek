@@ -60,6 +60,43 @@ def delta_direction_peak(substrate_smiles: str, analog_smiles: str, target_smile
                             f"d1={d1}, d2={d2} (not a size peak)")}
 
 
+def _mcs_query(a, b):
+    res = rdFMCS.FindMCS([a, b], timeout=5, matchValences=False,
+                         ringMatchesRingOnly=True, completeRingsOnly=True)
+    return Chem.MolFromSmarts(res.smartsString) if res.smartsString else None
+
+
+def _atoms_outside_mcs(mol, other):
+    """Indices of `mol` atoms NOT covered by the MCS of (mol, other), grown by one bond so the
+    attachment atom of a changed group is included."""
+    q = _mcs_query(mol, other)
+    matched = set(mol.GetSubstructMatch(q)) if q is not None else set()
+    core = {a.GetIdx() for a in mol.GetAtoms()} - matched
+    grown = set(core)
+    for idx in core:
+        grown.update(n.GetIdx() for n in mol.GetAtomWithIdx(idx).GetNeighbors())
+    return grown
+
+
+def reaction_centre_overlap(substrate_smiles: str, analog_smiles: str, target_smiles: str) -> dict:
+    """Soft signal A (deterministic, never raises): does the analogue->target change overlap the
+    enzyme's reaction centre (the native-substrate->analogue change)? Both projected onto the
+    analogue's atoms; overlap => the target lacks the feature the reaction produces => likely
+    reaction-incompatible. Structural only; no identifiers. Fuzzy for isomerisations (MCS) -> soft,
+    the LLM backstops."""
+    A = Chem.MolFromSmiles((analog_smiles or "").strip())
+    S = Chem.MolFromSmiles((substrate_smiles or "").strip())
+    T = Chem.MolFromSmiles((target_smiles or "").strip())
+    if A is None or S is None or T is None:
+        return {"overlap": False, "description": "unparseable structure"}
+    centre = _atoms_outside_mcs(A, S)     # enzyme's added/changed region on the analogue
+    tchange = _atoms_outside_mcs(A, T)    # region removed/changed to reach the target
+    overlap = bool(centre & tchange)
+    return {"overlap": overlap,
+            "description": ("the analogue->target change coincides with the enzyme's reaction site"
+                            if overlap else "the analogue->target change is away from the reaction site")}
+
+
 _MORGAN_GEN = rdFingerprintGenerator.GetMorganGenerator(radius=2, fpSize=2048)
 
 

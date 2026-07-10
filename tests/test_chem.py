@@ -1,5 +1,5 @@
 import pytest
-from katalistseek.chem import structural_delta, delta_highlight_atoms, oligomer_verdict, tanimoto, delta_direction_peak
+from katalistseek.chem import structural_delta, delta_highlight_atoms, oligomer_verdict, tanimoto, delta_direction_peak, reaction_centre_overlap
 
 
 def test_structural_delta_reports_core_fraction():
@@ -132,3 +132,24 @@ def test_delta_direction_peak_silent_on_isomerisation():
 
 def test_delta_direction_peak_unparseable_is_false_not_raise():
     assert delta_direction_peak("nope!!", "c1ccccc1", "c1ccccc1")["peak"] is False
+
+
+def test_reaction_centre_overlap_fires_when_delta_is_on_the_reaction_site():
+    # enzyme O-methylates a 4'-OH: S=4'-OH flavanone, A=4'-OMe flavanone; target has NO 4' substituent.
+    # (structural fixtures for the isosakuranetin/naringenin/pinocembrin shape)
+    S = "Oc1ccc(C2CC(=O)c3c(O)cc(O)cc3O2)cc1"          # 4'-OH flavanone (naringenin-like)
+    A = "COc1ccc(C2CC(=O)c3c(O)cc(O)cc3O2)cc1"         # 4'-OMe flavanone (isosakuranetin-like)
+    T = "O=C1CC(c2ccccc2)Oc2cc(O)cc(O)c21"             # no 4' substituent (pinocembrin-like)
+    assert reaction_centre_overlap(S, A, T)["overlap"] is True
+
+
+def test_reaction_centre_overlap_false_when_delta_is_peripheral():
+    # enzyme adds a methyl at one site; the target differs at a DIFFERENT, distant site
+    S = "Oc1ccc(C2CC(=O)c3c(O)cc(O)cc3O2)cc1"          # 4'-OH flavanone
+    A = "COc1ccc(C2CC(=O)c3c(O)cc(O)cc3O2)cc1"         # 4'-OMe flavanone (reaction site = 4')
+    T = "COc1ccc(C2CC(=O)c3c(O)cc(OC)cc3O2)cc1"         # keeps the 4'-OMe; differs elsewhere on the A-ring (7-OMe not 7-OH)
+    assert reaction_centre_overlap(S, A, T)["overlap"] is False
+
+
+def test_reaction_centre_overlap_unparseable_is_false_not_raise():
+    assert reaction_centre_overlap("x!!", "c1ccccc1", "c1ccccc1")["overlap"] is False
