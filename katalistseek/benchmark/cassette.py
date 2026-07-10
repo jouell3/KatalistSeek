@@ -12,6 +12,9 @@ class CassetteMiss(RuntimeError):
 
 
 def _key(method: str, url: str, content: bytes) -> str:
+    # Identical (method, url, body) collapse to one entry (last write wins). Fine for the
+    # idempotent GET/POST DB lookups here; a future author recording a STATEFUL endpoint
+    # (paged/counter responses to the same request) would need an ordinal in the key.
     h = hashlib.sha256(content or b"").hexdigest()[:16]
     return f"{method} {url} {h}"
 
