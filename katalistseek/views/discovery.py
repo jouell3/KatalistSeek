@@ -65,8 +65,8 @@ def _flow_card(route, target_smiles):
             v = c.get("verdict")
             if not v:
                 rc = c.get("reaction_compat") or {}
-                if rc.get("compatible") != "incompatible":
-                    continue  # substrate-unresolvable etc. — no reaction_compat to show, skip as before
+                if rc.get("signal_verdict") != "incompatible":
+                    continue  # substrate-unresolvable etc. — not demoted by the gate, skip as before
                 ec_link = _ec_link(c.get("ec"))
                 enzyme_name = _representative_name(c)
                 st.markdown(f"<span style='color:#b35900'>reaction-incompatible</span> · "
@@ -92,6 +92,13 @@ def _flow_card(route, target_smiles):
             if reps:
                 st.markdown(f"<span style='color:gray;font-size:0.85em'>orthologs: {reps}</span>",
                             unsafe_allow_html=True)
+            rc = c.get("reaction_compat") or {}
+            if rc.get("disagrees"):
+                st.markdown("<span style='color:#b35900;font-weight:600'>local model disagrees</span> — "
+                            "it reads this reaction as incompatible; consider a second opinion.",
+                            unsafe_allow_html=True)
+                if rc.get("reasoning") or rc.get("rationale"):
+                    st.caption(f"local model: {rc.get('reasoning') or rc.get('rationale')}")
         for c in route.get("demoted_classes", []) or []:
             rel = c.get("relevance") or {}
             tier = rel.get("tier") if isinstance(rel, dict) else None

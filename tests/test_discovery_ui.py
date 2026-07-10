@@ -99,7 +99,8 @@ def test_reaction_incompatible_class_shows_note_and_signals():
     route["classes"] = [{"verdict": None, "ec": "2.1.1.1", "protein_name": "O-methyltransferase",
                           "members": [{"accession": "P99999", "protein_name": "OMT1", "reviewed": True}],
                           "note": "reaction-incompatible: methylates the 4'-OH, target lacks it",
-                          "reaction_compat": {"compatible": "incompatible", "confidence": "high",
+                          "reaction_compat": {"signal_verdict": "incompatible", "compatible": "incompatible",
+                                              "confidence": "high", "disagrees": False,
                                               "rationale": "methylates the 4'-OH, target lacks it",
                                               "signals": {"reaction_centre_overlap": False,
                                                           "delta_direction_peak": True}}}]
@@ -113,6 +114,26 @@ def test_reaction_incompatible_class_shows_note_and_signals():
     assert "reaction-incompatible: methylates the 4'-OH, target lacks it" in captions
     assert "reaction-centre overlap: False" in captions
     assert "Δ-direction peak: True" in captions
+
+
+def test_flow_card_badges_advisory_disagreement_on_passed_class():
+    # A class that PASSED the deterministic gate (signal_verdict compatible) but whose advisory
+    # LLM dissents (disagrees True) shows an amber "local model disagrees" badge + the local
+    # model's reasoning, nudging the user to a second opinion.
+    route = _route("disagreemol")
+    route["classes"][0]["reaction_compat"] = {
+        "signal_verdict": "compatible", "compatible": "incompatible", "disagrees": True,
+        "reasoning": "the methoxy sits on the reacting hydroxyl",
+        "rationale": "reaction would strip it",
+        "signals": {"reaction_centre_overlap": False, "delta_direction_peak": False}}
+    at = _seeded_app({"routes": [route], "substrate_only": [], "grid": [],
+                      "refused": False, "message": "1 auto route"})
+    assert not at.exception
+    text = " ".join(el.value for el in at.markdown)
+    captions = " ".join(el.value for el in at.caption)
+    assert "local model disagrees" in text.lower()
+    assert "second opinion" in text.lower()
+    assert "the methoxy sits on the reacting hydroxyl" in captions
 
 
 def test_substrate_unresolvable_class_still_skipped_without_reaction_compat():
