@@ -1,6 +1,7 @@
 """Benchmark CLI.
   --record <mol>     record/refresh a molecule's DB cassette (LIVE network + local LLM off)
-  --generate <mol>   replay cassette, run pipeline (live LLM), emit truth.csv pre-filled with actuals
+  --generate <mol>   top-up cassette (serve cached hits, record new misses e.g. pockets), run
+                     pipeline (live LLM), emit truth.csv pre-filled with actuals for adjudication
   --scorecard [mol]  replay cassette, run N times, diff vs frozen truth, write dated report
 """
 from __future__ import annotations
@@ -36,11 +37,15 @@ def cmd_record(mol):
 
 
 def cmd_generate(mol):
-    client, _ = build_client(_card(mol.name, "cassette.json"), mode="replay")
+    # Top-up mode: the deterministic --record pass (llm=None) never triggers the LLM band's
+    # DB calls (AlphaFold pockets, UniProt binding residues), so serve cached hits and record
+    # any new misses live here, then save — the cassette becomes complete for strict replay
+    # (--scorecard / the regression pytest). The LLM itself stays outside the cassette (own client).
+    client, cas = build_client(_card(mol.name, "cassette.json"), mode="record")
     try:
         rows = actual_rows(mol, client=client, llm=make_llm())
     finally:
-        client.close()
+        cas.save(); client.close()
     dump_truth(_card(mol.name, "truth.csv"), rows)
     print(f"wrote pre-filled truth -> {_card(mol.name, 'truth.csv')} (adjudicate, then it is frozen)")
 
