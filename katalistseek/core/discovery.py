@@ -169,14 +169,20 @@ def _match_for_class(route, cls) -> dict | None:
 
 
 _REACTION_COMPAT_SYSTEM = (
-    "You are an enzymology-aware organic chemist. An enzyme's documented reaction converts a native "
-    "substrate S into a product A. Given a desired target T, decide whether that SAME reaction, run on "
-    "a modified substrate, could plausibly yield T: T must retain the feature the reaction produces, "
-    "with any other structural difference lying away from the reaction site. You are given the three "
-    "structures plus two neutral net-atom-change facts (which elements are added/removed going S->A "
-    "and A->T, by count; a rearrangement with no atoms added or removed is reported as such) — locate "
-    "the reaction site yourself from these facts; nothing below tells you where it is or whether it is "
-    "disturbed. Assign a compatibility verdict (compatible, not compatible, or uncertain) and confidence "
+    "You are an enzymology-aware organic chemist. An enzyme performs ONE fixed reaction: it converts a "
+    "native substrate S into its product A. That single transformation is the only chemistry it does. "
+    "You are NOT asking whether the enzyme can turn A into T — it cannot, and it never does; treating "
+    "the difference between A and T as a step the enzyme performs is WRONG. "
+    "The real question: the desired product T differs from A by a small structural feature. Picture that "
+    "same feature placed on the substrate S instead, giving a modified substrate. If the enzyme runs its "
+    "ONE fixed S-to-A reaction on that modified substrate, does it yield T? YES if the differing feature "
+    "sits AWAY from the part of the molecule the reaction chemically acts on (the reaction proceeds "
+    "unchanged and simply carries the feature through). NO if the feature sits ON the part the reaction "
+    "acts on (the enzyme's chemistry is disrupted and cannot yield T). "
+    "You are given the three structures and two neutral net-atom-change facts (what the S-to-A reaction "
+    "changes, and how T differs from A; a rearrangement with no atoms added or removed is reported as "
+    "such). Work out for yourself which part of the molecule the reaction acts on; nothing here tells "
+    "you. Assign a compatibility verdict (compatible, not compatible, or uncertain) and confidence "
     "(high|medium|low) with a one-line structural rationale. Do NOT name any enzyme, EC, gene, "
     "accession, or organism. Call assess_reaction_compatibility exactly once.")
 _REACTION_COMPAT_MAX_ATTEMPTS = 4
@@ -193,10 +199,13 @@ def reaction_compatibility(llm, substrate_smiles, analog_smiles, target_smiles):
     {"compatible","confidence","rationale"}."""
     reaction_delta = net_atom_change(substrate_smiles, analog_smiles)
     target_delta = net_atom_change(analog_smiles, target_smiles)
-    user = (f"Native substrate S: {substrate_smiles}\nReaction product A (the analogue): {analog_smiles}\n"
-            f"Desired target T: {target_smiles}\n\n"
-            f"Enzyme reaction (substrate S → product A): {reaction_delta}\n"
-            f"Desired change (product A → target T): {target_delta}")
+    user = (f"Native substrate S: {substrate_smiles}\nProduct A (what the enzyme makes from S): {analog_smiles}\n"
+            f"Desired product T: {target_smiles}\n\n"
+            f"What the enzyme's fixed reaction does (S to A): {reaction_delta}\n"
+            f"How T differs from A: {target_delta}  (picture this same difference placed on the substrate S; "
+            f"the enzyme does NOT perform it)\n\n"
+            f"Does that difference sit away from the part of the molecule the reaction acts on, so the "
+            f"enzyme's one fixed reaction still yields T?")
     for _ in range(_REACTION_COMPAT_MAX_ATTEMPTS):
         resp = llm.respond(_REACTION_COMPAT_SYSTEM, [{"role": "user", "content": user}],
                            [REACTION_COMPAT_TOOL], max_tokens=1024)
