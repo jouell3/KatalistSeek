@@ -53,3 +53,54 @@ def test_resolve_entries_runs_run_one_route_for_grid(monkeypatch):
     entries = _R.resolve_entries(mol, client=None, index={})
     assert called["n"] == 1                              # grid entry pulled through run_one_route
     assert entries["G1"]["appears_as_product"] is True
+
+
+class _PipelineLLM:
+    """Answers all three discovery tools so classify_and_reason completes on pinned routes."""
+    backend = "ollama"; model = "stub"
+    def respond(self, system, messages, tools, **k):
+        name = tools[0]["name"]
+        if name == "rank_reactions":
+            res = [{"index": 0, "tier": "on_pathway_biosynthesis", "role": "x", "rationale": "r", "on_pathway": True}]
+        elif name == "assess_transfer":
+            res = [{"index": 0, "feasible": "plausible", "confidence": "medium", "rationale": "room", "pocket_features": "cleft"}]
+        else:  # classify_transformations
+            res = [{"index": 0, "direction": "target_is_product", "reaction_class": "methylation",
+                    "rationale": "adds methyl", "one_step": True}]
+        return {"stop_reason": "tool_use", "content": [{"type": "tool_use", "name": name, "input": {"results": res}}]}
+
+
+def test_actual_rows_deterministic_only_when_no_llm(monkeypatch):
+    import katalistseek.benchmark.runner as _R
+    e = _entry("A", producing=True, prod=True, sub=False)
+    monkeypatch.setattr(_R, "resolve_entries", lambda m, **k: {"A": e})
+    mol = Molecule(name="t", smiles="Oc1ccccc1", analogues=[{"id": "A", "smiles": "c1ccccc1", "name": "A"}])
+    rows = _R.actual_rows(mol, client=None, llm=None)
+    # _entry's default delta (analogue_only=[], core=0.9) is both a product sibling AND
+    # substrate-eligible -> classify_analog_role returns "both" (see test_deterministic_cells_*
+    # in this file, which already tolerates "product_sibling" or "both" for the same fixture).
+    assert rows[0]["role"] in ("product_sibling", "both") and rows[0]["bucket"] == "product_homologue"
+    assert rows[0]["relevance_tier"] == "" and rows[0]["transfer_feasible"] == ""   # LLM band blank
+
+
+def test_actual_rows_fills_llm_band_for_product_route(monkeypatch):
+    import katalistseek.benchmark.runner as _R
+    import katalistseek.core.discovery as _D
+    # product route with a candidate so classify_and_reason reaches relevance + transfer
+    from katalistseek.provenance import Claim, Provenance
+    route = _entry("A", producing=True, prod=True, sub=False)
+    route["producing"] = [{"rhea_id": "RHEA:1", "direction": "produces", "left_chebis": {"CHEBI:S"}}]
+    route["candidates"] = [{"accession": Claim("E1", "grounded", Provenance("UniProt", "E1", "u", "t")),
+                            "rhea_id": "RHEA:1", "protein_name": "p", "reviewed": True}]
+    monkeypatch.setattr(_R, "resolve_entries", lambda m, **k: {"A": route})
+    # keep pockets/substrate offline
+    monkeypatch.setattr(_D, "resolve_representative_pockets",
+        lambda c, **k: [{"ec": "5.5.1.6", "representative": "E1", "protein_name": "p",
+                         "members": [{"accession": "E1", "protein_name": "p", "reviewed": True}],
+                         "pocket": type("P", (), {"tier": "grounded", "residues": []})()}])
+    monkeypatch.setattr(_D, "resolve_native_substrate",
+        lambda match, s, idx: {"smiles": "c1ccccc1", "chebi": "CHEBI:S", "provenance": Provenance("Rhea", "r", "u", "t")})
+    mol = Molecule(name="t", smiles="Oc1ccccc1", analogues=[{"id": "A", "smiles": "c1ccccc1", "name": "A"}])
+    rows = _R.actual_rows(mol, client=None, llm=_PipelineLLM(), index={})
+    assert rows[0]["relevance_tier"] == "on_pathway_biosynthesis"
+    assert rows[0]["transfer_feasible"] == "plausible"

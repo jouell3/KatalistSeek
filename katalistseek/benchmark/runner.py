@@ -52,3 +52,56 @@ def resolve_entries(molecule, *, client, index=None) -> dict:
             out[aid] = route if route is not None else e
         # else: pinned id not found in fetch -> omitted; the scorecard flags it as missing (Task 5)
     return out
+
+
+def _top_relevance_tier(route) -> str:
+    rel = route.get("reaction_relevance") or {}
+    tiers = [rr.tier for rr in rel.values() if rr is not None]
+    # prefer an on-pathway/peripheral tier if present, else the first known tier
+    for pref in ("on_pathway_biosynthesis", "peripheral_modification"):
+        if pref in tiers:
+            return pref
+    return tiers[0] if tiers else ""
+
+
+def _best_transfer(route) -> str:
+    order = {"plausible": 0, "uncertain": 1, "unlikely": 2}
+    verdicts = [c["verdict"].feasible for c in route.get("classes", []) if c.get("verdict")]
+    return min(verdicts, key=lambda f: order.get(f, 3)) if verdicts else ""
+
+
+def llm_cells(entries, molecule, *, llm, client=None, index=None) -> dict:
+    """Run the REAL classify_and_reason on exactly the pinned routes, then read each analogue's
+    LLM-band cells from the result. Product routes -> relevance_tier + transfer_feasible;
+    substrate routes -> routeB_one_step."""
+    routes = [e for e in entries.values() if e.get("producing")]
+    substrate_only = [e for e in entries.values() if not e.get("producing")]
+    result = classify_and_reason(routes, substrate_only, [], molecule.smiles,
+                                 llm=llm, client=client, index=index)
+    by_id = {}
+    for r in result.get("product_homologue", []):
+        by_id[_entry_id(r)] = {"relevance_tier": _top_relevance_tier(r),
+                               "transfer_feasible": _best_transfer(r), "routeB_one_step": ""}
+    for r in result.get("substrate_homologue", []):
+        t = r.get("transformation") or {}
+        by_id[_entry_id(r)] = {"relevance_tier": "", "transfer_feasible": "",
+                               "routeB_one_step": bool(t.get("one_step"))}
+    return by_id
+
+
+def actual_rows(molecule, *, client, llm=None, index=None) -> list:
+    entries = resolve_entries(molecule, client=client, index=index)
+    llm_by_id = llm_cells(entries, molecule, llm=llm, client=client, index=index) if llm else {}
+    rows = []
+    for a in molecule.analogues:
+        aid = a["id"]
+        e = entries.get(aid)
+        row = {"analogue_id": aid, "analogue_smiles": a.get("smiles", ""), "analogue_name": a.get("name", "")}
+        if e is None:
+            row["notes"] = "MISSING: analogue not found in fetch"
+            rows.append(row)
+            continue
+        row.update(deterministic_cells(e))
+        row.update(llm_by_id.get(aid, {"relevance_tier": "", "transfer_feasible": "", "routeB_one_step": ""}))
+        rows.append(row)
+    return rows
