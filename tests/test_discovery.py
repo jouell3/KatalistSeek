@@ -558,3 +558,32 @@ def test_run_one_route_substrate_only_flag_false_when_no_consumes(monkeypatch):
              "analog_name": "a", "core_fraction": 0.9, "delta": {"summary": "d"}}
     route = _mod.run_one_route(entry, "Oc1ccccc1", chebi_ids=["CHEBI:A"], client=None)
     assert route["appears_as_product"] is True and route["appears_as_substrate"] is False
+
+
+class _CompatLLM:
+    backend = "ollama"; model = "stub"
+    def __init__(self, verdict): self._v = verdict
+    def respond(self, system, messages, tools, **k):
+        return {"stop_reason": "tool_use", "content": [{"type": "tool_use",
+            "name": "assess_reaction_compatibility",
+            "input": {"compatible": self._v, "confidence": "high", "rationale": "r"}}]}
+
+
+def test_reaction_compatibility_returns_verdict_and_is_not_steered():
+    out = D.reaction_compatibility(_CompatLLM("incompatible"), "c1ccccc1", "Cc1ccccc1", "c1ccccc1",
+                                   observations=["the change is on the reaction site"])
+    assert out["compatible"] == "incompatible" and out["rationale"]
+
+
+def test_reaction_compatibility_prompt_has_observations_not_verdict():
+    seen = {}
+    class _Spy(_CompatLLM):
+        def respond(self, system, messages, tools, **k):
+            seen["system"] = system; seen["user"] = messages[0]["content"]
+            return super().respond(system, messages, tools, **k)
+    D.reaction_compatibility(_Spy("uncertain"), "c1ccccc1", "Cc1ccccc1", "c1ccccc1",
+                             observations=["the change is on the reaction site"])
+    blob = (seen["system"] + seen["user"]).lower()
+    assert "the change is on the reaction site" in blob        # neutral observation present
+    for steer in ("incompatible", "rule", "flag", "signal"):    # no verdict/steering language
+        assert steer not in blob

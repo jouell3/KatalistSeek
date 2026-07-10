@@ -108,6 +108,26 @@ TRANSFER_TOOL = {
 }
 
 
+REACTION_COMPAT_TOOL = {
+    "name": "assess_reaction_compatibility",
+    "description": ("Given an enzyme's documented reaction (it converts a native substrate S into a "
+                    "product A) and a desired target T, judge whether that same reaction, run on a "
+                    "modified substrate, could plausibly yield T — i.e. does T retain the feature the "
+                    "reaction produces, with any other difference lying away from the reaction site. "
+                    "Chemistry and structure only — never name an enzyme, EC, accession, or organism."),
+    "input_schema": {
+        "type": "object",
+        "properties": {
+            "compatible": {"type": "string", "enum": ["compatible", "incompatible", "uncertain"],
+                           "description": "could this reaction produce the target?"},
+            "confidence": {"type": "string", "enum": ["high", "medium", "low"]},
+            "rationale": {"type": "string", "description": "one line, structural; REQUIRED"},
+        },
+        "required": ["compatible", "confidence", "rationale"],
+    },
+}
+
+
 def _tools_to_ollama(tools: list) -> list:
     return [{"type": "function",
              "function": {"name": t["name"], "description": t["description"],

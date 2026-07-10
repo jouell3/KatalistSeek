@@ -12,7 +12,7 @@ from ..clients.rhea_index import load_index, resolve_local, smiles_for_chebi
 from ..core.modes import build_candidates
 from ..core.pocket import resolve_representative_pockets, group_candidates_by_ec
 from ..core.relevance import rank_candidates
-from ..model import make_llm, TRANSFER_TOOL
+from ..model import make_llm, TRANSFER_TOOL, REACTION_COMPAT_TOOL
 from ..provenance import Claim, Provenance, now_iso
 
 _REFUSAL = ("No curated analog within similarity ≥ {tau:.0%} (shared-core fraction of the "
@@ -165,6 +165,36 @@ def _match_for_class(route, cls) -> dict | None:
         return None
     rid = cand.get("rhea_id")
     return next((m for m in route.get("producing") or [] if m.get("rhea_id") == rid), None)
+
+
+_REACTION_COMPAT_SYSTEM = (
+    "You are an enzymology-aware organic chemist. An enzyme's documented reaction converts a native "
+    "substrate S into a product A. Given a desired target T, decide whether that SAME reaction, run on "
+    "a modified substrate, could plausibly yield T: T must retain the feature the reaction produces, "
+    "with any other structural difference lying away from the reaction site. Reason only from the "
+    "structures and the given observations. Assign a compatibility verdict (compatible, not compatible, "
+    "or uncertain) and confidence (high|medium|low) with a one-line structural rationale. Do NOT name "
+    "any enzyme, EC, gene, accession, or organism. Call assess_reaction_compatibility exactly once.")
+_REACTION_COMPAT_MAX_ATTEMPTS = 4
+
+
+def reaction_compatibility(llm, substrate_smiles, analog_smiles, target_smiles, *, observations):
+    """One-class-at-a-time reaction-outcome check (its own prompt/tool, distinct from Route B and the
+    pocket reasoner). `observations` are NEUTRAL structural facts (from the signals' descriptions) —
+    never the signal verdict. Returns {"compatible","confidence","rationale"}."""
+    obs = "\n".join(f"- {o}" for o in (observations or []))
+    user = (f"Native substrate S: {substrate_smiles}\nReaction product A (the analogue): {analog_smiles}\n"
+            f"Desired target T: {target_smiles}\n\nStructural observations:\n{obs or '- (none)'}")
+    for _ in range(_REACTION_COMPAT_MAX_ATTEMPTS):
+        resp = llm.respond(_REACTION_COMPAT_SYSTEM, [{"role": "user", "content": user}],
+                           [REACTION_COMPAT_TOOL], max_tokens=1024)
+        calls = [b for b in resp["content"] if b.get("type") == "tool_use"]
+        if calls:
+            inp = calls[0].get("input") or {}
+            if inp.get("compatible") in ("compatible", "incompatible", "uncertain") and inp.get("rationale"):
+                return {"compatible": inp["compatible"], "confidence": inp.get("confidence", "low"),
+                        "rationale": inp["rationale"]}
+    raise ValueError(f"reaction-compatibility returned no usable call after {_REACTION_COMPAT_MAX_ATTEMPTS} attempts")
 
 
 _TRANSFER_SYSTEM = (

@@ -159,3 +159,13 @@ def test_transfer_tool_schema_has_no_identifier_field():
     assert props["confidence"]["enum"] == ["high", "medium", "low"]
     assert model.TRANSFER_TOOL["name"] == "assess_transfer"
     assert model.TRANSFER_TOOL["input_schema"]["required"] == ["results"]
+
+
+def test_reaction_compat_tool_shape():
+    from katalistseek import model
+    t = model.REACTION_COMPAT_TOOL
+    assert t["name"] == "assess_reaction_compatibility"
+    props = t["input_schema"]["properties"]
+    assert props["compatible"]["enum"] == ["compatible", "incompatible", "uncertain"]
+    for forbidden in ("ec", "accession", "uniprot", "organism", "gene", "enzyme"):
+        assert forbidden not in props
