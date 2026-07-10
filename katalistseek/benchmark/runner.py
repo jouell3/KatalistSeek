@@ -39,7 +39,12 @@ def resolve_entries(molecule, *, client, index=None) -> dict:
     fetched = discover_routes(molecule.smiles, client=client, index=index, max_analogues=None)
     by_id = {}
     for e in fetched.get("routes", []) + fetched.get("substrate_only", []):
-        by_id[_entry_id(e)] = e                          # already through run_one_route
+        # run_one_route drops the entry's `grounded`/`oligomer` fields; discover_routes only
+        # auto-processes grounded, non-oligomer analogues, so restore that invariant here — else
+        # deterministic_cells reads a missing `grounded` as False for every auto-processed analogue.
+        e.setdefault("grounded", True)
+        e.setdefault("oligomer", {"drop": False})
+        by_id[_entry_id(e)] = e
     grid_by_id = {_entry_id(e): e for e in fetched.get("grid", [])}
     out = {}
     for a in molecule.analogues:
@@ -49,7 +54,12 @@ def resolve_entries(molecule, *, client, index=None) -> dict:
         elif aid in grid_by_id:
             e = grid_by_id[aid]
             route = run_one_route(e, molecule.smiles, chebi_ids=(e.get("chebi_ids") or None), client=client)
-            out[aid] = route if route is not None else e
+            if route is not None:
+                route.setdefault("grounded", e.get("grounded"))   # run_one_route drops these;
+                route.setdefault("oligomer", e.get("oligomer"))   # carry them from the grid entry
+                out[aid] = route
+            else:
+                out[aid] = e
         # else: pinned id not found in fetch -> omitted; the scorecard flags it as missing (Task 5)
     return out
 

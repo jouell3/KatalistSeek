@@ -104,3 +104,21 @@ def test_actual_rows_fills_llm_band_for_product_route(monkeypatch):
     rows = _R.actual_rows(mol, client=None, llm=_PipelineLLM(), index={})
     assert rows[0]["relevance_tier"] == "on_pathway_biosynthesis"
     assert rows[0]["transfer_feasible"] == "plausible"
+
+
+def test_resolve_entries_preserves_grounded_for_auto_routed(monkeypatch):
+    # regression: run_one_route drops `grounded`/`oligomer`; discover_routes only auto-processes
+    # grounded, non-oligomer analogues, so a routed entry must resolve as grounded=True.
+    import katalistseek.benchmark.runner as _R
+    routed = {"analog": type("C", (), {"value": "R1"})(), "analog_smiles": "c1ccccc1",
+              "analog_name": "routed", "core_fraction": 0.9,
+              "delta": {"core_fraction": 0.9, "target_only": ["O"], "analogue_only": []},
+              "appears_as_product": True, "appears_as_substrate": False,
+              "producing": [{"rhea_id": "RHEA:1"}], "candidates": [], "chebi_ids": ["CHEBI:1"]}
+    monkeypatch.setattr(_R, "discover_routes", lambda t, **k: {
+        "routes": [routed], "substrate_only": [], "grid": [], "refused": False, "message": "m"})
+    from katalistseek.benchmark.corpus import Molecule
+    mol = Molecule(name="t", smiles="Oc1ccccc1", analogues=[{"id": "R1", "smiles": "c1ccccc1", "name": "routed"}])
+    entries = _R.resolve_entries(mol, client=None, index={})
+    cells = _R.deterministic_cells(entries["R1"])
+    assert cells["grounded"] is True and cells["oligomer_drop"] is False
