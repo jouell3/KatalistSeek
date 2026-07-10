@@ -590,17 +590,40 @@ def test_reaction_compatibility_prompt_has_raw_facts_not_signal_conclusions():
         def respond(self, system, messages, tools, **k):
             seen["system"] = system; seen["user"] = messages[0]["content"]
             return super().respond(system, messages, tools, **k)
+    # S=c1ccccc1, A=Cc1ccccc1 (adds a methyl -> honest fact is "adds 1 C"); A->T is same molecule
+    # (S vs T here happens to differ by formula too, but we only assert on the two delta lines).
     D.reaction_compatibility(_Spy("uncertain"), "c1ccccc1", "Cc1ccccc1", "c1ccccc1")
     user = seen["user"].lower()
-    # raw structural facts (from structural_delta) must be present, as neutral facts, in the USER turn
-    assert "shared core" in user or "formula" in user or "core" in user
-    # the exact signal-A/B CONCLUSION strings must never be fed to the model (neither turn)
+    # the three structures must still be present
+    assert "c1ccccc1" in user and "cc1ccccc1" in user
+    # honest net-atom-change facts (from net_atom_change), not the old MCS "shared core" language
+    assert "adds 1 c" in user      # S -> A: benzene -> toluene
+    assert "removes 1 c" in user   # A -> T: toluene -> benzene
+    # the exact signal-A/B CONCLUSION strings, and old MCS-summary language, must never be fed to the model
     blob = (seen["system"] + seen["user"]).lower()
     for steer in ("coincides with the enzyme's reaction site",
                   "the analogue->target change is away from the reaction site",
                   "reaction centre", "reaction-centre", "overlap", "size peak",
-                  "rule", "flag", "signal"):
+                  "rule", "flag", "signal", "shared core"):
         assert steer not in blob
+
+
+def test_reaction_compatibility_prompt_reads_rearrangement_and_removes_o_for_chi_case():
+    # money-shot case: CHI native reaction is a ring closure (same formula -> "rearrangement");
+    # the target modification (naringenin -> pinocembrin) removes exactly one oxygen. The fed
+    # facts must read honestly, not as an MCS-derived "12 atoms changed" false alarm.
+    seen = {}
+    class _Spy(_CompatLLM):
+        def respond(self, system, messages, tools, **k):
+            seen["user"] = messages[0]["content"]
+            return super().respond(system, messages, tools, **k)
+    S = "O=C(/C=C/c1ccc(O)cc1)c1c(O)cc(O)cc1O"          # open chalcone (naringenin chalcone)
+    A = "O=C1C[C@@H](c2ccc(O)cc2)Oc2cc(O)cc(O)c21"      # closed flavanone (naringenin)
+    T = "C1[C@H](OC2=CC(=CC(=C2C1=O)O)O)C3=CC=CC=C3"    # pinocembrin
+    D.reaction_compatibility(_Spy("uncertain"), S, A, T)
+    user = seen["user"].lower()
+    assert "rearrangement" in user     # S -> A
+    assert "removes 1 o" in user       # A -> T
 
 
 # --- Task 4: wire the reaction-compatibility pass into transfer_feasibility ---

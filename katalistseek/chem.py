@@ -2,6 +2,7 @@
 Grounds the transformation-reasoning input in a computed diff, not raw SMILES.
 No identifiers, no network."""
 from __future__ import annotations
+from collections import Counter
 from rdkit import Chem, DataStructs
 from rdkit.Chem import rdFMCS, rdMolDescriptors, rdFingerprintGenerator
 
@@ -58,6 +59,30 @@ def delta_direction_peak(substrate_smiles: str, analog_smiles: str, target_smile
             "description": (f"analogue has {d1} more heavy atom(s) than the native substrate and "
                             f"{d2} more than the target" if peak else
                             f"d1={d1}, d2={d2} (not a size peak)")}
+
+
+def net_atom_change(smiles_from: str, smiles_to: str) -> str:
+    """Honest net atom-count change (by element) going from one molecule to another — NO MCS,
+    so isomerisations read correctly. Returns e.g. 'removes 1 O', 'adds 1 C', 'adds 1 C, removes
+    1 O', or 'same molecular formula — a rearrangement (no atoms added or removed)'. Returns
+    'structure unparseable' if either SMILES is bad; never raises. Structural only, no identifiers."""
+    a = Chem.MolFromSmiles((smiles_from or "").strip())
+    b = Chem.MolFromSmiles((smiles_to or "").strip())
+    if a is None or b is None:
+        return "structure unparseable"
+    ca = Counter(at.GetSymbol() for at in a.GetAtoms())
+    cb = Counter(at.GetSymbol() for at in b.GetAtoms())
+    elems = sorted(set(ca) | set(cb))
+    added = [(el, cb[el] - ca[el]) for el in elems if cb[el] - ca[el] > 0]
+    removed = [(el, ca[el] - cb[el]) for el in elems if ca[el] - cb[el] > 0]
+    if not added and not removed:
+        return "same molecular formula — a rearrangement (no atoms added or removed)"
+    parts = []
+    if added:
+        parts.append("adds " + ", ".join(f"{n} {el}" for el, n in added))
+    if removed:
+        parts.append("removes " + ", ".join(f"{n} {el}" for el, n in removed))
+    return "; ".join(parts)
 
 
 def _mcs_query(a, b):

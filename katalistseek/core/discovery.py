@@ -7,7 +7,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from ..clients.coconut import similar_molecules
 from ..clients.rhea import chebi_variants, rhea_reactions_for_chebis
-from ..chem import structural_delta, oligomer_verdict, tanimoto
+from ..chem import structural_delta, oligomer_verdict, tanimoto, net_atom_change
 from ..clients.rhea_index import load_index, resolve_local, smiles_for_chebi
 from ..core.modes import build_candidates
 from ..chem import reaction_centre_overlap, delta_direction_peak
@@ -173,27 +173,30 @@ _REACTION_COMPAT_SYSTEM = (
     "substrate S into a product A. Given a desired target T, decide whether that SAME reaction, run on "
     "a modified substrate, could plausibly yield T: T must retain the feature the reaction produces, "
     "with any other structural difference lying away from the reaction site. You are given the three "
-    "structures plus two neutral structural-delta summaries (formulae, shared-core size, which heavy "
-    "atoms sit outside the shared core on each side) — locate the reaction site yourself from these "
-    "facts; nothing below tells you where it is or whether it is disturbed. Assign a compatibility "
-    "verdict (compatible, not compatible, or uncertain) and confidence (high|medium|low) with a "
-    "one-line structural rationale. Do NOT name any enzyme, EC, gene, accession, or organism. Call "
-    "assess_reaction_compatibility exactly once.")
+    "structures plus two neutral net-atom-change facts (which elements are added/removed going S->A "
+    "and A->T, by count; a rearrangement with no atoms added or removed is reported as such) — locate "
+    "the reaction site yourself from these facts; nothing below tells you where it is or whether it is "
+    "disturbed. Assign a compatibility verdict (compatible, not compatible, or uncertain) and confidence "
+    "(high|medium|low) with a one-line structural rationale. Do NOT name any enzyme, EC, gene, "
+    "accession, or organism. Call assess_reaction_compatibility exactly once.")
 _REACTION_COMPAT_MAX_ATTEMPTS = 4
 
 
 def reaction_compatibility(llm, substrate_smiles, analog_smiles, target_smiles):
     """One-class-at-a-time reaction-outcome check (its own prompt/tool, distinct from Route B and the
-    pocket reasoner). Feeds the model ONLY raw structural facts — the three SMILES plus two neutral
-    structural_delta summaries (S->A, the enzyme's reaction; A->T, the target modification) — never a
-    signal's boolean verdict or description/conclusion. The model must locate the reaction site itself
-    from the structures. Returns {"compatible","confidence","rationale"}."""
-    reaction_delta = structural_delta(substrate_smiles, analog_smiles)["summary"]
-    target_delta = structural_delta(analog_smiles, target_smiles)["summary"]
+    pocket reasoner). Feeds the model ONLY raw structural facts — the three SMILES plus two honest
+    net_atom_change facts (S->A, the enzyme's reaction; A->T, the target modification) — never a
+    signal's boolean verdict or description/conclusion. net_atom_change (no MCS) reads isomerisations
+    (e.g. chalcone -> flavanone ring closure) correctly as a same-formula rearrangement, unlike
+    structural_delta's MCS summary which falsely reports a large shared-core mismatch for them. The
+    model must locate the reaction site itself from the structures. Returns
+    {"compatible","confidence","rationale"}."""
+    reaction_delta = net_atom_change(substrate_smiles, analog_smiles)
+    target_delta = net_atom_change(analog_smiles, target_smiles)
     user = (f"Native substrate S: {substrate_smiles}\nReaction product A (the analogue): {analog_smiles}\n"
             f"Desired target T: {target_smiles}\n\n"
-            f"Structural delta, enzyme's reaction (S vs A): {reaction_delta}\n"
-            f"Structural delta, target modification (A vs T): {target_delta}")
+            f"Enzyme reaction (substrate S → product A): {reaction_delta}\n"
+            f"Desired change (product A → target T): {target_delta}")
     for _ in range(_REACTION_COMPAT_MAX_ATTEMPTS):
         resp = llm.respond(_REACTION_COMPAT_SYSTEM, [{"role": "user", "content": user}],
                            [REACTION_COMPAT_TOOL], max_tokens=1024)

@@ -1,5 +1,5 @@
 import pytest
-from katalistseek.chem import structural_delta, delta_highlight_atoms, oligomer_verdict, tanimoto, delta_direction_peak, reaction_centre_overlap
+from katalistseek.chem import structural_delta, delta_highlight_atoms, oligomer_verdict, tanimoto, delta_direction_peak, reaction_centre_overlap, net_atom_change
 
 
 def test_structural_delta_reports_core_fraction():
@@ -165,3 +165,24 @@ def test_reaction_centre_overlap_isomerisation_guard_fires_on_equal_heavy_count(
     out = reaction_centre_overlap(S, A, T)
     assert out["overlap"] is False
     assert "rearrangement" in out["description"]
+
+
+def test_net_atom_change_reports_rearrangement_for_isomerisation():
+    # CHI: open chalcone -> closed flavanone, same molecular formula (C15H12O5) — a ring closure,
+    # zero atoms added/removed. The honest fact is "rearrangement", not an MCS-derived atom count.
+    S = "O=C(/C=C/c1ccc(O)cc1)c1c(O)cc(O)cc1O"          # open chalcone (naringenin chalcone)
+    A = "O=C1C[C@@H](c2ccc(O)cc2)Oc2cc(O)cc(O)c21"      # closed flavanone (naringenin)
+    out = net_atom_change(S, A)
+    assert "rearrangement" in out
+
+
+def test_net_atom_change_reports_removed_oxygen():
+    # naringenin (C15H12O5) -> pinocembrin (C15H12O4): loses exactly one hydroxyl oxygen.
+    naringenin = "O=C1C[C@@H](c2ccc(O)cc2)Oc2cc(O)cc(O)c21"
+    pinocembrin = "C1[C@H](OC2=CC(=CC(=C2C1=O)O)O)C3=CC=CC=C3"
+    out = net_atom_change(naringenin, pinocembrin)
+    assert "removes 1 O" in out
+
+
+def test_net_atom_change_unparseable_is_safe_not_raise():
+    assert net_atom_change("nope!!", "c1ccccc1") == "structure unparseable"
