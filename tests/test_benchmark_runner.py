@@ -2,14 +2,22 @@ from katalistseek.benchmark import runner as R
 from katalistseek.benchmark.corpus import Molecule
 
 
-def _entry(cid, *, producing, prod, sub, core=0.9, analogue_only=None):
+def _index_with_smiles():
+    return {"provenance": {"source": "Rhea", "record_id": "Rhea:release-1",
+                           "url": "https://ftp.expasy.org/x", "retrieved_at": "t"},
+            "chebi_smiles": {"CHEBI:SUB": "c1ccccc1O"}}   # phenol -> tanimoto-close to "c1ccccc1"
+
+
+def _entry(cid, *, producing, prod, sub, core=0.9, analogue_only=None, left_chebis=None):
     from katalistseek.provenance import Claim, Provenance
+    producing_matches = ([{"rhea_id": "RHEA:1", "direction": "produces",
+                          "left_chebis": left_chebis or set()}] if producing else [])
     return {"analog": Claim(cid, "grounded", Provenance("COCONUT", cid, f"u/{cid}", "t")),
             "analog_smiles": "c1ccccc1", "analog_name": cid, "core_fraction": core,
             "delta": {"core_fraction": core, "target_only": ["O"], "analogue_only": analogue_only or []},
             "oligomer": {"drop": False}, "grounded": True, "chebi_ids": ["CHEBI:1"],
             "appears_as_product": prod, "appears_as_substrate": sub,
-            "producing": [{"rhea_id": "RHEA:1"}] if producing else [], "candidates": [], "retrieval_errors": []}
+            "producing": producing_matches, "candidates": [], "retrieval_errors": []}
 
 
 def test_deterministic_cells_product_homologue():
@@ -32,6 +40,40 @@ def test_deterministic_cells_grid_when_neither():
     cells = R.deterministic_cells(_entry("C", producing=False, prod=False, sub=False,
                                          analogue_only=["C", "C"]))
     assert cells["bucket"] == "grid"
+
+
+def test_deterministic_cells_reaction_compat_signals_when_substrate_resolvable():
+    # producing reaction with a left_chebi resolvable via the index -> both signal cells are bools
+    e = _entry("A", producing=True, prod=True, sub=False, left_chebis={"CHEBI:SUB"})
+    cells = R.deterministic_cells(e, target_smiles="c1ccccc1O", index=_index_with_smiles())
+    assert cells["reaction_centre_overlap"] in (True, False)
+    assert cells["delta_direction_peak"] in (True, False)
+    assert isinstance(cells["reaction_centre_overlap"], bool)
+    assert isinstance(cells["delta_direction_peak"], bool)
+
+
+def test_deterministic_cells_reaction_compat_blank_when_no_producing_reaction():
+    # no producing reaction at all -> no representative match -> no S -> BLANK, never guessed
+    e = _entry("B", producing=False, prod=False, sub=True)
+    cells = R.deterministic_cells(e, target_smiles="c1ccccc1O", index=_index_with_smiles())
+    assert cells["reaction_centre_overlap"] == ""
+    assert cells["delta_direction_peak"] == ""
+
+
+def test_deterministic_cells_reaction_compat_blank_when_substrate_unresolvable():
+    # producing reaction present but left_chebis don't resolve to a concrete structure -> BLANK
+    e = _entry("D", producing=True, prod=True, sub=False, left_chebis={"CHEBI:NOPE"})
+    cells = R.deterministic_cells(e, target_smiles="c1ccccc1O", index=_index_with_smiles())
+    assert cells["reaction_centre_overlap"] == ""
+    assert cells["delta_direction_peak"] == ""
+
+
+def test_deterministic_cells_reaction_compat_blank_when_no_target_smiles_or_index():
+    # deterministic_cells called without target_smiles/index (legacy call site) -> BLANK, no crash
+    e = _entry("A", producing=True, prod=True, sub=False, left_chebis={"CHEBI:SUB"})
+    cells = R.deterministic_cells(e)
+    assert cells["reaction_centre_overlap"] == ""
+    assert cells["delta_direction_peak"] == ""
 
 
 def test_resolve_entries_runs_run_one_route_for_grid(monkeypatch):
@@ -84,6 +126,7 @@ def test_actual_rows_deterministic_only_when_no_llm(monkeypatch):
     # in this file, which already tolerates "product_sibling" or "both" for the same fixture).
     assert rows[0]["role"] in ("product_sibling", "both") and rows[0]["bucket"] == "product_homologue"
     assert rows[0]["relevance_tier"] == "" and rows[0]["transfer_feasible"] == ""   # LLM band blank
+    assert rows[0]["reaction_compatible"] == ""                                     # LLM band blank
 
 
 def test_actual_rows_fills_llm_band_for_product_route(monkeypatch):
@@ -107,6 +150,18 @@ def test_actual_rows_fills_llm_band_for_product_route(monkeypatch):
     rows = _R.actual_rows(mol, client=None, llm=_PipelineLLM(), index={})
     assert rows[0]["relevance_tier"] == "on_pathway_biosynthesis"
     assert rows[0]["transfer_feasible"] == "plausible"
+    assert rows[0]["reaction_compatible"] == "compatible"   # from the top class's reaction_compat
+
+
+def test_llm_cells_reaction_compatible_blank_for_substrate_route(monkeypatch):
+    import katalistseek.benchmark.runner as _R
+    # substrate-only route (no producing reaction) -> classify_and_reason routes it to
+    # substrate_homologue, which has no `classes`/`reaction_compat` at all -> blank, not guessed.
+    route = _entry("B", producing=False, prod=False, sub=True)
+    entries = {"B": route}
+    mol = Molecule(name="t", smiles="Oc1ccccc1", analogues=[{"id": "B", "smiles": "c1ccccc1", "name": "B"}])
+    cells = _R.llm_cells(entries, mol, llm=_PipelineLLM(), client=None, index={})
+    assert cells["B"]["reaction_compatible"] == ""
 
 
 def test_resolve_entries_preserves_grounded_for_auto_routed(monkeypatch):

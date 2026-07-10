@@ -6,8 +6,8 @@ from dataclasses import dataclass
 
 META_COLS = ["analogue_id", "analogue_smiles", "analogue_name"]
 DETERMINISTIC_COLS = ["oligomer_drop", "grounded", "appears_as_product", "appears_as_substrate",
-                      "role", "bucket"]
-LLM_COLS = ["relevance_tier", "transfer_feasible", "routeB_one_step"]
+                      "role", "bucket", "reaction_centre_overlap", "delta_direction_peak"]
+LLM_COLS = ["relevance_tier", "transfer_feasible", "routeB_one_step", "reaction_compatible"]
 CSV_COLS = META_COLS + DETERMINISTIC_COLS + LLM_COLS + ["notes"]
 
 
