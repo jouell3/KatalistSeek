@@ -38,6 +38,28 @@ def structural_delta(smiles_a: str, smiles_b: str) -> dict:
             "analogue_formula": fb, "core_fraction": core_fraction, "summary": summary}
 
 
+def _heavy(smiles: str):
+    m = Chem.MolFromSmiles((smiles or "").strip())
+    return m.GetNumHeavyAtoms() if m is not None else None
+
+
+def delta_direction_peak(substrate_smiles: str, analog_smiles: str, target_smiles: str) -> dict:
+    """Soft signal B (deterministic, never raises): is the analogue a size 'peak' relative to
+    the enzyme's native substrate S and the target T? d1 = heavy(A) - heavy(S) (enzyme's net
+    change), d2 = heavy(A) - heavy(T). peak = both positive => the enzyme builds up to A and the
+    target strips it back off => likely reaction-incompatible. Isomerisations/ring-closures have
+    d1 ~ 0 and do NOT fire. Structural counts only; no identifiers."""
+    hs, ha, ht = _heavy(substrate_smiles), _heavy(analog_smiles), _heavy(target_smiles)
+    if hs is None or ha is None or ht is None:
+        return {"peak": False, "d1": 0, "d2": 0, "description": "unparseable structure"}
+    d1, d2 = ha - hs, ha - ht
+    peak = d1 > 0 and d2 > 0
+    return {"peak": peak, "d1": d1, "d2": d2,
+            "description": (f"analogue has {d1} more heavy atom(s) than the native substrate and "
+                            f"{d2} more than the target" if peak else
+                            f"d1={d1}, d2={d2} (not a size peak)")}
+
+
 _MORGAN_GEN = rdFingerprintGenerator.GetMorganGenerator(radius=2, fpSize=2048)
 
 

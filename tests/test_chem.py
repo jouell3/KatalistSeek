@@ -1,5 +1,5 @@
 import pytest
-from katalistseek.chem import structural_delta, delta_highlight_atoms, oligomer_verdict, tanimoto
+from katalistseek.chem import structural_delta, delta_highlight_atoms, oligomer_verdict, tanimoto, delta_direction_peak
 
 
 def test_structural_delta_reports_core_fraction():
@@ -114,3 +114,21 @@ def test_tanimoto_ranks_scaffold_above_tiny_cosubstrate():
 
 def test_tanimoto_unparseable_is_zero_not_raise():
     assert tanimoto("not-a-smiles!!", "c1ccccc1") == 0.0
+
+
+def test_delta_direction_peak_fires_when_analogue_is_a_size_peak():
+    # substrate smaller than analogue (enzyme adds), target smaller than analogue (build stripped off)
+    S, A, T = "c1ccccc1", "Cc1ccccc1O", "c1ccccc1"     # A bigger than both S and T (structural fixtures)
+    out = delta_direction_peak(S, A, T)
+    assert out["peak"] is True and out["d1"] > 0 and out["d2"] > 0
+
+
+def test_delta_direction_peak_silent_on_isomerisation():
+    # same heavy-atom count S vs A (ring-closure-like) -> d1 == 0 -> must NOT fire
+    S, A, T = "O=C(C=Cc1ccccc1)c1ccccc1", "O=C1CC(c2ccccc2)Oc2ccccc21", "O=C1CC(c2ccccc2)Oc2ccccc21"
+    out = delta_direction_peak(S, A, T)
+    assert out["peak"] is False
+
+
+def test_delta_direction_peak_unparseable_is_false_not_raise():
+    assert delta_direction_peak("nope!!", "c1ccccc1", "c1ccccc1")["peak"] is False
