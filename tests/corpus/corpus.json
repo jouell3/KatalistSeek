@@ -1,0 +1,12 @@
+{
+  "molecules": [
+    {
+      "name": "pinocembrin",
+      "smiles": "C1[C@H](OC2=CC(=CC(=C2C1=O)O)O)C3=CC=CC=C3",
+      "natural": true,
+      "grounded_target": false,
+      "refused": false,
+      "analogues": []
+    }
+  ]
+}

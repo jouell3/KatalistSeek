@@ -1,0 +1,90 @@
+"""Benchmark CLI.
+  --record <mol>     record/refresh a molecule's DB cassette (LIVE network + local LLM off)
+  --generate <mol>   replay cassette, run pipeline (live LLM), emit truth.csv pre-filled with actuals
+  --scorecard [mol]  replay cassette, run N times, diff vs frozen truth, write dated report
+"""
+from __future__ import annotations
+import argparse, os
+from .cassette import build_client
+from .corpus import load_manifest, load_truth, dump_truth
+from .runner import actual_rows
+from .scorecard import deterministic_drift, llm_breadth, render_report
+from ..model import make_llm
+
+CORPUS_DIR = os.path.join("tests", "corpus")
+CARDS = os.path.join(CORPUS_DIR, "cards")
+
+
+def _card(mol_name, ext):
+    return os.path.join(CARDS, f"{mol_name}.{ext}")
+
+
+def _find(mols, name):
+    m = next((m for m in mols if m.name == name), None)
+    if m is None:
+        raise SystemExit(f"molecule {name!r} not in {CORPUS_DIR}/corpus.json")
+    return m
+
+
+def cmd_record(mol):
+    client, cas = build_client(_card(mol.name, "cassette.json"), mode="record")
+    try:
+        actual_rows(mol, client=client, llm=None)        # deterministic pass populates the cassette
+    finally:
+        cas.save(); client.close()
+    print(f"recorded {len(cas.entries)} interactions -> {_card(mol.name, 'cassette.json')}")
+
+
+def cmd_generate(mol):
+    client, _ = build_client(_card(mol.name, "cassette.json"), mode="replay")
+    try:
+        rows = actual_rows(mol, client=client, llm=make_llm())
+    finally:
+        client.close()
+    dump_truth(_card(mol.name, "truth.csv"), rows)
+    print(f"wrote pre-filled truth -> {_card(mol.name, 'truth.csv')} (adjudicate, then it is frozen)")
+
+
+def cmd_scorecard(mols, runs=3, at=None):
+    lines = []
+    for mol in mols:
+        truth = load_truth(_card(mol.name, "truth.csv"))
+        client, _ = build_client(_card(mol.name, "cassette.json"), mode="replay")
+        try:
+            all_runs = [actual_rows(mol, client=client, llm=make_llm()) for _ in range(runs)]
+        finally:
+            client.close()
+        drift = deterministic_drift(all_runs[0], truth)
+        breadth = llm_breadth(all_runs, truth)
+        lines.append(render_report(mol.name, drift, breadth, all_runs[0]))
+    report = "\n\n---\n\n".join(lines)
+    if at:
+        os.makedirs(os.path.join(CORPUS_DIR, "scorecard"), exist_ok=True)
+        out = os.path.join(CORPUS_DIR, "scorecard", f"{at}-scorecard.md")
+        open(out, "w", encoding="utf-8").write(report)
+        print(f"wrote {out}")
+    print(report)
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(prog="katalistseek.benchmark")
+    ap.add_argument("--record", metavar="MOL")
+    ap.add_argument("--generate", metavar="MOL")
+    ap.add_argument("--scorecard", nargs="?", const="__all__", metavar="MOL")
+    ap.add_argument("--runs", type=int, default=3)
+    ap.add_argument("--date", default=None, help="YYYY-MM-DD stamp for the scorecard snapshot")
+    args = ap.parse_args(argv)
+    mols = load_manifest(os.path.join(CORPUS_DIR, "corpus.json"))
+    if args.record:
+        cmd_record(_find(mols, args.record))
+    elif args.generate:
+        cmd_generate(_find(mols, args.generate))
+    elif args.scorecard:
+        sel = mols if args.scorecard == "__all__" else [_find(mols, args.scorecard)]
+        cmd_scorecard(sel, runs=args.runs, at=args.date)
+    else:
+        ap.print_help()
+
+
+if __name__ == "__main__":
+    main()
