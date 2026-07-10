@@ -299,6 +299,7 @@ def _compat_for_class(substrate_smiles, analog_smiles, target_smiles, *, compat,
     except Exception:
         sA = sB = None
     signals = {"reaction_centre_overlap": sA, "delta_direction_peak": sB}
+    signal_verdict = "uncertain" if sA is None else ("incompatible" if (sA or sB) else "compatible")
     try:
         verdict = compat(llm, substrate_smiles, analog_smiles, target_smiles)
     except Exception as e:
@@ -313,7 +314,14 @@ def _compat_for_class(substrate_smiles, analog_smiles, target_smiles, *, compat,
                        "rationale": f"LLM compatibility check unavailable ({type(e).__name__}); "
                                     "deterministic signals only.",
                        "reasoning_error": str(e)[:200]}
-    return {**verdict, "signals": signals}
+    llm_v = verdict.get("compatible")
+    disagrees = (
+        not verdict.get("reasoning_error")
+        and signal_verdict in ("compatible", "incompatible")
+        and llm_v in ("compatible", "incompatible", "uncertain")
+        and llm_v != signal_verdict
+    )
+    return {**verdict, "signals": signals, "signal_verdict": signal_verdict, "disagrees": disagrees}
 
 
 def transfer_feasibility(survivors, target_smiles, *, llm, client=None, resolver=None, index=None,

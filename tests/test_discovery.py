@@ -695,3 +695,33 @@ def test_transfer_compat_resolver_receives_substrate_analog_target(monkeypatch):
     assert substrate_smiles == "c1ccccc1"          # native substrate resolved for the class
     assert analog_smiles == "c1ccccc1"             # route's analog_smiles
     assert target_smiles == "Oc1ccccc1"            # the discovery target
+
+
+# --- signals-gate: signal_verdict + disagrees on reaction_compat (Task 1) ---
+
+def test_compat_for_class_derives_signal_verdict_and_disagreement(monkeypatch):
+    import katalistseek.core.discovery as _mod
+    monkeypatch.setattr(_mod, "reaction_centre_overlap", lambda s, a, t: {"overlap": True})
+    monkeypatch.setattr(_mod, "delta_direction_peak", lambda s, a, t: {"peak": False})
+    llm_compat = lambda llm, s, a, t: {"compatible": "compatible", "confidence": "high", "rationale": "r"}
+    rc = _mod._compat_for_class("S", "A", "T", compat=llm_compat, llm=object())
+    assert rc["signal_verdict"] == "incompatible"
+    assert rc["disagrees"] is True
+
+
+def test_compat_for_class_agreement_not_flagged(monkeypatch):
+    import katalistseek.core.discovery as _mod
+    monkeypatch.setattr(_mod, "reaction_centre_overlap", lambda s, a, t: {"overlap": False})
+    monkeypatch.setattr(_mod, "delta_direction_peak", lambda s, a, t: {"peak": False})
+    llm_compat = lambda llm, s, a, t: {"compatible": "compatible", "confidence": "high", "rationale": "r"}
+    rc = _mod._compat_for_class("S", "A", "T", compat=llm_compat, llm=object())
+    assert rc["signal_verdict"] == "compatible" and rc["disagrees"] is False
+
+
+def test_compat_for_class_uncertain_signal_never_disagrees(monkeypatch):
+    import katalistseek.core.discovery as _mod
+    def _boom(s, a, t): raise ValueError("bad smiles")
+    monkeypatch.setattr(_mod, "reaction_centre_overlap", _boom)
+    llm_compat = lambda llm, s, a, t: {"compatible": "incompatible", "confidence": "low", "rationale": "r"}
+    rc = _mod._compat_for_class("S", "A", "T", compat=llm_compat, llm=object())
+    assert rc["signal_verdict"] == "uncertain" and rc["disagrees"] is False
