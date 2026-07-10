@@ -91,6 +91,46 @@ def test_ec_missing_shows_placeholder_without_broken_link():
     assert "rhea-db.org" not in text
 
 
+def test_reaction_incompatible_class_shows_note_and_signals():
+    # A class demoted by the reaction-compatibility filter carries verdict=None + a note +
+    # reaction_compat.signals — the flow card must render it (not silently skip it, which is
+    # what happens to a plain substrate-unresolvable class with no reaction_compat).
+    route = _route("incompatmol")
+    route["classes"] = [{"verdict": None, "ec": "2.1.1.1", "protein_name": "O-methyltransferase",
+                          "members": [{"accession": "P99999", "protein_name": "OMT1", "reviewed": True}],
+                          "note": "reaction-incompatible: methylates the 4'-OH, target lacks it",
+                          "reaction_compat": {"compatible": "incompatible", "confidence": "high",
+                                              "rationale": "methylates the 4'-OH, target lacks it",
+                                              "signals": {"reaction_centre_overlap": False,
+                                                          "delta_direction_peak": True}}}]
+    at = _seeded_app({"routes": [route], "substrate_only": [], "grid": [],
+                      "refused": False, "message": "1 auto route"})
+    assert not at.exception
+    text = " ".join(el.value for el in at.markdown)
+    captions = " ".join(el.value for el in at.caption)
+    assert "reaction-incompatible" in text
+    assert "O-methyltransferase" in text
+    assert "reaction-incompatible: methylates the 4'-OH, target lacks it" in captions
+    assert "reaction-centre overlap: False" in captions
+    assert "Δ-direction peak: True" in captions
+
+
+def test_substrate_unresolvable_class_still_skipped_without_reaction_compat():
+    # Pre-existing behavior for verdict=None with no reaction_compat (or not "incompatible")
+    # must be unchanged: nothing rendered for that class.
+    route = _route("unresolvedmol")
+    route["classes"] = [{"verdict": None, "ec": "3.1.1.1", "protein_name": "Some hydrolase",
+                          "members": [{"accession": "Q88888", "protein_name": "HYD1", "reviewed": True}],
+                          "note": "substrate-space fit check unavailable "
+                                  "(native substrate not resolvable to a concrete structure)"}]
+    at = _seeded_app({"routes": [route], "substrate_only": [], "grid": [],
+                      "refused": False, "message": "1 auto route"})
+    assert not at.exception
+    text = " ".join(el.value for el in at.markdown)
+    assert "Some hydrolase" not in text
+    assert "reaction-incompatible" not in text
+
+
 def _grid_entry(cid, smiles="c1ccccc1"):
     return {"analog": {"value": cid, "label": "grounded", "provenance": {"url": "u"}},
             "analog_smiles": smiles, "analog_name": cid, "core_fraction": 0.7,

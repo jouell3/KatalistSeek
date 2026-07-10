@@ -64,6 +64,17 @@ def _flow_card(route, target_smiles):
         for c in route.get("classes", []) or []:
             v = c.get("verdict")
             if not v:
+                rc = c.get("reaction_compat") or {}
+                if rc.get("compatible") != "incompatible":
+                    continue  # substrate-unresolvable etc. — no reaction_compat to show, skip as before
+                ec_link = _ec_link(c.get("ec"))
+                enzyme_name = _representative_name(c)
+                st.markdown(f"<span style='color:#b35900'>reaction-incompatible</span> · "
+                            f"{enzyme_name} · {ec_link}", unsafe_allow_html=True)
+                st.caption(c.get("note", "reaction-incompatible"))
+                signals = rc.get("signals") or {}
+                st.caption(f"signals — reaction-centre overlap: {signals.get('reaction_centre_overlap')} · "
+                           f"Δ-direction peak: {signals.get('delta_direction_peak')}")
                 continue
             label, color = transfer_feasibility_badge(v["feasible"])
             ec_link = _ec_link(c.get("ec"))
