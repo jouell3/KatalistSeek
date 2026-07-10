@@ -254,3 +254,35 @@ def test_discovery_run_one_worker_ungroundable_stays_in_grid(monkeypatch):
     W.discovery_run_one_worker(h, "Oc1ccccc1", "ollama", {"analog": {"value": "G2"}, "analog_smiles": "CCO", "chebi_ids": []})
     assert h.result["product_homologue"] == [] and len(h.result["grid"]) == 1
     assert h.result["grid"][0]["analog_smiles"] == "CCO"     # left in the grid, not dropped
+
+
+# --- cloud second-opinion worker (Task 4): advisory, key-safe ---
+
+def test_second_opinion_worker_success(monkeypatch):
+    import katalistseek.workers as W
+    monkeypatch.setattr(W, "AnthropicLLM",
+                        lambda *a, **k: type("L", (), {"backend": "anthropic", "model": "claude-x"})())
+    monkeypatch.setattr(W, "reaction_compatibility",
+        lambda llm, s, a, t: {"compatible": "incompatible", "confidence": "high",
+                              "rationale": "strips the feature", "reasoning": "site overlaps"})
+    class _H:
+        def __init__(self): self.result = None
+        def set_result(self, v): self.result = v
+        def set_progress(self, d, t): pass
+    h = _H()
+    W.discovery_second_opinion_worker(h, "S", "A", "T")
+    assert h.result["ok"] is True and h.result["compatible"] == "incompatible"
+    assert h.result["model"] == "claude-x" and h.result["reasoning"] == "site overlaps"
+
+
+def test_second_opinion_worker_missing_key_is_friendly(monkeypatch):
+    import katalistseek.workers as W
+    def _boom(*a, **k): raise RuntimeError("could not resolve authentication (no api key)")
+    monkeypatch.setattr(W, "AnthropicLLM", _boom)
+    class _H:
+        def __init__(self): self.result = None
+        def set_result(self, v): self.result = v
+        def set_progress(self, d, t): pass
+    h = _H()
+    W.discovery_second_opinion_worker(h, "S", "A", "T")
+    assert h.result["ok"] is False and "ANTHROPIC_API_KEY" in h.result["message"]

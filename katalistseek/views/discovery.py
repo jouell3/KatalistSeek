@@ -37,6 +37,32 @@ def _representative_name(c):
     return (member or {}).get("protein_name") or "(unnamed enzyme)"
 
 
+def _second_opinion_widget(sub_smi, ec, analog_smiles, target_smiles):
+    """Advisory, on-demand cloud second opinion for one class — never touches the gate or any stored
+    verdict. Renders a button; a missing ANTHROPIC_API_KEY surfaces a friendly message, not a crash."""
+    if not sub_smi:
+        return
+    so_key = f"{ec or '?'}::{analog_smiles}"
+    job = f"second_opinion::{so_key}"
+    existing = ui_jobs.get_job(job)
+    if st.button("Get a second opinion (cloud)", key=f"so_{so_key}"):
+        ui_jobs.clear_job(job)
+        ui_jobs.start_job(job, so_key,
+            lambda h, s=sub_smi, a=analog_smiles, t=target_smiles:
+                workers.discovery_second_opinion_worker(h, s, a, t))
+        st.rerun()
+    res = (existing or {}).get("result") or {}
+    if (existing or {}).get("status") == "running":
+        st.caption("cloud reasoning…")
+    elif res.get("ok"):
+        st.markdown(f"**cloud second opinion ({res.get('model')}):** "
+                    f"{res.get('compatible')} — {res.get('rationale')}", unsafe_allow_html=True)
+        if res.get("reasoning"):
+            st.caption(res["reasoning"])
+    elif res:
+        st.caption(res.get("message", "cloud second opinion unavailable"))
+
+
 def _flow_card(route, target_smiles):
     """Route A: the analog IS a documented product (shares the target's scaffold + a real,
     grounded reaction). For each candidate enzyme class we show its actual native substrate
@@ -75,6 +101,8 @@ def _flow_card(route, target_smiles):
                 signals = rc.get("signals") or {}
                 st.caption(f"signals — reaction-centre overlap: {signals.get('reaction_centre_overlap')} · "
                            f"Δ-direction peak: {signals.get('delta_direction_peak')}")
+                _second_opinion_widget((c.get("substrate") or {}).get("smiles"), c.get("ec"),
+                                       route["analog_smiles"], target_smiles)
                 continue
             label, color = transfer_feasibility_badge(v["feasible"])
             ec_link = _ec_link(c.get("ec"))
@@ -99,6 +127,8 @@ def _flow_card(route, target_smiles):
                             unsafe_allow_html=True)
                 if rc.get("reasoning") or rc.get("rationale"):
                     st.caption(f"local model: {rc.get('reasoning') or rc.get('rationale')}")
+            _second_opinion_widget(v.get("substrate_smiles") or (c.get("substrate") or {}).get("smiles"),
+                                   c.get("ec"), route["analog_smiles"], target_smiles)
         for c in route.get("demoted_classes", []) or []:
             rel = c.get("relevance") or {}
             tier = rel.get("tier") if isinstance(rel, dict) else None

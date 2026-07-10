@@ -6,10 +6,10 @@ import dataclasses
 import time
 from .clients import blast
 from .core.analogues import fetch_analogues, classify_analogues
-from .core.discovery import discover_routes, run_one_route, classify_and_reason
+from .core.discovery import discover_routes, run_one_route, classify_and_reason, reaction_compatibility
 from .core.pocket import resolve_representative_pockets
 from .core.relevance import rank_candidates
-from .model import make_llm
+from .model import make_llm, AnthropicLLM
 from .serialize import pocket_to_dict, ranked_to_dict, discovery_to_dict
 
 _PHASES = [("Swiss-Prot", "uniprotkb_swissprot"), ("UniProtKB (incl. TrEMBL)", "uniprotkb")]
@@ -74,6 +74,21 @@ def rank_worker(handle, result, backend) -> None:
     handle.set_progress(0, 1)
     ranked = rank_candidates(result, llm=make_llm(backend=backend))
     handle.set_result(ranked_to_dict(ranked))
+    handle.set_progress(1, 1)
+
+
+def discovery_second_opinion_worker(handle, substrate_smiles, analog_smiles, target_smiles) -> None:
+    """On-demand cloud second opinion for ONE class. Advisory only — it never touches the gate
+    or any stored verdict; it just returns a fresh cloud reading for the UI to display. Wrapped so
+    a missing/invalid ANTHROPIC_API_KEY is a friendly message, not a daemon-thread crash."""
+    handle.set_progress(0, 1)
+    try:
+        llm = AnthropicLLM()
+        out = reaction_compatibility(llm, substrate_smiles, analog_smiles, target_smiles)
+        handle.set_result({"ok": True, "model": llm.model, **out})
+    except Exception as e:
+        handle.set_result({"ok": False,
+            "message": f"Cloud second opinion unavailable — set ANTHROPIC_API_KEY to enable. ({type(e).__name__})"})
     handle.set_progress(1, 1)
 
 

@@ -245,3 +245,32 @@ def test_ondemand_run_promotes_grid_candidate_into_bucket():
     assert "Product homologue" in subs                  # bucket shown purely from an on-demand promotion
     assert "PROMO" in exps                               # promoted molecule banner present
     assert "Other candidates" not in subs                # promoted -> removed from the grid (grid now empty)
+
+
+def test_second_opinion_result_renders_when_job_done():
+    # A completed cloud second-opinion job for a class renders its verdict + reasoning (advisory).
+    def script():
+        import types
+        import streamlit as st
+        from katalistseek import ui_jobs
+        st.session_state["dossier_raw"] = {"smiles": types.SimpleNamespace(value="Oc1ccc(cc1)C1CC(=O)c2c(O)cc(O)cc2O1")}
+        sid = ui_jobs.session_id()
+        ui_jobs._JOBS[(sid, "discovery_fetch")] = {
+            "status": "done", "target": "T", "result": st.session_state["_fetch"],
+            "progress": {"done": 1, "total": 1}, "error": None}
+        ui_jobs._JOBS[(sid, "second_opinion::5.5.1.6::c1ccccc1")] = {
+            "status": "done", "target": "x", "progress": {"done": 1, "total": 1}, "error": None,
+            "result": {"ok": True, "model": "claude-x", "compatible": "compatible",
+                       "rationale": "cloud says fine", "reasoning": "the OMe is distal to the reaction site"}}
+        from katalistseek.views import discovery
+        discovery.render()
+    at = AppTest.from_function(script)
+    at.session_state["_fetch"] = {"routes": [_route("secondop")], "substrate_only": [], "grid": [],
+                                  "refused": False, "message": "1 auto route"}
+    at.run()
+    assert not at.exception
+    text = " ".join(el.value for el in at.markdown)
+    captions = " ".join(el.value for el in at.caption)
+    assert "cloud second opinion (claude-x)" in text
+    assert "cloud says fine" in text
+    assert "the OMe is distal to the reaction site" in captions
