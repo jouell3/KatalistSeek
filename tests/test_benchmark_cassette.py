@@ -51,3 +51,15 @@ def test_key_includes_post_body(tmp_path, monkeypatch):
     cas.save()
     entries = json.load(open(path))
     assert len(entries) == 2                            # different bodies -> different keys
+
+
+def test_error_response_not_recorded(tmp_path, monkeypatch):
+    # a transient upstream error (500) must NOT be cached — else replay would serve it forever.
+    def handler(request):
+        return httpx.Response(500, json={"err": "boom"})
+    path = str(tmp_path / "err.cassette.json")
+    client, cas = C.build_client(path, mode="record")
+    monkeypatch.setattr(client._transport, "upstream", _fake_upstream(handler))
+    r = client.get("https://example.org/flaky")
+    assert r.status_code == 500
+    assert cas.entries == {}            # not cached -> a retry re-hits the network live

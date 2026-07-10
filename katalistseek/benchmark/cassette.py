@@ -53,11 +53,12 @@ class _RecordTransport(httpx.BaseTransport):
             return _response(self.cassette.entries[key], request)
         resp = self.upstream.handle_request(request)
         body = resp.read()
-        self.cassette.entries[key] = {
-            "key": key, "method": request.method, "url": str(request.url),
-            "status": resp.status_code,
-            "headers": [[k, v] for k, v in resp.headers.items() if k.lower() not in _DROP_HEADERS],
-            "content_b64": base64.b64encode(body).decode("ascii")}
+        if resp.status_code < 400:               # never cache a transient error — it would replay
+            self.cassette.entries[key] = {       # forever and poison the corpus. Let errors pass
+                "key": key, "method": request.method, "url": str(request.url),   # through live so a
+                "status": resp.status_code,                                       # retry re-hits them.
+                "headers": [[k, v] for k, v in resp.headers.items() if k.lower() not in _DROP_HEADERS],
+                "content_b64": base64.b64encode(body).decode("ascii")}
         return httpx.Response(resp.status_code,
                               headers=[(k, v) for k, v in resp.headers.items()
                                        if k.lower() not in _DROP_HEADERS],
