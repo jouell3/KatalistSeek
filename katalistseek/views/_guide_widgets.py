@@ -60,17 +60,20 @@ def _badge_legend() -> None:
 
 
 def render_landing() -> None:
-    """The full 'Start here' body, top to bottom."""
+    """The full 'Start here' body, top to bottom. This page hides the shared target/Run
+    header (see app.py), so it carries its own title and points users to the working pages."""
+    st.title("KatalistSeek")
     st.markdown(f"#### {guide.TAGLINE}")
     _one_rule_callout()
     _sources_panel()
     st.divider()
     st.subheader("Quick start")
     st.markdown(
-        "1. Type a target molecule in the box above (e.g. **naringenin**).\n"
-        "2. Click **Run** — KatalistSeek grounds it across PubChem, COCONUT, Rhea, and "
+        "1. Open a working page from the top navigation — **Mode 1** is the usual start.\n"
+        "2. Use the target box at the top of that page: type a molecule (e.g. **naringenin**) "
+        "and click **Run**. KatalistSeek grounds it across PubChem, COCONUT, Rhea, and "
         "UniProt.\n"
-        "3. Explore the pages below. Every claim links back to the record it came from."
+        "3. Explore the results. Every claim links back to the record it came from."
     )
     st.divider()
     _pages_guide()
