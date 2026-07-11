@@ -83,3 +83,97 @@ def test_rank_running_shows_progress_message():
         homologues.render()
     at = AppTest.from_function(script).run()
     assert not at.exception   # renders the "being ranked" spinner path without error
+
+
+def _rank_result_family():
+    # seed + 6 members >=50% -> gate OPEN
+    members = [{"accession": {"value": f"M{i}"}, "reviewed": True, "identity": 70.0 - i,
+                "protein_name": f"ortholog {i}", "organism": f"org {i}"} for i in range(6)]
+    return {"reactions": [{"rhea_id": "RHEA:9", "ec": "4.1.2.65",
+                           "members": [{"accession": {"value": "SEED"}, "reviewed": True,
+                                        "protein_name": "Vanillin synthase"}],
+                           "relevance": {"tier": "on_pathway_biosynthesis"}}],
+            "ranking_error": None}
+
+def _seed_branch_blast_hits():
+    seed = {"accession": {"value": "SEED", "provenance": {"url": "u"}}, "reviewed": True,
+            "identity": 100.0, "evalue": 0.0, "protein_name": "Vanillin synthase", "organism": "Glechoma"}
+    fam = [{"accession": {"value": f"M{i}", "provenance": {"url": "u"}}, "reviewed": True,
+            "identity": 70.0 - i, "evalue": 1e-50, "protein_name": f"ortholog {i}",
+            "organism": f"org {i}"} for i in range(6)]
+    return [seed] + fam
+
+def test_gate_shut_hides_family_buttons():
+    def script():
+        import streamlit as st
+        from katalistseek import ui_jobs
+        st.session_state["dossier_raw"] = {"smiles": "x"}
+        sid = ui_jobs.session_id()
+        ui_jobs._JOBS[(sid, "rank")] = {"status": "done", "target": "T",
+            "result": st.session_state["_rank"], "progress": {"done": 1, "total": 1}, "error": None}
+        # BLAST hits: seed + only distant relatives (<50%) -> gate SHUT
+        hits = [{"accession": {"value": "SEED", "provenance": {"url": "u"}}, "reviewed": True,
+                 "identity": 100.0, "evalue": 0.0, "protein_name": "VAO", "organism": "Penicillium"},
+                {"accession": {"value": "D1", "provenance": {"url": "u"}}, "reviewed": True,
+                 "identity": 33.0, "evalue": 1e-30, "protein_name": "cresol dh", "organism": "Pseudomonas"}]
+        ui_jobs._JOBS[(sid, "blast::RHEA:9")] = {"status": "done", "target": "SEED",
+            "result": {"hits": hits, "err": None}, "progress": {"done": 1, "total": 1}, "error": None}
+        from katalistseek.views import homologues
+        homologues.render()
+    at = AppTest.from_function(script)
+    r = _rank_result_family(); r["reactions"][0]["rhea_id"] = "RHEA:9"
+    at.session_state["_rank"] = r
+    at = at.run()
+    assert not at.exception
+    labels = " ".join(b.label for b in at.button)
+    assert "Build family alignment" not in labels          # hard-hidden
+    caption = " ".join(m.value for m in at.markdown) + " ".join(c.value for c in at.caption)
+    assert "coherent" in caption.lower() or "meaningful" in caption.lower()
+
+def test_gate_open_shows_build_alignment_button():
+    def script():
+        import streamlit as st
+        from katalistseek import ui_jobs
+        st.session_state["dossier_raw"] = {"smiles": "x"}
+        sid = ui_jobs.session_id()
+        ui_jobs._JOBS[(sid, "rank")] = {"status": "done", "target": "T",
+            "result": st.session_state["_rank"], "progress": {"done": 1, "total": 1}, "error": None}
+        ui_jobs._JOBS[(sid, "blast::RHEA:9")] = {"status": "done", "target": "SEED",
+            "result": {"hits": st.session_state["_hits"], "err": None},
+            "progress": {"done": 1, "total": 1}, "error": None}
+        from katalistseek.views import homologues
+        homologues.render()
+    at = AppTest.from_function(script)
+    at.session_state["_rank"] = _rank_result_family()
+    at.session_state["_hits"] = _seed_branch_blast_hits()
+    at = at.run()
+    assert not at.exception
+    assert any("Build family alignment" in b.label for b in at.button)
+
+def test_msa_done_renders_popover_and_download():
+    def script():
+        import streamlit as st
+        from katalistseek import ui_jobs
+        st.session_state["dossier_raw"] = {"smiles": "x"}
+        sid = ui_jobs.session_id()
+        ui_jobs._JOBS[(sid, "rank")] = {"status": "done", "target": "T",
+            "result": st.session_state["_rank"], "progress": {"done": 1, "total": 1}, "error": None}
+        ui_jobs._JOBS[(sid, "blast::RHEA:9")] = {"status": "done", "target": "SEED",
+            "result": {"hits": st.session_state["_hits"], "err": None},
+            "progress": {"done": 1, "total": 1}, "error": None}
+        ui_jobs._JOBS[(sid, "msa::RHEA:9")] = {"status": "done", "target": "SEED",
+            "result": {"alignment": {"SEED": "MK-TAY", "M0": "MKQTAY"}, "order": ["SEED", "M0"],
+                       "organisms": {"SEED": "(seed)", "M0": "org 0"},
+                       "pocket_residues": [{"position": 2, "amino_acid": "K", "role": "binding"}],
+                       "raw": "CLUSTAL...", "provenance": {"source": "EBI Clustal Omega"}, "err": None},
+            "progress": {"done": 1, "total": 1}, "error": None}
+        from katalistseek.views import homologues
+        homologues.render()
+    at = AppTest.from_function(script)
+    at.session_state["_rank"] = _rank_result_family()
+    at.session_state["_hits"] = _seed_branch_blast_hits()
+    at = at.run()
+    assert not at.exception
+    text = " ".join(m.value for m in at.markdown)
+    assert "K2" in text                                    # pocket residue label rendered
+    assert any("alignment" in b.label.lower() for b in at.get("download_button"))
