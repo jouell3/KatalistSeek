@@ -239,8 +239,11 @@ def reaction_compatibility(llm, substrate_smiles, analog_smiles, target_smiles):
         if calls:
             inp = calls[0].get("input") or {}
             if inp.get("compatible") in ("compatible", "incompatible", "uncertain") and inp.get("rationale"):
+                # stamp which model actually produced this read so the UI labels it honestly
+                # (local vs cloud) instead of assuming a local primary + cloud second opinion.
                 return {"compatible": inp["compatible"], "confidence": inp.get("confidence", "low"),
-                        "rationale": inp["rationale"], "reasoning": inp.get("reasoning", "")}
+                        "rationale": inp["rationale"], "reasoning": inp.get("reasoning", ""),
+                        "backend": getattr(llm, "backend", None), "model": getattr(llm, "model", None)}
     raise ValueError(f"reaction-compatibility returned no usable call after {_REACTION_COMPAT_MAX_ATTEMPTS} attempts")
 
 
@@ -432,9 +435,10 @@ def _signal_demotion_note(signals):
 def gate_route(route, target_smiles, index):
     """Fast, deterministic reaction-compatibility gate for ALL of a route's candidate EC classes —
     local index + RDKit only, NO pockets, LLM, or network. Returns per-EC entries
-    {ec, protein_name, reaction_equation, signal_verdict, signals, note} (plain JSON-able dicts) so
-    the UI can show the gate conclusion at FETCH time; the LLM advisory + pocket reasoning stay in
-    the (slow) reason job. Runs on raw (unserialized) candidates, before discovery_to_dict."""
+    {ec, protein_name, reaction_equation, substrate_smiles, signal_verdict, signals, note} (plain
+    JSON-able dicts) so the UI can show the gate conclusion — same expander/popover layout as the
+    reasoned card, including the drawn core reaction — at FETCH time; the LLM advisory + pocket
+    reasoning stay in the (slow) reason job. Runs on raw (unserialized) candidates, pre-serialize."""
     out = []
     for g in group_candidates_by_ec(route.get("candidates") or []):
         rep = g["representative"]
@@ -443,7 +447,8 @@ def gate_route(route, target_smiles, index):
         sub = resolve_native_substrate(match, route["analog_smiles"], index) if match else None
         base = {"ec": g["ec"] if g["ec"] != "(no EC)" else None,
                 "protein_name": rep_cand.get("protein_name"),
-                "reaction_equation": rep_cand.get("reaction_equation")}
+                "reaction_equation": rep_cand.get("reaction_equation"),
+                "substrate_smiles": sub["smiles"] if sub else None}
         if not sub:
             out.append({**base, "signal_verdict": "uncertain", "signals": {}, "note": None})
             continue

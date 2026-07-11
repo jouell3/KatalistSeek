@@ -95,50 +95,71 @@ def _claim_val(x):
 
 # Provenance bands: every fact on a card belongs to one of three sources, and they must be
 # visually distinct so a scientist can tell a documented fact from a computed signal from a
-# model opinion at a glance. Grounded = green/database (from Rhea/UniProt); deterministic =
-# orange/rule (the free RDKit gate); reasoning = violet/brain (the advisory LLM).
+# model opinion at a glance. Each band is a click-to-open popover inside the reaction expander;
+# grounded = green/database (Rhea/UniProt), deterministic = orange/rule (the free RDKit gate),
+# reasoning = violet/brain (the advisory LLM).
 _BANDS = {
-    "grounded":      ("green",  "database",  "Grounded — documented in Rhea"),
-    "deterministic": ("orange", "rule",      "Deterministic gate — free RDKit signals"),
-    "reasoning":     ("violet", "neurology", "Model reasoning — advisory only"),
+    "grounded":      ("green",  "database",   "Grounded reaction"),
+    "deterministic": ("orange", "rule",       "Deterministic gate"),
+    "reasoning":     ("violet", "neurology",  "Model reasoning"),
+    "pocket":        ("blue",   "biotech",    "Pocket analysis"),
 }
 
 
-def _band(kind):
-    """A small colored, icon-led section header labelling where the following lines come from."""
+def _band_label(kind):
+    """Colored, icon-led label for a band's popover button."""
     color, icon, label = _BANDS[kind]
-    st.markdown(f":{color}[:material/{icon}: **{label}**]")
+    return f":{color}[:material/{icon}: {label}]"
+
+
+_GATE_RANK = {"compatible": 0, "uncertain": 1}   # incompatible / unknown sort last
+
+
+def _gate_expander(g, analog_smiles):
+    """Pending reaction: ONE expander mirroring the reasoned layout — the GROUNDED and DETERMINISTIC
+    popovers are populated now from the free gate (computed at fetch); Model reasoning + Pocket
+    analysis fill in when the background reason job reaches this analogue. Keeps the pending and
+    reasoned views structurally identical, so nothing 'pops' into shape when the LLM returns."""
+    sv = g.get("signal_verdict")
+    name = html.escape(g.get("protein_name") or "?", quote=False)   # UniProt text; keep apostrophes
+    status_map = {"incompatible": ("#b35900", "reaction-incompatible"),
+                  "compatible": ("#1a7f37", "reaction-compatible")}
+    color, status = status_map.get(sv, ("gray", "grounded"))
+    with st.expander(f"{status} · {name}", expanded=False):
+        st.markdown(f"<span style='color:{color};font-weight:600'>{status}</span> · {name} · "
+                    f"{_ec_link(g.get('ec'))}", unsafe_allow_html=True)
+        with st.container(horizontal=True):
+            eq, sub = g.get("reaction_equation"), g.get("substrate_smiles")
+            if eq or sub:
+                with st.popover(_band_label("grounded")):
+                    if eq:
+                        st.caption(f"reaction (Rhea): {eq}")
+                    if sub and analog_smiles:
+                        rxn = draw_reaction([sub], [analog_smiles], subimg=(220, 180))
+                        if rxn is not None:
+                            st.image(rxn, caption="core reaction (cofactors omitted) — native substrate → this product",
+                                     width="content")
+            if sv:
+                with st.popover(_band_label("deterministic")):
+                    st.markdown({"incompatible": ":orange[reaction-incompatible]",
+                                 "compatible": ":green[reaction-compatible]"}.get(sv, ":gray[uncertain]"))
+                    if g.get("note"):
+                        st.caption(g["note"])
+                    sig = g.get("signals") or {}
+                    if sig:
+                        st.caption(f"signals — reaction-centre overlap: {sig.get('reaction_centre_overlap')} · "
+                                   f"Δ-direction peak: {sig.get('delta_direction_peak')}")
+        st.caption("Model reasoning + Pocket analysis coming from the background reason job…")
 
 
 def _grounded_preview(route):
-    """Pending state: show the grounded producing reaction(s) + enzymes AND the DETERMINISTIC
-    reaction-compat verdict (the free gate, computed at fetch — no LLM) immediately; only the LLM's
-    advisory read fills in later from the background reason job. Falls back to plain grounding for a
-    route that predates the gate."""
+    """Pending state: render each grounded reaction as its own expander (same layout as the reasoned
+    card) with the DETERMINISTIC gate already filled in — no LLM. The reason job later replaces the
+    route's `gate` with full `classes`. Falls back to plain grounding for a route predating the gate."""
     gate = route.get("gate")
     if gate:
-        for g in gate:
-            # escape the UniProt-sourced name (text content -> quote=False keeps apostrophes intact)
-            sv = g.get("signal_verdict")
-            name = html.escape(g.get("protein_name") or "?", quote=False)
-            if sv == "incompatible":
-                st.markdown(f"<span style='color:#b35900'>reaction-incompatible (deterministic)</span> · "
-                            f"{name} · {_ec_link(g.get('ec'))}", unsafe_allow_html=True)
-                if g.get("note"):
-                    st.caption(g["note"])
-            elif sv == "compatible":
-                st.markdown(f"<span style='color:#1a7f37'>reaction-compatible (deterministic)</span> · "
-                            f"{name} · {_ec_link(g.get('ec'))}", unsafe_allow_html=True)
-            else:
-                st.markdown(f"<span style='color:gray;font-weight:600'>grounded</span> · "
-                            f"{name} · {_ec_link(g.get('ec'))}", unsafe_allow_html=True)
-            sig = g.get("signals") or {}
-            if sig:
-                st.caption(f"signals — reaction-centre overlap: {sig.get('reaction_centre_overlap')} · "
-                           f"Δ-direction peak: {sig.get('delta_direction_peak')}")
-            if g.get("reaction_equation"):
-                st.caption(g["reaction_equation"])
-        st.caption("deterministic gate above is final · the LLM's advisory read is coming…")
+        for g in sorted(gate, key=lambda x: _GATE_RANK.get(x.get("signal_verdict"), 2)):
+            _gate_expander(g, route.get("analog_smiles"))
         return
     cands = route.get("candidates") or []
     if not cands:
@@ -159,102 +180,107 @@ def _grounded_preview(route):
     st.caption("reasoning about substrate fit… (the grounded reactions above are live)")
 
 
-def _class_card(c, route, target_smiles):
-    """One enzyme-class row, rendered as three visually-distinct provenance bands so the
-    relevant information is easy to find:
-      GROUNDED       — the documented Rhea reaction string + its native substrate (drawn), so
-                       a human can judge the transformation with their own expertise;
-      DETERMINISTIC  — the free RDKit reaction-compat gate (verdict + signals);
-      MODEL REASONING — the advisory LLM read (transfer feasibility, per-reaction compat,
-                        disagreement flag) + an always-available cloud second opinion.
-    A class with neither a verdict, an incompatible gate, nor a resolvable substrate has
-    nothing grounded to show and is skipped (unchanged from before)."""
+def _reaction_body(c, route, target_smiles):
+    """The body of ONE reaction's expander: a compact grounded-identity line, then the detail split
+    across four click-to-open band popovers —
+      GROUNDED       documented Rhea reaction (text) + drawn cofactor-free core reaction;
+      DETERMINISTIC  the free RDKit gate verdict + signals;
+      MODEL REASONING the advisory reaction-compatibility read (green when it agrees with the gate,
+                      orange when it dissents) + its rationale;
+      POCKET ANALYSIS the structural transfer: docking framing, the native-substrate positive
+                      control, the LLM's pocket rationale, measured fpocket geometry, orthologs.
+    The cloud second opinion is inline, NOT in a popover, so its result renders when the background
+    job lands (a widget inside a popover would close the popover on the rerun that carries it)."""
     v = c.get("verdict")
     rc = c.get("reaction_compat") or {}
     sv = rc.get("signal_verdict")
-    if not v and sv != "incompatible" and not c.get("substrate"):
-        return
     ec_link = _ec_link(c.get("ec"))
     enzyme_name = _representative_name(c)
     sub_smiles = (v.get("substrate_smiles") if v else None) or (c.get("substrate") or {}).get("smiles")
+    # which model produced the primary read (rc and the transfer verdict share the reason job's llm)
+    primary_backend = rc.get("backend") or ((v or {}).get("reasoning") or {}).get("backend")
+    primary_cloud = primary_backend == "anthropic"
 
-    with st.container(border=True):
-        # header: transfer/status badge + grounded enzyme identity (name + EC link)
-        if v:
-            label, color = transfer_feasibility_badge(v["feasible"])
-            st.markdown(f"<span style='color:{color};font-weight:600'>{label}</span> · "
-                        f"confidence {v['confidence']} · {enzyme_name} · {ec_link}", unsafe_allow_html=True)
-        elif sv == "incompatible":
-            st.markdown(f"<span style='color:#b35900;font-weight:600'>reaction-incompatible</span> · "
-                        f"{enzyme_name} · {ec_link}", unsafe_allow_html=True)
-        else:
-            st.markdown(f"<span style='color:gray;font-weight:600'>grounded</span> · "
-                        f"{enzyme_name} · {ec_link}", unsafe_allow_html=True)
+    # compact identity line (verdict/status badge + confidence + enzyme + EC)
+    if v:
+        label, color = transfer_feasibility_badge(v["feasible"])
+        st.markdown(f"<span style='color:{color};font-weight:600'>{label}</span> · confidence "
+                    f"{v['confidence']} · {enzyme_name} · {ec_link}", unsafe_allow_html=True)
+    elif sv == "incompatible":
+        st.markdown(f"<span style='color:#b35900;font-weight:600'>reaction-incompatible</span> · "
+                    f"{enzyme_name} · {ec_link}", unsafe_allow_html=True)
+    else:
+        st.markdown(f"<span style='color:gray;font-weight:600'>grounded</span> · "
+                    f"{enzyme_name} · {ec_link}", unsafe_allow_html=True)
 
-        # GROUNDED band — the documented reaction. The text equation is the COMPLETE Rhea string
-        # (cofactors and all); the drawn image is the cofactor-free core (native substrate → this
-        # product, which the analog IS) so a human can eyeball the actual transformation.
+    with st.container(horizontal=True):   # band popovers, side by side
         eq = c.get("reaction_equation")
         if eq or sub_smiles:
-            _band("grounded")
-            if eq:
-                st.caption(f"reaction (Rhea): {eq}")   # plain caption -> the grounded string is escaped
-            if sub_smiles:
-                rxn = draw_reaction([sub_smiles], [route["analog_smiles"]], subimg=(200, 165))
-                if rxn is not None:
-                    st.image(rxn, caption="core reaction (cofactors omitted) — native substrate → this product",
-                             width="content")
-
-        # DETERMINISTIC band — the free gate verdict + signals
+            with st.popover(_band_label("grounded")):
+                if eq:
+                    st.caption(f"reaction (Rhea): {eq}")   # plain caption -> grounded string is escaped
+                if sub_smiles:
+                    rxn = draw_reaction([sub_smiles], [route["analog_smiles"]], subimg=(220, 180))
+                    if rxn is not None:
+                        st.image(rxn, caption="core reaction (cofactors omitted) — native substrate → this product",
+                                 width="content")
         if sv:
-            _band("deterministic")
-            st.markdown({"incompatible": ":orange[reaction-incompatible]",
-                         "compatible": ":green[reaction-compatible]"}.get(sv, ":gray[uncertain]"))
-            if not v and c.get("note"):
-                st.caption(c["note"])
-            sig = rc.get("signals") or {}
-            if sig:
-                st.caption(f"signals — reaction-centre overlap: {sig.get('reaction_centre_overlap')} · "
-                           f"Δ-direction peak: {sig.get('delta_direction_peak')}")
-
-        # MODEL REASONING band — advisory LLM + always-available cloud second opinion
-        _band("reasoning")
-        if v:
-            st.markdown(f"{v['rationale']} — _{v['pocket_features']}_")
-            st.caption(f"inferred by {v['reasoning']['model']}")
-            # Measured pocket geometry + native-substrate positive control, shown here (with the
-            # reaction + enzyme + verdict for context) rather than on the lonely Pocket page.
-            _render_measured_pocket(c.get("pocket") or {})
-            pc_text, pc_color = positive_control_badge(v.get("positive_control"))
-            if pc_text:
-                st.markdown(f"<span style='color:{pc_color}'>**Positive control:** {pc_text}</span>",
-                            unsafe_allow_html=True)
+            with st.popover(_band_label("deterministic")):
+                st.markdown({"incompatible": ":orange[reaction-incompatible]",
+                             "compatible": ":green[reaction-compatible]"}.get(sv, ":gray[uncertain]"))
+                if not v and c.get("note"):
+                    st.caption(c["note"])
+                sig = rc.get("signals") or {}
+                if sig:
+                    st.caption(f"signals — reaction-centre overlap: {sig.get('reaction_centre_overlap')} · "
+                               f"Δ-direction peak: {sig.get('delta_direction_peak')}")
         rc_v = rc.get("compatible")
-        if rc.get("disagrees"):
-            st.markdown(":orange[**local model disagrees**] — it reads the reaction differently; "
-                        "a cloud second opinion may help.")
-            if rc_v:
-                st.caption(f"local model verdict: {rc_v}")
-        elif rc_v:
-            st.caption(f"local model: {rc_v} — agrees with the signals")
-        if rc.get("reasoning") or rc.get("rationale"):
-            st.caption(f"local model rationale: {rc.get('reasoning') or rc.get('rationale')}")
+        if rc_v or rc.get("reasoning") or rc.get("rationale"):
+            # Label the read by the model that ACTUALLY produced it (stamped on the verdict), not a
+            # hardcoded "local model": a cloud primary reads as "cloud model", and we only nudge a
+            # cloud second opinion when the primary was local.
+            who = "cloud model" if primary_cloud else "local model" if primary_backend else "model"
+            with st.popover(_band_label("reasoning")):
+                if rc.get("disagrees"):
+                    st.markdown(f"#### :orange[{who}: {rc_v or 'incompatible'} — disagrees with the signals]")
+                    st.caption("it reads the reaction differently"
+                               + ("." if primary_cloud else "; a cloud second opinion may help."))
+                elif rc_v:
+                    st.markdown(f"#### :green[{who}: {rc_v} — agrees with the signals]")
+                if rc.get("reasoning") or rc.get("rationale"):
+                    st.markdown(f"**{who} rationale:** {rc.get('reasoning') or rc.get('rationale')}")
         if v:
-            reps = _ortholog_links(c.get("members"))
-            if reps:
-                st.markdown(f"<span style='color:gray;font-size:0.85em'>orthologs: {reps}</span>",
-                            unsafe_allow_html=True)
+            with st.popover(_band_label("pocket")):
+                st.markdown("Using the protein's predicted fold and pocket-prediction tools, we assessed "
+                            "how the precursor could dock into the binding site.")
+                pc_text, pc_color = positive_control_badge(v.get("positive_control"))
+                if pc_text:
+                    fit = "is predicted to fit within the pocket ✓" if pc_color == "green" else \
+                          "did not fit solidly ⚠"
+                    sub_note = f" (`{sub_smiles}`)" if sub_smiles else ""
+                    st.markdown(f"<span style='color:{pc_color}'>**Positive control:** the enzyme's natural "
+                                f"substrate{sub_note} {fit}</span>", unsafe_allow_html=True)
+                st.markdown(f"{v['rationale']} — _{v['pocket_features']}_")
+                st.caption(f"inferred by {v['reasoning']['model']}")
+                _render_measured_pocket(c.get("pocket") or {})
+                reps = _ortholog_links(c.get("members"))
+                if reps:
+                    st.markdown(f"<span style='color:gray;font-size:0.85em'>orthologs: {reps}</span>",
+                                unsafe_allow_html=True)
+    # A cloud "second opinion" on a cloud primary is the same call again — only offer it when the
+    # primary read was local (or its backend is unknown, the safe default).
+    if not primary_cloud:
         _second_opinion_widget(sub_smiles, c.get("ec"), route["analog_smiles"], target_smiles)
 
 
-# Order classes best-first: plausible transfer > uncertain > unlikely > grounded-only (no verdict)
+# Order reactions best-first: plausible transfer > uncertain > unlikely > grounded-only (no verdict)
 # > reaction-incompatible (demoted). Same feasibility order as core.discovery._FEASIBLE_RANK.
 _FEASIBLE_ORDER = {"plausible": 0, "uncertain": 1, "unlikely": 2}
 
 
 def _class_visible(c):
-    """A class is worth rendering if it has a verdict, a demoting incompatible gate, or at least a
-    resolved substrate to show — the same skip rule _class_card applies internally."""
+    """A reaction is worth its own expander if it has a verdict, a demoting incompatible gate, or
+    at least a resolved substrate to show."""
     sv = (c.get("reaction_compat") or {}).get("signal_verdict")
     return bool(c.get("verdict")) or sv == "incompatible" or bool(c.get("substrate"))
 
@@ -267,7 +293,8 @@ def _class_rank(c):
 
 
 def _class_headline(c):
-    """Short label for a folded reaction's popover button: verdict/status + enzyme name."""
+    """A reaction expander's label: verdict/status + enzyme name (so reactions are scannable
+    collapsed)."""
     v = c.get("verdict")
     if v:
         return f"{v.get('feasible')} · {_representative_name(c)}"
@@ -275,74 +302,70 @@ def _class_headline(c):
     return f"{'reaction-incompatible' if sv == 'incompatible' else 'grounded'} · {_representative_name(c)}"
 
 
-def _flow_card(route, target_smiles):
-    """Route A: the analog IS a documented product (shares the target's scaffold + a real,
-    grounded reaction). For each candidate enzyme class we show its actual native substrate
-    (verdict.substrate_smiles, grounded via Rhea/ChEBI — not the analog itself) and ask
-    whether that pocket would also accept the substrate plus the analog→target Δ. Rendered
-    inside a per-molecule processed banner."""
+def _analogue_section(route, target_smiles, *, headline):
+    """One analogue = one always-visible section (bordered container): a header line, small
+    analog + target drawings, then ONE st.expander per grounded reaction found for this analogue,
+    ranked best-first. The per-molecule level no longer folds (a bucket lists them as sections);
+    the reactions fold individually, so each opens on its own and the expander-in-expander nesting
+    limit no longer bites."""
     delta = route.get("delta") or {}
+    name = route.get("analog_name") or route.get("analog", {}).get("value", "?")
+    gtext, gcolor = grounded_badge_text(route)
+    htext, hcolor = headline
     with st.container(border=True):
+        prov = route["analog"].get("provenance") or {}
+        st.markdown(f"**[{name}]({prov.get('url','')})** · sim {route.get('core_fraction', 0):.0%} · "
+                    f"Δ {size_delta_label(delta)} · :{gcolor}[{gtext}] · :{hcolor}[{htext}]")
+        st.caption("documented reaction produces this analog — the reactions below run on its native substrate")
         cols = st.columns(2)
         with cols[0]:
             hi = delta_highlight_atoms(route["analog_smiles"], delta.get("mcs_smarts", ""))
-            img = draw_molecule_highlighted(route["analog_smiles"], hi)
+            img = draw_molecule_highlighted(route["analog_smiles"], hi, size=(240, 180))
             if img is not None:
-                st.image(img, caption=f"analog (documented product): "
-                                       f"{route.get('analog_name') or route['analog']['value']}")
+                st.image(img, caption="analog (documented product)", width="content")
         with cols[1]:
             tgt_hi = delta_highlight_atoms(target_smiles, delta.get("mcs_smarts", ""))
-            tgt = draw_molecule_highlighted(target_smiles, tgt_hi)
+            tgt = draw_molecule_highlighted(target_smiles, tgt_hi, size=(240, 180))
             if tgt is not None:
-                st.image(tgt, caption="target — Δ from the analog highlighted")
-        prov = route["analog"].get("provenance") or {}
-        head = f"**analog [{route['analog']['value']}]({prov.get('url','')})** · core {route['core_fraction']:.0%}"
-        st.markdown(head)
-        st.caption(f"documented reaction produces this analog · Δ to target: {size_delta_label(delta)}")
-        if "classes" not in route:   # reasoning sets route["classes"] (even to []); its absence = pending
-            _grounded_preview(route)  # show grounded reactions/enzymes now; verdicts fill in later
+                st.image(tgt, caption="target — Δ highlighted", width="content")
+        if "classes" not in route:   # reasoning not run yet -> grounded/gate preview (no expanders)
+            _grounded_preview(route)
             return
-        # Rank the analog's reactions best-first; show the top one open, fold the rest into
-        # per-reaction popovers (expanders can't nest inside this banner's expander).
         classes = sorted((c for c in (route.get("classes") or []) if _class_visible(c)), key=_class_rank)
-        for i, c in enumerate(classes):
-            if i == 0:
-                _class_card(c, route, target_smiles)
-            else:
-                with st.popover(_class_headline(c), width="stretch"):
-                    _class_card(c, route, target_smiles)
+        for c in classes:
+            with st.expander(_class_headline(c), expanded=False):
+                _reaction_body(c, route, target_smiles)
         for c in route.get("demoted_classes", []) or []:
             rel = c.get("relevance") or {}
             tier = rel.get("tier") if isinstance(rel, dict) else None
             label, color = relevance_tier_badge(tier or "unclear")
-            ec_link = _ec_link(c.get("ec"))
-            enzyme_name = _representative_name(c)
             rep_acc = c.get("representative")
             rep_link = _uniprot_link(rep_acc) if rep_acc else "?"
-            st.markdown(f"<span style='color:{color}'>demoted · {label}</span> · {enzyme_name} · {ec_link} "
-                        f"({rep_link})", unsafe_allow_html=True)
+            st.markdown(f"<span style='color:{color}'>demoted · {label}</span> · {_representative_name(c)} · "
+                        f"{_ec_link(c.get('ec'))} ({rep_link})", unsafe_allow_html=True)
             st.caption(c.get("note", "not pursued for substrate-fit"))
 
 
-def _processed_banner(route, target_smiles, *, headline):
-    """One foldable per-molecule banner. `headline` is a (text, color) the caller picks per
-    bucket (transfer verdict / 'substrate-route candidate' / 'pending')."""
-    name = route.get("analog_name") or route.get("analog", {}).get("value", "?")
-    gtext, gcolor = grounded_badge_text(route)
-    htext, hcolor = headline
-    label = (f"**{name}** · sim {route.get('core_fraction', 0):.0%} · Δ {size_delta_label(route.get('delta') or {})}"
-             f" · :{gcolor}[{gtext}] · :{hcolor}[{htext}]")
-    with st.expander(label, expanded=False):
-        _flow_card(route, target_smiles)
+_BUCKET_CAP = 5   # analogue sections shown before a 'show more' reveals the rest
 
 
 def _bucket(title, routes, target_smiles, headline_fn):
-    """Render a labelled processed bucket (heading + banners) only when it has members."""
+    """Render a labelled processed bucket (heading + analogue sections) only when it has members.
+    Since each analogue is an always-visible section, a long bucket is capped to _BUCKET_CAP with a
+    'show N more' control (state per bucket title) so it stays scannable."""
     if not routes:
         return
     st.subheader(title)
-    for route in routes:
-        _processed_banner(route, target_smiles, headline=headline_fn(route))
+    key = f"bucket_all::{title}"
+    show_all = st.session_state.get(key, False)
+    visible = routes if show_all else routes[:_BUCKET_CAP]
+    for route in visible:
+        _analogue_section(route, target_smiles, headline=headline_fn(route))
+    hidden = len(routes) - len(visible)
+    if hidden > 0 and st.button(f"show {hidden} more analogue{'s' if hidden != 1 else ''}",
+                                key=f"more::{title}"):
+        st.session_state[key] = True
+        st.rerun()
 
 
 def _render_grid(grid, target):
@@ -464,7 +487,7 @@ def render():
         if pending:
             st.subheader("Processed — reasoning pending")
             for route in pending:
-                _processed_banner(route, target, headline=("pending", "gray"))
+                _analogue_section(route, target, headline=("pending", "gray"))
 
     _render_grid(grid, target)
 

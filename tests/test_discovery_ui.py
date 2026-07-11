@@ -70,10 +70,10 @@ def test_reasoned_card_shows_grounded_reaction_and_second_opinion():
     at = _seeded_app({"routes": [route], "substrate_only": [], "grid": [],
                       "refused": False, "message": "1 auto route"})
     assert not at.exception
-    text = " ".join(el.value for el in at.markdown)
     captions = " ".join(el.value for el in at.caption)
     assert "a chalcone = a flavanone" in captions   # grounded reaction shown on the REASONED card
-    assert "second opinion" in text.lower()          # button present even with no disagreement
+    # cloud second-opinion button present even with no disagreement (universal "dig deeper")
+    assert any("second opinion" in (b.label or "").lower() for b in at.button)
 
 
 def _verdict_class(name, acc, ec, feasible, rationale):
@@ -83,22 +83,41 @@ def _verdict_class(name, acc, ec, feasible, rationale):
             "members": [{"accession": acc, "protein_name": name, "reviewed": True}]}
 
 
-def test_multiple_reactions_ranked_plausible_first_and_extras_folded():
-    # >1 reaction for an analog: the best (plausible) is shown open at top level; the rest are
-    # folded into per-reaction popovers, ranked after it — even when listed unlikely-first.
+def test_multiple_reactions_each_get_an_expander_ranked_plausible_first():
+    # >1 reaction for an analog: each reaction gets its OWN expander (foldable), ranked best-first
+    # (plausible before unlikely) even when listed unlikely-first. The analogue itself is no longer
+    # an expander — it's an always-visible section.
     route = _route("multimol")
     route["classes"] = [_verdict_class("Unlikely enzyme", "Q11111", "1.1.1.1", "unlikely", "UNLIK_RAT"),
                         _verdict_class("Plausible enzyme", "P41088", "5.5.1.6", "plausible", "PLAUS_RAT")]
     at = _seeded_app({"routes": [route], "substrate_only": [], "grid": [],
                       "refused": False, "message": "1 auto route"})
     assert not at.exception
-    pops = at.get("popover")
-    assert len(pops) == 1                                    # exactly one reaction folded
-    pop_md = " ".join(m.value for m in pops[0].markdown)
-    assert "UNLIK_RAT" in pop_md and "Unlikely enzyme" in pop_md   # the lower-ranked one is folded
-    assert "PLAUS_RAT" not in pop_md                         # the plausible one is NOT in the popover
-    top_md = " ".join(m.value for m in at.markdown)
-    assert "PLAUS_RAT" in top_md                             # plausible shown open at top level
+    rxn_labels = [e.label for e in at.expander if "enzyme" in (e.label or "").lower()]
+    assert rxn_labels == ["plausible · Plausible enzyme", "unlikely · Unlikely enzyme"]  # ranked, one each
+    md = " ".join(m.value for m in at.markdown)
+    assert "PLAUS_RAT" in md and "UNLIK_RAT" in md          # both reactions' reasoning rendered
+
+
+def test_bucket_caps_analogue_sections_with_show_more():
+    # A bucket longer than the cap shows only the first _BUCKET_CAP analogue sections plus a
+    # 'show N more' control; clicking it reveals the rest.
+    from katalistseek.views.discovery import _BUCKET_CAP
+    # distinct analog_smiles per section (real analogues differ) -> unique widget keys.
+    # Cap applies to reasoned buckets, so seed the Product homologue bucket.
+    routes = [dict(_route(f"mol{i}"), analog_smiles="C" * (i + 1) + "O") for i in range(_BUCKET_CAP + 2)]
+    at = _seeded_app_reasoned({"target": "x", "refused": False, "message": "m",
+                               "reasoning_error": None, "relevance_error": None,
+                               "product_homologue": routes, "substrate_homologue": [], "grid": []})
+    assert not at.exception
+    mds = " ".join(el.value for el in at.markdown)
+    assert "mol0" in mds and f"mol{_BUCKET_CAP - 1}" in mds       # first cap shown
+    assert f"mol{_BUCKET_CAP}" not in mds                          # beyond the cap hidden
+    more = [b for b in at.button if "show 2 more" in (b.label or "")]
+    assert more, "expected a 'show 2 more analogues' button"
+    at2 = more[0].click().run()
+    mds2 = " ".join(el.value for el in at2.markdown)
+    assert f"mol{_BUCKET_CAP + 1}" in mds2                         # revealed after click
 
 
 def test_demoted_class_shows_name_and_links_too():
@@ -141,7 +160,7 @@ def test_reaction_incompatible_class_shows_note_and_signals():
                           "members": [{"accession": "P99999", "protein_name": "OMT1", "reviewed": True}],
                           "note": "reaction-incompatible: methylates the 4'-OH, target lacks it",
                           "reaction_compat": {"signal_verdict": "incompatible", "compatible": "incompatible",
-                                              "confidence": "high", "disagrees": False,
+                                              "confidence": "high", "disagrees": False, "backend": "ollama",
                                               "rationale": "methylates the 4'-OH, target lacks it",
                                               "signals": {"reaction_centre_overlap": False,
                                                           "delta_direction_peak": True}}}]
@@ -155,9 +174,11 @@ def test_reaction_incompatible_class_shows_note_and_signals():
     assert "reaction-incompatible: methylates the 4'-OH, target lacks it" in captions
     assert "reaction-centre overlap: False" in captions
     assert "Δ-direction peak: True" in captions
-    # the LLM's advisory verdict + rationale are now surfaced on the demoted card (not just the note)
-    assert "local model: incompatible — agrees with the signals" in captions
-    assert "local model rationale: methylates the 4'-OH, target lacks it" in captions
+    # the LLM's advisory verdict + rationale are surfaced in the Model reasoning popover (markdown,
+    # green because it agrees with the gate); the rationale label is bold.
+    assert "local model: incompatible — agrees with the signals" in text
+    assert "local model rationale:" in text
+    assert "methylates the 4'-OH, target lacks it" in text
 
 
 def test_demoted_class_surfaces_llm_disagreement():
@@ -169,16 +190,16 @@ def test_demoted_class_surfaces_llm_disagreement():
                           "note": "reaction-incompatible (deterministic): size-direction conflict",
                           "substrate": {"smiles": "CCO"},
                           "reaction_compat": {"signal_verdict": "incompatible", "compatible": "compatible",
-                                              "disagrees": True, "rationale": "the change is distal to the site",
+                                              "disagrees": True, "backend": "ollama",
+                                              "rationale": "the change is distal to the site",
                                               "signals": {"reaction_centre_overlap": True,
                                                           "delta_direction_peak": True}}}]
     at = _seeded_app({"routes": [route], "substrate_only": [], "grid": [],
                       "refused": False, "message": "1 auto route"})
     assert not at.exception
     text = " ".join(el.value for el in at.markdown)
-    captions = " ".join(el.value for el in at.caption)
-    assert "local model disagrees" in text.lower()
-    assert "the change is distal to the site" in captions
+    assert "disagrees with the signals" in text.lower()
+    assert "the change is distal to the site" in text
 
 
 def test_flow_card_badges_advisory_disagreement_on_passed_class():
@@ -188,17 +209,34 @@ def test_flow_card_badges_advisory_disagreement_on_passed_class():
     route = _route("disagreemol")
     route["classes"][0]["reaction_compat"] = {
         "signal_verdict": "compatible", "compatible": "incompatible", "disagrees": True,
-        "reasoning": "the methoxy sits on the reacting hydroxyl",
+        "backend": "ollama", "reasoning": "the methoxy sits on the reacting hydroxyl",
         "rationale": "reaction would strip it",
         "signals": {"reaction_centre_overlap": False, "delta_direction_peak": False}}
     at = _seeded_app({"routes": [route], "substrate_only": [], "grid": [],
                       "refused": False, "message": "1 auto route"})
     assert not at.exception
     text = " ".join(el.value for el in at.markdown)
-    captions = " ".join(el.value for el in at.caption)
-    assert "local model disagrees" in text.lower()
-    assert "second opinion" in text.lower()
-    assert "the methoxy sits on the reacting hydroxyl" in captions
+    assert "disagrees with the signals" in text.lower()
+    assert any("second opinion" in (b.label or "").lower() for b in at.button)
+    assert "the methoxy sits on the reacting hydroxyl" in text
+
+
+def test_cloud_primary_read_labels_as_cloud_model_no_cloud_nudge():
+    # When the reasoning ran on the cloud backend, the read is labelled "cloud model" (not
+    # "local model"), and a dissent does NOT push a cloud second opinion (it's already cloud).
+    route = _route("cloudmol")
+    route["classes"][0]["reaction_compat"] = {
+        "signal_verdict": "compatible", "compatible": "incompatible", "disagrees": True,
+        "backend": "anthropic", "rationale": "reaction would strip it",
+        "signals": {"reaction_centre_overlap": False, "delta_direction_peak": False}}
+    at = _seeded_app({"routes": [route], "substrate_only": [], "grid": [],
+                      "refused": False, "message": "1 auto route"})
+    assert not at.exception
+    text = " ".join(el.value for el in at.markdown).lower()
+    caps = " ".join(el.value for el in at.caption).lower()
+    assert "cloud model:" in text and "local model" not in text     # labelled by actual backend
+    assert "a cloud second opinion may help" not in caps            # already cloud -> no such nudge
+    assert not any("second opinion" in (b.label or "").lower() for b in at.button)  # button hidden
 
 
 def test_substrate_unresolvable_class_still_skipped_without_reaction_compat():
@@ -266,11 +304,11 @@ def test_reasoned_view_shows_two_labelled_buckets():
     at = _seeded_app_reasoned(reason)
     assert not at.exception
     subs = " ".join(el.value for el in at.subheader)
-    exps = " ".join(str(e.label) for e in at.expander)
+    mds = " ".join(el.value for el in at.markdown)
     assert "Product homologue" in subs
     assert "Substrate homologue" in subs
     assert "Other candidates" in subs                        # grid still present
-    assert "ENZ" in exps and "SUBH" in exps                  # each bucket's molecule banner rendered
+    assert "ENZ" in mds and "SUBH" in mds                    # each bucket's analogue section rendered
     captions = " ".join(el.value for el in at.caption)
     assert "documented reaction produces this analog" in captions  # Route-A framing, not analog->target
 
@@ -306,9 +344,9 @@ def test_ondemand_run_promotes_grid_candidate_into_bucket():
     at = at.run()
     assert not at.exception
     subs = " ".join(el.value for el in at.subheader)
-    exps = " ".join(str(e.label) for e in at.expander)
+    mds = " ".join(el.value for el in at.markdown)
     assert "Product homologue" in subs                  # bucket shown purely from an on-demand promotion
-    assert "PROMO" in exps                               # promoted molecule banner present
+    assert "PROMO" in mds                                # promoted analogue section present
     assert "Other candidates" not in subs                # promoted -> removed from the grid (grid now empty)
 
 
@@ -376,11 +414,11 @@ def test_pending_route_shows_deterministic_gate_verdict_instantly():
     assert not at.exception
     text = " ".join(el.value for el in at.markdown)
     captions = " ".join(el.value for el in at.caption)
-    assert "reaction-incompatible (deterministic)" in text          # verdict shown INSTANTLY, pre-LLM
-    assert "Flavonoid 3',5'-hydroxylase" in text
-    assert "size-direction conflict" in captions
+    assert "reaction-incompatible" in text                          # verdict shown INSTANTLY, pre-LLM
+    assert "Flavonoid 3',5'-hydroxylase" in text                     # in the reaction expander (same layout)
+    assert "size-direction conflict" in captions                    # note in the deterministic popover
     assert "reaction-centre overlap: True" in captions
-    assert "(2S)-naringenin + O2 = (S)-eriodictyol" in captions
+    assert "(2S)-naringenin + O2 = (S)-eriodictyol" in captions     # grounded reaction popover
 
 
 def test_positive_control_badge():
@@ -408,5 +446,5 @@ def test_discovery_card_shows_measured_geometry_and_positive_control():
                       "refused": False, "message": "1 auto route"})
     assert not at.exception
     text = " ".join(el.value for el in at.markdown)
-    assert "570" in text                     # measured volume rendered on the discovery card
-    assert "native substrate fits" in text   # positive-control badge rendered inline
+    assert "570" in text                                      # measured volume in the Pocket analysis popover
+    assert "predicted to fit within the pocket" in text       # positive-control line rendered
