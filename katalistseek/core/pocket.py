@@ -232,7 +232,7 @@ def resolve_pocket_geometry(pocket: Pocket, cif_text: str, *, runner=None) -> Po
     summary = (f"vol={g('volume'):.0f}Å³ hydrophobicity={g('hydrophobicity'):.0f} "
                f"polarity={g('polarity'):.0f} druggability={g('druggability'):.2f} "
                f"anchored {overlap}/{len(grounded)} grounded residues")
-    prov = Provenance("fpocket 4.2.3 (computed)", pocket.accession,
+    prov = Provenance("fpocket (computed)", pocket.accession,
                       pocket.structure.provenance.url if pocket.structure else None, now_iso())
     geom = PocketGeometry(
         volume=g("volume"), hydrophobicity=g("hydrophobicity"), polarity=g("polarity"),

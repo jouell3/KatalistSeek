@@ -270,7 +270,7 @@ class TransferVerdict:
     substrate: Claim        # value=substrate_smiles, label="grounded", Rhea/ChEBI provenance
     claim: Claim            # value=feasible, label="inferred", provenance=None
     reasoning: dict         # {backend, model, at}
-    positive_control: dict = None   # {"fits": bool, "rationale": str} or None
+    positive_control: "dict | None" = None   # {"fits": bool, "rationale": str} or None
 
 
 def _pocket_residue_summary(pocket):

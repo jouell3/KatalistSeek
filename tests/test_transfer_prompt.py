@@ -4,7 +4,7 @@ from katalistseek.provenance import Claim, Provenance
 
 
 def _geom():
-    prov = Provenance("fpocket 4.2.3 (computed)", "X", "u", "2026-07-11T00:00:00Z")
+    prov = Provenance("fpocket (computed)", "X", "u", "2026-07-11T00:00:00Z")
     return PocketGeometry(310.0, 22.0, 8.0, 120.0, 210.0, 0.6, 18, 4, Claim("s", "grounded", prov))
 
 

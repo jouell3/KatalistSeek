@@ -402,7 +402,7 @@ def test_pocket_page_renders_discovery_measured_geometry():
                                 "polar_sasa": 50.0, "apolar_sasa": 105.0, "druggability": 0.77,
                                 "n_lining_residues": 15, "residue_overlap": 4,
                                 "geometry": {"value": "s", "label": "grounded",
-                                             "provenance": {"source": "fpocket 4.0 (computed)",
+                                             "provenance": {"source": "fpocket (computed)",
                                                             "record_id": "P41088",
                                                             "url": "https://alphafold.example/x"}}}}}]}],
         "substrate_homologue": [], "grid": []}

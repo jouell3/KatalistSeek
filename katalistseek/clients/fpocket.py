@@ -10,7 +10,7 @@ import os, re, shutil, subprocess, tempfile
 
 
 # info.txt label (lowercased, trimmed) -> our normalized key. Labels pinned by the
-# Task-1 spike against fpocket 4.2.3; adjust here if the spike recorded different text.
+# Task-1 spike against fpocket 4.0; adjust here if a future fpocket records different text.
 _KEY_MAP = {
     "volume": "volume",
     "hydrophobicity score": "hydrophobicity",
