@@ -177,3 +177,46 @@ def test_msa_done_renders_popover_and_download():
     text = " ".join(m.value for m in at.markdown)
     assert "K2" in text                                    # pocket residue label rendered
     assert any("alignment" in b.label.lower() for b in at.get("download_button"))
+
+
+def test_volume_done_renders_descriptor_table():
+    def script():
+        import streamlit as st
+        from katalistseek import ui_jobs
+        st.session_state["dossier_raw"] = {"smiles": "x"}
+        sid = ui_jobs.session_id()
+        ui_jobs._JOBS[(sid, "rank")] = {"status": "done", "target": "T",
+            "result": st.session_state["_rank"], "progress": {"done": 1, "total": 1}, "error": None}
+        ui_jobs._JOBS[(sid, "blast::RHEA:9")] = {"status": "done", "target": "SEED",
+            "result": {"hits": st.session_state["_hits"], "err": None},
+            "progress": {"done": 1, "total": 1}, "error": None}
+        ui_jobs._JOBS[(sid, "msa::RHEA:9")] = {"status": "done", "target": "SEED",
+            "result": {"alignment": {"SEED": "MK-TAY", "M0": "MKQTAY"}, "order": ["SEED", "M0"],
+                       "organisms": {"SEED": "(seed)", "M0": "org 0"},
+                       "pocket_residues": [{"position": 2, "amino_acid": "K", "role": "binding"}],
+                       "raw": "CLUSTAL...", "provenance": {"source": "EBI Clustal Omega"}, "err": None},
+            "progress": {"done": 1, "total": 1}, "error": None}
+        ui_jobs._JOBS[(sid, "volume::RHEA:9")] = {"status": "done", "target": "SEED",
+            "result": {"seed_row": {"accession": "SEED", "organism": "(seed)",
+                                    "descriptors": {"volume": 1400.0, "hydrophobicity": 18.0,
+                                                    "polarity": 19.0, "druggability": 0.67,
+                                                    "polar_sasa": 150.0, "apolar_sasa": 260.0,
+                                                    "residue_overlap": 1, "n_anchor": 1}},
+                       "rows": [{"accession": "M0", "organism": "org 0",
+                                 "descriptors": {"volume": 1600.0, "hydrophobicity": 16.0,
+                                                 "polarity": 20.0, "druggability": 0.55,
+                                                 "polar_sasa": 170.0, "apolar_sasa": 280.0,
+                                                 "residue_overlap": 1, "n_anchor": 1}}],
+                       "err": None},
+            "progress": {"done": 2, "total": 2}, "error": None}
+        from katalistseek.views import homologues
+        homologues.render()
+    at = AppTest.from_function(script)
+    at.session_state["_rank"] = _rank_result_family()
+    at.session_state["_hits"] = _seed_branch_blast_hits()
+    at = at.run()
+    assert not at.exception
+    # the descriptor dataframe is present with both the seed reference row and a member row
+    dfs = at.get("dataframe")
+    flat = " ".join(str(d.value) for d in dfs)
+    assert "1400" in flat and "1600" in flat            # seed reference + member volumes

@@ -106,8 +106,60 @@ def _render_family_section(b, hits):
     _render_volume_section(b, msa, fam)   # Task 7
 
 
+_DESCRIPTOR_COLS = [("volume", "volume Å³"), ("hydrophobicity", "hydrophobicity"),
+                    ("polarity", "polarity"), ("druggability", "druggability"),
+                    ("polar_sasa", "polar SASA"), ("apolar_sasa", "apolar SASA")]
+
+
+def _descriptor_row(entry):
+    """One table row from a {'accession','organism','descriptors'} entry."""
+    d = entry.get("descriptors") or {}
+    base = {"organism": entry.get("organism") or entry.get("accession"),
+            "accession": entry.get("accession")}
+    if "skipped" in d:
+        return {**base, **{lbl: "—" for _k, lbl in _DESCRIPTOR_COLS}, "anchored-on": "—",
+                "_skip": d["skipped"]}
+    row = {**base}
+    for k, lbl in _DESCRIPTOR_COLS:
+        v = d.get(k)
+        row[lbl] = round(float(v), 1) if isinstance(v, (int, float)) else "—"
+    row["anchored-on"] = f"{d.get('residue_overlap', 0)}/{d.get('n_anchor', 0)}"
+    row["_skip"] = ""
+    return row
+
+
 def _render_volume_section(b, msa, fam):
-    pass   # implemented in Task 7
+    rhea = b["rhea_id"]
+    seed = b["seed_accession"]
+    if not (msa.get("pocket_residues")):
+        return   # no grounded seed pocket -> anchoring impossible; Button 2 not offered
+    vol_key = f"volume::{rhea}"
+    vol_job = ui_jobs.get_job(vol_key)
+    if vol_job is None:
+        if st.button("Measure pocket descriptors", key=f"build_vol_{rhea}"):
+            ui_jobs.start_job(vol_key, seed,
+                              lambda h, s=seed, m=list(fam), a=dict(msa): workers.volume_batch_worker(h, s, m, a))
+            st.rerun()
+        return
+    if vol_job.get("status") == "running":
+        with st.spinner("Measuring pockets (AlphaFold + fpocket)…"):
+            time.sleep(1.5)
+        st.rerun()
+        return
+    res = vol_job.get("result") or {}
+    if res.get("err"):
+        st.warning(f"Pocket measurement failed: {res['err']}")
+        return
+    seed_row = res.get("seed_row")
+    rows = ([seed_row] if seed_row else []) + list(res.get("rows") or [])
+    table = [_descriptor_row(r) for r in rows]
+    st.dataframe([{k: v for k, v in r.items() if k != "_skip"} for r in table], hide_index=True)
+    skips = [f"{r['accession']}: {r['_skip']}" for r in table if r.get("_skip")]
+    if skips:
+        st.caption("Skipped: " + " · ".join(skips))
+    st.caption("Measured fpocket descriptors at the conserved pocket across orthologs "
+               "(seed row = reference). Compare, but don't over-read — bigger or different "
+               "may or may not change substrate scope.")
 
 
 def _render_branch(b):
