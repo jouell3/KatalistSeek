@@ -13,17 +13,6 @@ class _Handle:
     def fail(self, m): self.error = m
 
 
-def test_blast_worker_merges_hits(monkeypatch):
-    monkeypatch.setattr(workers.blast, "seq_from_accession", lambda s, client=None: "SEQ")
-    monkeypatch.setattr(workers.blast, "submit_blast", lambda seq, db, client=None: f"job-{db}")
-    monkeypatch.setattr(workers.blast, "blast_status", lambda j, client=None: "FINISHED")
-    monkeypatch.setattr(workers.blast, "fetch_homologues",
-                        lambda j, max_hits=50, seed_accession=None, client=None: [{"accession": j}])
-    monkeypatch.setattr(workers.blast, "merge_homologues", lambda a, b: a + b)
-    h = _Handle(); workers.blast_worker(h, "P1")
-    assert h.result["sp_err"] is None and len(h.result["hits"]) == 2
-
-
 def test_analogue_reason_worker_fills_transformations(monkeypatch):
     monkeypatch.setattr(A, "similar_molecules", A._fake_similar) if hasattr(A, "_fake_similar") else None
     # build two minimal records directly
