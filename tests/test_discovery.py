@@ -727,3 +727,86 @@ def test_compat_for_class_uncertain_signal_never_disagrees(monkeypatch):
     llm_compat = lambda llm, s, a, t: {"compatible": "incompatible", "confidence": "low", "rationale": "r"}
     rc = _mod._compat_for_class("S", "A", "T", compat=llm_compat, llm=object())
     assert rc["signal_verdict"] == "uncertain" and rc["disagrees"] is False
+
+
+# --- deterministic gate at fetch time (shown instantly, before the slow LLM) ---
+
+def test_gate_route_computes_deterministic_verdict_per_ec(monkeypatch):
+    import katalistseek.core.discovery as _mod
+    from katalistseek.provenance import Claim, Provenance
+    def _acc(a): return Claim(a, "grounded", Provenance("UniProt", a, f"u/{a}", "t"))
+    def _ecc(e): return Claim(e, "grounded", Provenance("Rhea", e, f"u/{e}", "t"))
+    route = {"analog_smiles": "c1ccccc1",
+             "candidates": [{"accession": _acc("P1"), "ec": _ecc("1.1.1.1"), "reaction_ec": _ecc("1.1.1.1"),
+                             "protein_name": "Enz1", "reaction_equation": "S = A", "reviewed": True,
+                             "rhea_id": "RHEA:1"}],
+             "producing": [{"rhea_id": "RHEA:1", "left_chebis": {"CHEBI:S"}}]}
+    monkeypatch.setattr(_mod, "resolve_native_substrate", lambda match, a, idx: {"smiles": "CCO"})
+    monkeypatch.setattr(_mod, "reaction_centre_overlap", lambda s, a, t: {"overlap": True})
+    monkeypatch.setattr(_mod, "delta_direction_peak", lambda s, a, t: {"peak": False})
+    gate = _mod.gate_route(route, "Oc1ccccc1", index={})
+    assert len(gate) == 1
+    assert gate[0]["signal_verdict"] == "incompatible"
+    assert gate[0]["ec"] == "1.1.1.1" and gate[0]["protein_name"] == "Enz1"
+    assert gate[0]["note"].startswith("reaction-incompatible")
+    assert gate[0]["reaction_equation"] == "S = A"
+
+
+def test_gate_route_uncertain_when_substrate_unresolvable(monkeypatch):
+    import katalistseek.core.discovery as _mod
+    from katalistseek.provenance import Claim, Provenance
+    def _acc(a): return Claim(a, "grounded", Provenance("UniProt", a, f"u/{a}", "t"))
+    route = {"analog_smiles": "c1ccccc1",
+             "candidates": [{"accession": _acc("P1"), "ec": None, "reaction_ec": None,
+                             "protein_name": "Enz1", "reviewed": True, "rhea_id": "RHEA:1"}],
+             "producing": [{"rhea_id": "RHEA:1", "left_chebis": {"CHEBI:S"}}]}
+    monkeypatch.setattr(_mod, "resolve_native_substrate", lambda match, a, idx: None)   # unresolvable
+    gate = _mod.gate_route(route, "Oc1ccccc1", index={})
+    assert gate[0]["signal_verdict"] == "uncertain" and gate[0]["note"] is None
+
+
+# --- de-batch + streaming: one reaction per LLM call, results emitted as each analogue finishes ---
+
+def test_transfer_debatches_one_class_per_llm_call(monkeypatch):
+    monkeypatch.setattr(_D, "resolve_representative_pockets", lambda c, **k: [
+        {"ec": "1.1.1.1", "representative": "E1", "protein_name": "P1",
+         "members": [{"accession": "E1", "protein_name": "P1", "reviewed": True}], "pocket": _FakePocket("grounded")},
+        {"ec": "2.2.2.2", "representative": "E2", "protein_name": "P2",
+         "members": [{"accession": "E2", "protein_name": "P2", "reviewed": True}], "pocket": _FakePocket("grounded")}])
+    monkeypatch.setattr(_D, "_match_for_class", lambda route, cls: {"left_chebis": {"CHEBI:SUB"}})
+    monkeypatch.setattr(_D, "resolve_native_substrate", _fake_substrate)
+    monkeypatch.setattr(_D, "reaction_centre_overlap", lambda s, a, t: {"overlap": False})
+    monkeypatch.setattr(_D, "delta_direction_peak", lambda s, a, t: {"peak": False})
+    sizes = []
+    def _tc(llm, delta, classes):
+        sizes.append(len(classes))
+        return {0: {"feasible": "plausible", "confidence": "medium", "rationale": "r", "pocket_features": "f"}}
+    monkeypatch.setattr(_D, "_transfer_classes", _tc)
+    _D.transfer_feasibility([_survivor_with_candidates()], "Oc1ccccc1",
+                            llm=_TransferLLM([]), index={}, compat_resolver=_compatible_resolver)
+    assert sizes == [1, 1]           # two classes -> two calls, each with exactly ONE reaction (de-batched)
+
+
+def test_transfer_feasibility_streams_on_progress_per_survivor(monkeypatch):
+    monkeypatch.setattr(_D, "_reason_one_survivor", lambda r, t, **k: r.__setitem__("classes", []))
+    calls = []
+    _D.transfer_feasibility([_survivor_with_candidates(), _survivor_with_candidates()], "T",
+                            llm=_TransferLLM([]), index={}, on_progress=lambda: calls.append(1))
+    assert len(calls) == 2           # one emit per analogue reasoned
+
+
+def test_classify_and_reason_emits_after_relevance_before_slow_reasoning(monkeypatch):
+    route = {"analog": Claim("A", "grounded", Provenance("COCONUT", "A", "u", "t")),
+             "analog_smiles": "c1ccccc1", "analog_name": "A", "core_fraction": 0.9,
+             "delta": {"core_fraction": 0.9, "target_only": ["O"], "analogue_only": []},
+             "appears_as_product": True, "appears_as_substrate": False,
+             "producing": [{"rhea_id": "RHEA:1"}], "candidates": [], "retrieval_errors": []}
+    monkeypatch.setattr(_D, "rank_route_reactions", lambda routes, t, **k: routes)
+    monkeypatch.setattr(_D, "split_route_by_relevance", lambda r: r)
+    order = []
+    def _tf(survivors, t, on_progress=None, **k):
+        order.append("transfer")
+        return survivors
+    monkeypatch.setattr(_D, "transfer_feasibility", _tf)
+    _D.classify_and_reason([route], [], [], "T", llm=object(), on_progress=lambda partial: order.append("emit"))
+    assert order[0] == "emit" and "transfer" in order   # gate previews emitted BEFORE the slow reasoning

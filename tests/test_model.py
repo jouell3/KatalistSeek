@@ -86,17 +86,19 @@ def test_ollama_max_tokens_sets_num_predict():
     llm = model.OllamaLLM(model="gemma4:31b", client=_client(handler))
     llm.respond("sys", [{"role": "user", "content": "hi"}], [model.CLASSIFY_TOOL], max_tokens=512)
     assert captured["body"].get("options", {}).get("num_predict") == 512
+    assert captured["body"]["options"]["num_ctx"] == model.DEFAULT_OLLAMA_NUM_CTX
 
 
-def test_ollama_no_options_when_max_tokens_omitted():
-    """OllamaLLM.respond does not add options.num_predict when max_tokens is not passed."""
+def test_ollama_caps_num_ctx_and_omits_num_predict_when_no_max_tokens():
+    """OllamaLLM.respond always caps num_ctx; num_predict only when max_tokens is passed."""
     captured = {}
     def handler(req):
         captured["body"] = json.loads(req.content)
         return httpx.Response(200, json={"message": {"content": "", "tool_calls": []}})
     llm = model.OllamaLLM(model="gemma4:31b", client=_client(handler))
     llm.respond("sys", [{"role": "user", "content": "hi"}], [model.CLASSIFY_TOOL])
-    assert "options" not in captured["body"]
+    assert captured["body"]["options"]["num_ctx"] == model.DEFAULT_OLLAMA_NUM_CTX
+    assert "num_predict" not in captured["body"]["options"]
 
 
 def test_anthropic_raises_on_max_tokens_stop_reason():

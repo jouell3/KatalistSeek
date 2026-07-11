@@ -114,6 +114,30 @@ def test_reaction_incompatible_class_shows_note_and_signals():
     assert "reaction-incompatible: methylates the 4'-OH, target lacks it" in captions
     assert "reaction-centre overlap: False" in captions
     assert "Δ-direction peak: True" in captions
+    # the LLM's advisory verdict + rationale are now surfaced on the demoted card (not just the note)
+    assert "local model: incompatible — agrees with the signals" in captions
+    assert "local model rationale: methylates the 4'-OH, target lacks it" in captions
+
+
+def test_demoted_class_surfaces_llm_disagreement():
+    # A signal-demoted class whose advisory LLM DISAGREES (thinks it could work) shows an amber
+    # dissent + a second-opinion nudge — the deterministic note is not the only voice.
+    route = _route("dissentmol")
+    route["classes"] = [{"verdict": None, "ec": "1.14.14.81", "protein_name": "Flavonoid hydroxylase",
+                          "members": [{"accession": "P00001", "protein_name": "F3H", "reviewed": True}],
+                          "note": "reaction-incompatible (deterministic): size-direction conflict",
+                          "substrate": {"smiles": "CCO"},
+                          "reaction_compat": {"signal_verdict": "incompatible", "compatible": "compatible",
+                                              "disagrees": True, "rationale": "the change is distal to the site",
+                                              "signals": {"reaction_centre_overlap": True,
+                                                          "delta_direction_peak": True}}}]
+    at = _seeded_app({"routes": [route], "substrate_only": [], "grid": [],
+                      "refused": False, "message": "1 auto route"})
+    assert not at.exception
+    text = " ".join(el.value for el in at.markdown)
+    captions = " ".join(el.value for el in at.caption)
+    assert "local model disagrees" in text.lower()
+    assert "the change is distal to the site" in captions
 
 
 def test_flow_card_badges_advisory_disagreement_on_passed_class():
@@ -274,3 +298,45 @@ def test_second_opinion_result_renders_when_job_done():
     assert "cloud second opinion (claude-x)" in text
     assert "cloud says fine" in text
     assert "the OMe is distal to the reaction site" in captions
+
+
+def test_pending_route_shows_grounded_reaction_and_enzymes_instantly():
+    # Before reasoning completes (no classes yet), the card must show the grounded Rhea reaction +
+    # EC + enzyme names from the fetch candidates — not wait for the LLM.
+    route = _route("pendingmol")
+    del route["classes"]    # fetch-only route: reasoning has not run, so no classes key yet
+    route["candidates"] = [
+        {"accession": {"value": "P41088", "label": "grounded"}, "protein_name": "Chalcone isomerase",
+         "ec": {"value": "5.5.1.6", "label": "grounded"}, "reaction_ec": {"value": "5.5.1.6", "label": "grounded"},
+         "reaction_equation": "a chalcone = a flavanone", "reviewed": True, "rhea_id": "RHEA:9"}]
+    at = _seeded_app({"routes": [route], "substrate_only": [], "grid": [],
+                      "refused": False, "message": "1 auto route"})
+    assert not at.exception
+    text = " ".join(el.value for el in at.markdown)
+    captions = " ".join(el.value for el in at.caption)
+    assert "Chalcone isomerase" in text                     # grounded enzyme name, instant
+    assert "rhea-db.org/rhea?query=ec:5.5.1.6" in text       # EC linked, grounded
+    assert "a chalcone = a flavanone" in captions            # grounded reaction equation
+    assert "reasoning about substrate fit" in captions       # background-LLM spinner caption
+
+
+def test_pending_route_shows_deterministic_gate_verdict_instantly():
+    # The free deterministic gate verdict (computed at fetch) must show in the pending card —
+    # NOT wait for the slow LLM reason job.
+    route = _route("gatemol")
+    del route["classes"]    # pending: reasoning not run
+    route["gate"] = [{"ec": "1.14.14.81", "protein_name": "Flavonoid 3',5'-hydroxylase",
+                      "reaction_equation": "(2S)-naringenin + O2 = (S)-eriodictyol",
+                      "signal_verdict": "incompatible",
+                      "signals": {"reaction_centre_overlap": True, "delta_direction_peak": True},
+                      "note": "reaction-incompatible (deterministic): size-direction conflict"}]
+    at = _seeded_app({"routes": [route], "substrate_only": [], "grid": [],
+                      "refused": False, "message": "1 auto route"})
+    assert not at.exception
+    text = " ".join(el.value for el in at.markdown)
+    captions = " ".join(el.value for el in at.caption)
+    assert "reaction-incompatible (deterministic)" in text          # verdict shown INSTANTLY, pre-LLM
+    assert "Flavonoid 3',5'-hydroxylase" in text
+    assert "size-direction conflict" in captions
+    assert "reaction-centre overlap: True" in captions
+    assert "(2S)-naringenin + O2 = (S)-eriodictyol" in captions

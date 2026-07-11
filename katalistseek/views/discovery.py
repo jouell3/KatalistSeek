@@ -1,3 +1,4 @@
+import html
 import time
 import streamlit as st
 from .. import ui_jobs, workers
@@ -11,12 +12,14 @@ def _ec_link(ec):
     katalistseek/clients/rhea.py's EC-search URL convention). No link if ec is missing."""
     if not ec:
         return "EC —"
+    ec = html.escape(str(ec))   # grounded id, but escape defensively — it lands in an href + text
     return f"<a href='https://www.rhea-db.org/rhea?query=ec:{ec}' target='_blank'>EC {ec}</a>"
 
 
 def _uniprot_link(accession):
     """A UniProt accession as a clickable link to its entry page (grounded identifier, per
     katalistseek/clients/blast.py and uniprot.py's entry URL convention)."""
+    accession = html.escape(str(accession))   # grounded id, escaped defensively (lands in href + text)
     return f"<a href='https://www.uniprot.org/uniprotkb/{accession}/entry' target='_blank'>{accession}</a>"
 
 
@@ -30,11 +33,13 @@ def _representative_name(c):
     carry it at the top level; `demoted_classes` dicts (split_route_by_relevance) only carry
     it per-member, so look it up there by matching the representative accession."""
     name = c.get("protein_name")
-    if name:
-        return name
-    rep_acc = c.get("representative")
-    member = next((m for m in (c.get("members") or []) if m.get("accession") == rep_acc), None)
-    return (member or {}).get("protein_name") or "(unnamed enzyme)"
+    if not name:
+        rep_acc = c.get("representative")
+        member = next((m for m in (c.get("members") or []) if m.get("accession") == rep_acc), None)
+        name = (member or {}).get("protein_name") or "(unnamed enzyme)"
+    # UniProt-sourced; every caller embeds it in unsafe_allow_html, so escape here (text content,
+    # quote=False keeps apostrophes like "3',5'-hydroxylase" intact).
+    return html.escape(name, quote=False)
 
 
 def _second_opinion_widget(sub_smi, ec, analog_smiles, target_smiles):
@@ -55,12 +60,68 @@ def _second_opinion_widget(sub_smi, ec, analog_smiles, target_smiles):
     if (existing or {}).get("status") == "running":
         st.caption("cloud reasoning…")
     elif res.get("ok"):
+        # no unsafe_allow_html: the model/rationale are LLM-sourced; markdown bold renders without
+        # raw HTML, so any markup in the text is escaped rather than executed.
         st.markdown(f"**cloud second opinion ({res.get('model')}):** "
-                    f"{res.get('compatible')} — {res.get('rationale')}", unsafe_allow_html=True)
+                    f"{res.get('compatible')} — {res.get('rationale')}")
         if res.get("reasoning"):
             st.caption(res["reasoning"])
     elif res:
         st.caption(res.get("message", "cloud second opinion unavailable"))
+
+
+def _claim_val(x):
+    """Value out of a serialized Claim dict ({"value",...}) or a plain value."""
+    return x.get("value") if isinstance(x, dict) else x
+
+
+def _grounded_preview(route):
+    """Pending state: show the grounded producing reaction(s) + enzymes AND the DETERMINISTIC
+    reaction-compat verdict (the free gate, computed at fetch — no LLM) immediately; only the LLM's
+    advisory read fills in later from the background reason job. Falls back to plain grounding for a
+    route that predates the gate."""
+    gate = route.get("gate")
+    if gate:
+        for g in gate:
+            # escape the UniProt-sourced name (text content -> quote=False keeps apostrophes intact)
+            sv = g.get("signal_verdict")
+            name = html.escape(g.get("protein_name") or "?", quote=False)
+            if sv == "incompatible":
+                st.markdown(f"<span style='color:#b35900'>reaction-incompatible (deterministic)</span> · "
+                            f"{name} · {_ec_link(g.get('ec'))}", unsafe_allow_html=True)
+                if g.get("note"):
+                    st.caption(g["note"])
+            elif sv == "compatible":
+                st.markdown(f"<span style='color:#1a7f37'>reaction-compatible (deterministic)</span> · "
+                            f"{name} · {_ec_link(g.get('ec'))}", unsafe_allow_html=True)
+            else:
+                st.markdown(f"<span style='color:gray;font-weight:600'>grounded</span> · "
+                            f"{name} · {_ec_link(g.get('ec'))}", unsafe_allow_html=True)
+            sig = g.get("signals") or {}
+            if sig:
+                st.caption(f"signals — reaction-centre overlap: {sig.get('reaction_centre_overlap')} · "
+                           f"Δ-direction peak: {sig.get('delta_direction_peak')}")
+            if g.get("reaction_equation"):
+                st.caption(g["reaction_equation"])
+        st.caption("deterministic gate above is final · the LLM's advisory read is coming…")
+        return
+    cands = route.get("candidates") or []
+    if not cands:
+        st.caption("no grounded producing enzyme resolved for this analog")
+        return
+    groups = {}
+    for c in cands:
+        groups.setdefault(_claim_val(c.get("reaction_ec") or c.get("ec")), []).append(c)
+    for ec_val, members in groups.items():
+        names = ", ".join(sorted({m.get("protein_name") or "?" for m in members}))
+        if len(names) > 120:
+            names = names[:117] + "…"
+        st.markdown(f"<span style='color:gray;font-weight:600'>grounded</span> · {_ec_link(ec_val)} · {names}",
+                    unsafe_allow_html=True)
+        eq = members[0].get("reaction_equation")
+        if eq:
+            st.caption(eq)
+    st.caption("reasoning about substrate fit… (the grounded reactions above are live)")
 
 
 def _flow_card(route, target_smiles):
@@ -87,6 +148,9 @@ def _flow_card(route, target_smiles):
         head = f"**analog [{route['analog']['value']}]({prov.get('url','')})** · core {route['core_fraction']:.0%}"
         st.markdown(head)
         st.caption(f"documented reaction produces this analog · Δ to target: {size_delta_label(delta)}")
+        if "classes" not in route:   # reasoning sets route["classes"] (even to []); its absence = pending
+            _grounded_preview(route)  # show grounded reactions/enzymes now; verdicts fill in later
+            return
         for c in route.get("classes", []) or []:
             v = c.get("verdict")
             if not v:
@@ -101,6 +165,21 @@ def _flow_card(route, target_smiles):
                 signals = rc.get("signals") or {}
                 st.caption(f"signals — reaction-centre overlap: {signals.get('reaction_centre_overlap')} · "
                            f"Δ-direction peak: {signals.get('delta_direction_peak')}")
+                # The gate is deterministic, but the LLM's independent read is advisory — always show
+                # it so the deterministic note isn't the only voice. If it dissents (thinks the demoted
+                # reaction could work), flag it in amber and nudge a second opinion.
+                rc_v = rc.get("compatible")
+                if rc_v and rc.get("disagrees"):
+                    # static HTML only — never interpolate LLM-sourced values into unsafe_allow_html;
+                    # the verdict + rationale go through st.caption, which does not render raw HTML.
+                    st.markdown("<span style='color:#b35900;font-weight:600'>local model disagrees</span>"
+                                " — it reads this differently; consider a second opinion.",
+                                unsafe_allow_html=True)
+                    st.caption(f"local model verdict: {rc_v}")
+                elif rc_v:
+                    st.caption(f"local model: {rc_v} — agrees with the signals")
+                if rc.get("rationale"):
+                    st.caption(f"local model rationale: {rc['rationale']}")
                 _second_opinion_widget((c.get("substrate") or {}).get("smiles"), c.get("ec"),
                                        route["analog_smiles"], target_smiles)
                 continue
@@ -287,6 +366,10 @@ def render():
 
     running = (fetch["status"] == "running") or (reason and reason["status"] == "running") or any_run
     if running:
+        if reasoned:   # streaming: show how many analogues have finished so it's visibly progressing
+            ph = result.get("product_homologue") or []
+            done = sum("classes" in r for r in ph)
+            st.caption(f"reasoning… {done}/{len(ph)} analogues done — results appear as each reaction finishes")
         with st.spinner("Analog bridge / transfer reasoning…"):
             time.sleep(1.5)
         st.rerun()

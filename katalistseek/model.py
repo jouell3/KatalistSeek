@@ -12,6 +12,11 @@ OLLAMA_URL = "http://localhost:11434/api/chat"
 DEFAULT_OLLAMA_MODEL = "qwen3.6:35b" #"ornith:35b" "qwen3.5:35b-mlx" "ornith:35b" "qwen3.5:9b" "qwen3.6:35b"
 DEFAULT_ANTHROPIC_MODEL = "claude-haiku-4-5-20251001" #"claude-opus-4-8" "claude-sonnet-5" 
 DEFAULT_OLLAMA_TIMEOUT = 600.0
+# Cap the Ollama context window. Our calls are stateless and small (a short prompt + a bounded
+# tool call), so a modest context is plenty; models otherwise default to a huge window (qwen3.6
+# loads at 256K), which reserves a large KV cache and can slow every token. Experiment: tune/remove
+# if it makes no difference (calls carry no history, so the effect is on allocation, not truncation).
+DEFAULT_OLLAMA_NUM_CTX = 8192
 
 CLASSIFY_TOOL = {
     "name": "classify_transformations",
@@ -203,9 +208,10 @@ class OllamaLLM:
         # still emits a clean tool call, which a plain tool schema alone does not reliably elicit.
         body = {"model": self.model, "messages": _messages_to_ollama(system, messages),
                 "tools": _tools_to_ollama(tools), "stream": False,
-                "think": self.think if think is None else think}
+                "think": self.think if think is None else think,
+                "options": {"num_ctx": DEFAULT_OLLAMA_NUM_CTX}}
         if max_tokens is not None:
-            body["options"] = {"num_predict": max_tokens}
+            body["options"]["num_predict"] = max_tokens
         return _normalize_ollama(post_json(self.url, body, timeout=self.timeout, client=self.client))
 
 

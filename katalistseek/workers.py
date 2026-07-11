@@ -146,8 +146,10 @@ def discovery_reason_worker(handle, target, backend, max_analogues) -> None:
                                                  "reasoning_error": None, "relevance_error": None}))
         else:
             handle.set_progress(1, 2)
+            def _emit(partial):   # stream: publish partial results as each analogue is reasoned
+                handle.set_result(discovery_to_dict({**base, **partial, "reasoning_error": None}))
             r = classify_and_reason(fetched.get("routes", []), fetched.get("substrate_only", []),
-                                    fetched.get("grid", []), target, llm=llm)
+                                    fetched.get("grid", []), target, llm=llm, on_progress=_emit)
             handle.set_result(discovery_to_dict({**base, **r, "reasoning_error": None}))
         handle.set_progress(2, 2)
     except Exception as e:

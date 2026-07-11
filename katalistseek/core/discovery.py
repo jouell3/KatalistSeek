@@ -89,6 +89,8 @@ def discover_routes(target_smiles, *, client=None, max_analogues=None, tau=0.5, 
             substrate_only.append(route)
     grid = [entries[i] for i in range(len(entries)) if i not in auto_set] + spilled
     routes.sort(key=lambda r: r["core_fraction"], reverse=True)   # closest analog first
+    for r in routes:
+        r["gate"] = gate_route(r, target_smiles, index)   # deterministic verdict now, at fetch time (free)
     refused = not routes and not substrate_only and not grid
     msg = _REFUSAL.format(tau=tau) if refused else (
         f"{len(routes)} auto route(s); {len(substrate_only)} substrate-only; {len(grid)} in grid.")
@@ -193,7 +195,7 @@ _REACTION_COMPAT_MAX_TOKENS = 8192
 # Native thinking level for the LOCAL (un-forced) compat call — qwen must reason to stay calibrated,
 # but in its thinking channel (bounded, hidden) rather than the tool's reasoning field. Tune up to
 # "medium"/"high" if a case regresses. Ignored by Anthropic (uses the forced reasoning-field schema).
-_OLLAMA_COMPAT_THINK = "medium"
+_OLLAMA_COMPAT_THINK = "low"  # "medium" "high"
 
 
 def reaction_compatibility(llm, substrate_smiles, analog_smiles, target_smiles):
@@ -303,11 +305,9 @@ def _transfer_classes(llm, delta_summary, classes):
     raise ValueError(f"transfer reasoning returned no usable call after {_TRANSFER_MAX_ATTEMPTS} attempts")
 
 
-def _compat_for_class(substrate_smiles, analog_smiles, target_smiles, *, compat, llm):
-    """Deterministic signals + LLM reaction-compat verdict for ONE class, fully isolated. A failed
-    LLM call (truncation / no-usable-call / network) falls back to the free deterministic signals
-    for THIS class only — marked with reasoning_error so the failure stays visible and is never
-    mistaken for a real model verdict — rather than sinking every other class's reasoning."""
+def _signals_for(substrate_smiles, analog_smiles, target_smiles):
+    """Deterministic reaction-compatibility signals for one (substrate, analog, target) — RDKit only,
+    NO network/LLM. Returns (signal_verdict, signals); 'uncertain' when the signals can't be computed."""
     try:
         sA = reaction_centre_overlap(substrate_smiles, analog_smiles, target_smiles)["overlap"]
         sB = delta_direction_peak(substrate_smiles, analog_smiles, target_smiles)["peak"]
@@ -315,17 +315,25 @@ def _compat_for_class(substrate_smiles, analog_smiles, target_smiles, *, compat,
         sA = sB = None
     signals = {"reaction_centre_overlap": sA, "delta_direction_peak": sB}
     signal_verdict = "uncertain" if sA is None else ("incompatible" if (sA or sB) else "compatible")
+    return signal_verdict, signals
+
+
+def _compat_for_class(substrate_smiles, analog_smiles, target_smiles, *, compat, llm):
+    """Deterministic signals + LLM reaction-compat verdict for ONE class, fully isolated. A failed
+    LLM call (truncation / no-usable-call / network) falls back to the free deterministic signals
+    for THIS class only — marked with reasoning_error so the failure stays visible and is never
+    mistaken for a real model verdict — rather than sinking every other class's reasoning."""
+    signal_verdict, signals = _signals_for(substrate_smiles, analog_smiles, target_smiles)
     try:
         verdict = compat(llm, substrate_smiles, analog_smiles, target_smiles)
     except Exception as e:
-        if sA is None:   # signals also unavailable -> stay honest, do not guess a verdict
+        if signal_verdict == "uncertain":   # signals also unavailable -> stay honest, do not guess
             verdict = {"compatible": "uncertain", "confidence": "low",
                        "rationale": f"compatibility check unavailable ({type(e).__name__}); "
                                     "deterministic signals also failed.",
                        "reasoning_error": str(e)[:200]}
         else:
-            verdict = {"compatible": "incompatible" if (sA or sB) else "compatible",
-                       "confidence": "low",
+            verdict = {"compatible": signal_verdict, "confidence": "low",
                        "rationale": f"LLM compatibility check unavailable ({type(e).__name__}); "
                                     "deterministic signals only.",
                        "reasoning_error": str(e)[:200]}
@@ -351,8 +359,32 @@ def _signal_demotion_note(signals):
     return f"reaction-incompatible (deterministic): {why}"
 
 
+def gate_route(route, target_smiles, index):
+    """Fast, deterministic reaction-compatibility gate for ALL of a route's candidate EC classes —
+    local index + RDKit only, NO pockets, LLM, or network. Returns per-EC entries
+    {ec, protein_name, reaction_equation, signal_verdict, signals, note} (plain JSON-able dicts) so
+    the UI can show the gate conclusion at FETCH time; the LLM advisory + pocket reasoning stay in
+    the (slow) reason job. Runs on raw (unserialized) candidates, before discovery_to_dict."""
+    out = []
+    for g in group_candidates_by_ec(route.get("candidates") or []):
+        rep = g["representative"]
+        rep_cand = next((m for m in g["members"] if m["accession"].value == rep), g["members"][0])
+        match = _match_for_class(route, {"representative": rep})
+        sub = resolve_native_substrate(match, route["analog_smiles"], index) if match else None
+        base = {"ec": g["ec"] if g["ec"] != "(no EC)" else None,
+                "protein_name": rep_cand.get("protein_name"),
+                "reaction_equation": rep_cand.get("reaction_equation")}
+        if not sub:
+            out.append({**base, "signal_verdict": "uncertain", "signals": {}, "note": None})
+            continue
+        sv, signals = _signals_for(sub["smiles"], route["analog_smiles"], target_smiles)
+        out.append({**base, "signal_verdict": sv, "signals": signals,
+                    "note": _signal_demotion_note(signals) if sv == "incompatible" else None})
+    return out
+
+
 def transfer_feasibility(survivors, target_smiles, *, llm, client=None, resolver=None, index=None,
-                          compat_resolver=None):
+                          compat_resolver=None, on_progress=None):
     """Stage 2 — resolve a representative pocket per class for SURVIVORS ONLY, resolve each
     class's native SUBSTRATE from its producing Rhea reaction, run a reaction-compatibility check
     (does the SAME reaction, on a modified substrate, plausibly reach the target?) per class, then
@@ -374,6 +406,8 @@ def transfer_feasibility(survivors, target_smiles, *, llm, client=None, resolver
             # must not sink the other survivors (or the whole molecule). Record it, keep going.
             r.setdefault("classes", [])
             r["transfer_error"] = f"{type(e).__name__}: {str(e)[:200]}"
+        if on_progress:
+            on_progress()   # stream: this analogue is reasoned — let the UI show it now
     return survivors
 
 
@@ -391,15 +425,16 @@ def _reason_one_survivor(r, target_smiles, *, llm, client, index, resolve, compa
     reasoned = [c for c in classes if c.get("substrate")
                 and (c.get("reaction_compat") or {}).get("signal_verdict") != "incompatible"]
     stamp = {"backend": llm.backend, "model": llm.model, "at": now_iso()}
-    try:
-        verdicts = _transfer_classes(llm, r["delta"].get("summary", ""), reasoned) if reasoned else {}
-    except Exception as e:
-        # The batched pocket-transfer call failing must not discard the per-class compat verdicts
-        # already computed above; drop only the transfer verdicts (each class -> verdict None).
-        verdicts = {}
-        r["transfer_error"] = f"{type(e).__name__}: {str(e)[:200]}"
-    for i, c in enumerate(reasoned):
-        v = verdicts.get(i)
+    # De-batched: ONE reaction/class per LLM call (a local model reasons better focused on one; token
+    # cost is irrelevant locally). Each call is isolated — one class's failure -> its verdict None,
+    # never the others'.
+    for c in reasoned:
+        try:
+            verdicts = _transfer_classes(llm, r["delta"].get("summary", ""), [c])
+            v = verdicts.get(0)
+        except Exception as e:
+            v = None
+            r["transfer_error"] = f"{type(e).__name__}: {str(e)[:200]}"
         if v is None:
             c["verdict"] = None
             continue
@@ -491,7 +526,8 @@ def split_route_by_relevance(route):
     return route
 
 
-def classify_and_reason(routes, substrate_only, grid, target_smiles, *, llm, client=None, index=None) -> dict:
+def classify_and_reason(routes, substrate_only, grid, target_smiles, *, llm, client=None, index=None,
+                        on_progress=None) -> dict:
     """Deterministic role classification (NO triage LLM) of ALL auto analogs into two buckets:
       - product_homologue (Route A): a product-sibling (shares scaffold + documented product)
         WITH a producing reaction -> relevance ranking + substrate-space transfer reasoning.
@@ -508,15 +544,21 @@ def classify_and_reason(routes, substrate_only, grid, target_smiles, *, llm, cli
     claimed = {id(r) for r in product_homologue}
     substrate_homologue = [r for r in auto if id(r) not in claimed and r["role"]["is_substrate_eligible"]]
     other = [r for r in auto if id(r) not in claimed and not r["role"]["is_substrate_eligible"]]
-    # Route A engine (unchanged): relevance ranking + substrate-space pocket transfer.
+    def _snapshot(rel_err=None):
+        return {"product_homologue": product_homologue, "substrate_homologue": substrate_homologue,
+                "grid": list(grid) + other, "relevance_error": rel_err}
+    # Route A engine: relevance ranking (fast) then substrate-space pocket transfer (slow, per-reaction).
     product_homologue = rank_route_reactions(product_homologue, target_smiles, llm=llm)
     for r in product_homologue:
         split_route_by_relevance(r)
-    product_homologue = transfer_feasibility(product_homologue, target_smiles, llm=llm, client=client, index=index)
+    if on_progress:
+        on_progress(_snapshot())   # relevance done + gate previews visible, BEFORE the slow reasoning
+    product_homologue = transfer_feasibility(
+        product_homologue, target_smiles, llm=llm, client=client, index=index,
+        on_progress=(lambda: on_progress(_snapshot())) if on_progress else None)
     product_homologue.sort(key=lambda r: (_best_feasible_rank(r), -r["core_fraction"]))
     relevance_error = next((r.get("relevance_error") for r in product_homologue if r.get("relevance_error")), None)
-    return {"product_homologue": product_homologue, "substrate_homologue": substrate_homologue,
-            "grid": list(grid) + other, "relevance_error": relevance_error}
+    return _snapshot(relevance_error)
 
 
 def run_discovery(target_smiles, *, llm=None, client=None, max_analogues=None, tau=0.5) -> dict:
