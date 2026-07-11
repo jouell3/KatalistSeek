@@ -12,6 +12,8 @@ from ..clients.rhea_index import load_index, resolve_local, smiles_for_chebi
 from ..core.modes import build_candidates
 from ..chem import reaction_centre_overlap, delta_direction_peak
 from ..core.pocket import resolve_representative_pockets, group_candidates_by_ec
+from .pocket import resolve_pocket_geometry
+from ..clients.alphafold import fetch_structure
 from ..core.relevance import rank_candidates
 from ..model import make_llm, TRANSFER_TOOL, REACTION_COMPAT_TOOL, REACTION_COMPAT_TOOL_LEAN
 from ..provenance import Claim, Provenance, now_iso
@@ -435,6 +437,17 @@ def _reason_one_survivor(r, target_smiles, *, llm, client, index, resolve, compa
     for c in classes:
         match = _match_for_class(r, c)
         c["substrate"] = resolve_native_substrate(match, r["analog_smiles"], index) if match else None
+    # --- geometry pass (per class, lazy: only classes with a grounded pocket + structure) ---
+    for c in classes:
+        pk = c.get("pocket")
+        struct = getattr(pk, "structure", None)
+        cif_url = struct.provenance.url if (struct and struct.provenance) else None
+        if pk is not None and getattr(pk, "residues", None) and cif_url:
+            try:
+                cif_text = fetch_structure(cif_url, client=client)
+                c["pocket"] = resolve_pocket_geometry(pk, cif_text)
+            except Exception:
+                pass   # geometry is best-effort; a fetch/fpocket failure must not sink the fit
     # --- reaction-compatibility pass (per class, one LLM call each; each call isolated) ---
     for c in classes:
         sub = c.get("substrate")
