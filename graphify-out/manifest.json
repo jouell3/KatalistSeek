@@ -770,9 +770,9 @@
     "semantic_hash": "f6cdb51618560f462484c0056c5c8106"
   },
   "katalistseek/core/discovery.py": {
-    "mtime": 1783789318.5098877,
-    "ast_hash": "8e4f1181bea57febe48c7d584bbc6729",
-    "semantic_hash": "8e4f1181bea57febe48c7d584bbc6729"
+    "mtime": 1783795751.7123086,
+    "ast_hash": "f3607eac7d623224a2103cd8320e0ace",
+    "semantic_hash": "f3607eac7d623224a2103cd8320e0ace"
   },
   "katalistseek/core/modes.py": {
     "mtime": 1783611064.9248242,
@@ -840,19 +840,19 @@
     "semantic_hash": "6124329d6506e807040b3a28e8417c47"
   },
   "katalistseek/views/discovery.py": {
-    "mtime": 1783789318.5114353,
-    "ast_hash": "ac8ea9a4b118d7f84cf2834bcc499cf9",
-    "semantic_hash": "ac8ea9a4b118d7f84cf2834bcc499cf9"
+    "mtime": 1783796163.8176925,
+    "ast_hash": "094250cc1e8ecbc8c0988a5cf1149dca",
+    "semantic_hash": "094250cc1e8ecbc8c0988a5cf1149dca"
   },
   "katalistseek/views/header.py": {
-    "mtime": 1783762307.9479933,
-    "ast_hash": "2e6a0901ba3aa04d7226c2da6702ee66",
-    "semantic_hash": "2e6a0901ba3aa04d7226c2da6702ee66"
+    "mtime": 1783802398.746504,
+    "ast_hash": "149388535ef2224e5c2d39738bc321e5",
+    "semantic_hash": "149388535ef2224e5c2d39738bc321e5"
   },
   "katalistseek/views/homologues.py": {
-    "mtime": 1783762307.9481757,
-    "ast_hash": "3802ff9a5e6aa0b0a708c6ef840f09b6",
-    "semantic_hash": "3802ff9a5e6aa0b0a708c6ef840f09b6"
+    "mtime": 1783802398.7466514,
+    "ast_hash": "7f783251b19c26ff06e6877bc232a370",
+    "semantic_hash": "7f783251b19c26ff06e6877bc232a370"
   },
   "katalistseek/views/mode1.py": {
     "mtime": 1783762307.9484189,
@@ -870,9 +870,9 @@
     "semantic_hash": "0984d1eec8f364115fadbe861df62adf"
   },
   "katalistseek/workers.py": {
-    "mtime": 1783755301.2821434,
-    "ast_hash": "5c6bb9b092418542df44ea90e80cedc7",
-    "semantic_hash": "5c6bb9b092418542df44ea90e80cedc7"
+    "mtime": 1783802398.7469301,
+    "ast_hash": "05b8afe391ac57df912079aa0e1bab93",
+    "semantic_hash": "05b8afe391ac57df912079aa0e1bab93"
   },
   "tests/__init__.py": {
     "mtime": 1783451993.16069,
@@ -970,9 +970,9 @@
     "semantic_hash": "06639ff94ff0671ff46d9ae1933211fd"
   },
   "tests/test_discovery_ui.py": {
-    "mtime": 1783789318.512191,
-    "ast_hash": "b66b152829f9eacb58afebdf1aae63c2",
-    "semantic_hash": "b66b152829f9eacb58afebdf1aae63c2"
+    "mtime": 1783796177.0123603,
+    "ast_hash": "810e76c6a4c134244885a7b4293f97ac",
+    "semantic_hash": "810e76c6a4c134244885a7b4293f97ac"
   },
   "tests/test_fpocket_client.py": {
     "mtime": 1783789318.5123904,
@@ -1090,8 +1090,23 @@
     "semantic_hash": "2d8a7ba7d887f98fcd4068958f75897a"
   },
   "tests/test_workers.py": {
-    "mtime": 1783748736.0607295,
-    "ast_hash": "aeb0d6748edbea96810f1e2ee82147f3",
-    "semantic_hash": "aeb0d6748edbea96810f1e2ee82147f3"
+    "mtime": 1783802398.747288,
+    "ast_hash": "d51b6ce7b0d1458e275a10039abfc19b",
+    "semantic_hash": "d51b6ce7b0d1458e275a10039abfc19b"
+  },
+  "katalistseek/core/homology.py": {
+    "mtime": 1783802398.7463229,
+    "ast_hash": "0fc4ee49b150e4898cd849326bc1ad8c",
+    "semantic_hash": "0fc4ee49b150e4898cd849326bc1ad8c"
+  },
+  "tests/test_homologues_ui.py": {
+    "mtime": 1783802398.747057,
+    "ast_hash": "0dd5c2091e265c0bc34b15e88cba0b66",
+    "semantic_hash": "0dd5c2091e265c0bc34b15e88cba0b66"
+  },
+  "tests/test_homology.py": {
+    "mtime": 1783802398.7471483,
+    "ast_hash": "b531d6bc700ced969a98d01c4d696e64",
+    "semantic_hash": "b531d6bc700ced969a98d01c4d696e64"
   }
 }
