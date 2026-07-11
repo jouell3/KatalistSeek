@@ -14,7 +14,7 @@ from ..core.modes import build_candidates
 from ..chem import reaction_centre_overlap, delta_direction_peak
 from ..core.pocket import resolve_representative_pockets, group_candidates_by_ec
 from .pocket import resolve_pocket_geometry
-from ..clients.alphafold import fetch_structure
+from ..clients.alphafold import fetch_prediction, fetch_structure
 from ..core.relevance import rank_candidates
 from ..model import make_llm, TRANSFER_TOOL, REACTION_COMPAT_TOOL, REACTION_COMPAT_TOOL_LEAN, NATIVE_FIT_TOOL
 from ..provenance import Claim, Provenance, now_iso
@@ -487,14 +487,19 @@ def _reason_one_survivor(r, target_smiles, *, llm, client, index, resolve, compa
         match = _match_for_class(r, c)
         c["substrate"] = resolve_native_substrate(match, r["analog_smiles"], index) if match else None
     # --- geometry pass (per class, lazy: only classes with a grounded pocket + structure) ---
+    # NB: pk.structure's provenance url is the AlphaFold ENTRY PAGE (human-viewable), not a
+    # downloadable structure file — so re-resolve the prediction by accession to get the PDB
+    # url. We use the PDB (not the CIF) because fpocket names its per-pocket atom files by the
+    # input extension and the lining parser reads fixed-column PDB.
     for c in classes:
         pk = c.get("pocket")
-        struct = getattr(pk, "structure", None)
-        cif_url = struct.provenance.url if (struct and struct.provenance) else None
-        if pk is not None and getattr(pk, "residues", None) and cif_url:
+        if pk is not None and getattr(pk, "residues", None) and getattr(pk, "structure", None):
             try:
-                cif_text = fetch_structure(cif_url, client=client)
-                c["pocket"] = resolve_pocket_geometry(pk, cif_text)
+                pred = fetch_prediction(pk.accession, client=client)
+                pdb_url = pred.get("pdb_url") if not pred.get("error") else None
+                if pdb_url:
+                    pdb_text = fetch_structure(pdb_url, client=client)
+                    c["pocket"] = resolve_pocket_geometry(pk, pdb_text)
             except Exception:
                 pass   # geometry is best-effort; a fetch/fpocket failure must not sink the fit
     # --- reaction-compatibility pass (per class, one LLM call each; each call isolated) ---

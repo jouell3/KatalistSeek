@@ -48,15 +48,19 @@ def parse_info(info_text: str) -> list[dict]:
     return pockets
 
 
-def _subprocess_runner(cif_text: str):
-    """Real runner: write CIF to a temp dir, run fpocket, return (info_text, {idx: positions})."""
+def _subprocess_runner(structure_text: str):
+    """Real runner: write the structure to a temp dir, run fpocket, return (info_text,
+    {idx: positions}). We standardize on PDB input: fpocket names its per-pocket atom
+    files by the INPUT extension (pocket1_atm.pdb for .pdb, pocket1_atm.cif for .cif),
+    and the lining parser below reads fixed-column PDB — so a .cif input would silently
+    yield zero lining residues. Callers pass PDB text (AlphaFold pdb_url)."""
     if shutil.which("fpocket") is None:
         raise FileNotFoundError("fpocket not on PATH")
     with tempfile.TemporaryDirectory() as d:
-        cif = os.path.join(d, "model.cif")
-        with open(cif, "w") as fh:
-            fh.write(cif_text)
-        subprocess.run(["fpocket", "-f", cif], cwd=d, check=True,
+        pdb = os.path.join(d, "model.pdb")
+        with open(pdb, "w") as fh:
+            fh.write(structure_text)
+        subprocess.run(["fpocket", "-f", pdb], cwd=d, check=True,
                        capture_output=True, timeout=120)
         out = os.path.join(d, "model_out")
         info_path = os.path.join(out, "model_info.txt")

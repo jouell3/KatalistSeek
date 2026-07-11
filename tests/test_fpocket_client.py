@@ -1,7 +1,22 @@
+import shutil
 from pathlib import Path
-from katalistseek.clients.fpocket import run_fpocket, parse_info, FpocketCavity
+from katalistseek.clients.fpocket import run_fpocket, parse_info, FpocketCavity, _read_lining_positions
 
 FIX = Path(__file__).parent / "fixtures" / "fpocket_chi_p41088.info.txt"
+POCKET1_ATM = Path(__file__).parent / "fixtures" / "fpocket_chi_p41088_pocket1_atm.pdb"
+
+
+def test_read_lining_positions_from_real_fixture(tmp_path):
+    # Real recorded fpocket pocket-1 atom file for CHI P41088 (the anchored cavity). Locks the
+    # fixed-column residue parse against genuine fpocket PDB output — the CHI grounded binding
+    # residues (T59/Y117/N124/S201) MUST appear in the cavity's lining set, or anchoring silently
+    # yields zero overlap and no geometry (the exact bug the CIF-vs-PDB output-naming caused).
+    pockets = tmp_path / "pockets"
+    pockets.mkdir()
+    shutil.copy(POCKET1_ATM, pockets / "pocket1_atm.pdb")
+    lining = _read_lining_positions(str(pockets))
+    assert 1 in lining
+    assert {59, 117, 124, 201} <= lining[1]
 
 def test_parse_info_extracts_normalized_descriptors():
     pockets = parse_info(FIX.read_text())
