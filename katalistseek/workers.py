@@ -12,32 +12,34 @@ from .core.relevance import rank_candidates
 from .model import make_llm, AnthropicLLM
 from .serialize import pocket_to_dict, ranked_to_dict, discovery_to_dict
 
-_PHASES = [("Swiss-Prot", "uniprotkb_swissprot"), ("UniProtKB (incl. TrEMBL)", "uniprotkb")]
+_BRANCH_DB = "uniprotkb_swissprot"
 
 
-def blast_worker(handle, seed: str) -> None:
-    seq = blast.seq_from_accession(seed)
-    ph = [{"label": lbl, "job": blast.submit_blast(seq, db), "res": None, "err": None}
-          for lbl, db in _PHASES]
-    started = time.time()
-    while any(p["res"] is None and p["err"] is None for p in ph):
-        for p in ph:
-            if p["res"] is not None or p["err"] is not None:
-                continue
-            status = blast.blast_status(p["job"])
+def blast_branch_worker(handle, seed: str) -> None:
+    """One SwissProt-only BLAST for a single seed accession. Sets {"hits", "err"}. EVERY failure
+    (bad status, timeout, or an exception fetching the seq / submitting / polling) is recorded in
+    err with status 'done' — NOT raised — so the branch's expander shows it without sinking the
+    other branches or the page, AND without the job re-submitting on every rerun (start_job would
+    restart a job left in 'error' status)."""
+    try:
+        seq = blast.seq_from_accession(seed)
+        job = blast.submit_blast(seq, _BRANCH_DB)
+        started = time.time()
+        while True:
+            status = blast.blast_status(job)
             if status == "FINISHED":
-                p["res"] = blast.fetch_homologues(p["job"], max_hits=50, seed_accession=seed)
-            elif status in ("ERROR", "FAILURE", "NOT_FOUND"):
-                p["err"] = f"{p['label']} search {status}"
-            elif time.time() - started > blast._MAX_WAIT:
-                p["err"] = f"{p['label']} timed out after {int(blast._MAX_WAIT)}s (last: {status})"
-        sp = ph[0]["res"] or []
-        full = ph[1]["res"] or []
-        merged = blast.merge_homologues(sp, full) if sp else full
-        handle.set_result({"hits": merged, "sp_err": ph[0]["err"], "full_err": ph[1]["err"]})
-        handle.set_progress(sum(1 for p in ph if p["res"] is not None or p["err"] is not None), len(ph))
-        if any(p["res"] is None and p["err"] is None for p in ph):
-            time.sleep(3)
+                hits = blast.fetch_homologues(job, max_hits=50, seed_accession=seed)
+                handle.set_result({"hits": hits, "err": None}); handle.set_progress(1, 1); return
+            if status in ("ERROR", "FAILURE", "NOT_FOUND"):
+                handle.set_result({"hits": [], "err": f"Swiss-Prot search {status}"}); handle.set_progress(1, 1); return
+            if time.time() - started > blast._MAX_WAIT:
+                handle.set_result({"hits": [], "err": f"Swiss-Prot search timed out after "
+                                                      f"{int(blast._MAX_WAIT)}s (last: {status})"})
+                handle.set_progress(1, 1); return
+            time.sleep(blast._POLL_INTERVAL)
+    except Exception as e:
+        handle.set_result({"hits": [], "err": f"Swiss-Prot search error: {type(e).__name__}: {str(e)[:200]}"})
+        handle.set_progress(1, 1)
 
 
 def analogue_fetch_worker(handle, target, target_organisms, target_rhea_matches, max_analogues) -> None:

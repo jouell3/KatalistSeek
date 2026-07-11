@@ -1,7 +1,7 @@
 """Shared main-body header: target · Run · backend · per-LLM auto/manual toggle.
 On Run: run_mode1 (sync) -> reset jobs -> start fetch jobs (BLAST + discovery fetch)."""
 import streamlit as st
-from ..core.modes import run_mode1, seed_from_mode1
+from ..core.modes import run_mode1
 from ..serialize import dossier_to_dict
 from .. import ui_jobs, workers
 
@@ -49,11 +49,9 @@ def render():
         st.session_state["dossier_raw"] = raw
         st.session_state["dossier"] = dossier_to_dict(raw)
         ui_jobs.reset_jobs()
+        st.session_state["blast_all_tiers"] = False   # fresh target -> tier 1+2 only until re-requested
         target = (raw.get("smiles").value if raw.get("smiles") else None)
         if target and raw.get("candidates"):
-            seed = seed_from_mode1(raw)
-            if seed:
-                ui_jobs.start_job("blast", target, lambda h: workers.blast_worker(h, seed))
             cands = raw["candidates"]                     # capture on script thread
             ui_jobs.start_job("pocket", target, lambda h: workers.pocket_worker(h, cands))
         if target:

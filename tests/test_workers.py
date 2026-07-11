@@ -13,17 +13,6 @@ class _Handle:
     def fail(self, m): self.error = m
 
 
-def test_blast_worker_merges_hits(monkeypatch):
-    monkeypatch.setattr(workers.blast, "seq_from_accession", lambda s, client=None: "SEQ")
-    monkeypatch.setattr(workers.blast, "submit_blast", lambda seq, db, client=None: f"job-{db}")
-    monkeypatch.setattr(workers.blast, "blast_status", lambda j, client=None: "FINISHED")
-    monkeypatch.setattr(workers.blast, "fetch_homologues",
-                        lambda j, max_hits=50, seed_accession=None, client=None: [{"accession": j}])
-    monkeypatch.setattr(workers.blast, "merge_homologues", lambda a, b: a + b)
-    h = _Handle(); workers.blast_worker(h, "P1")
-    assert h.result["sp_err"] is None and len(h.result["hits"]) == 2
-
-
 def test_analogue_reason_worker_fills_transformations(monkeypatch):
     monkeypatch.setattr(A, "similar_molecules", A._fake_similar) if hasattr(A, "_fake_similar") else None
     # build two minimal records directly
@@ -286,3 +275,41 @@ def test_second_opinion_worker_missing_key_is_friendly(monkeypatch):
     h = _H()
     W.discovery_second_opinion_worker(h, "S", "A", "T")
     assert h.result["ok"] is False and "ANTHROPIC_API_KEY" in h.result["message"]
+
+
+def test_blast_branch_worker_swissprot_only_success(monkeypatch):
+    seen = {}
+    monkeypatch.setattr(workers.blast, "seq_from_accession", lambda s, client=None: "SEQ")
+    monkeypatch.setattr(workers.blast, "submit_blast",
+                        lambda seq, db, client=None: seen.setdefault("db", db) or "job1")
+    monkeypatch.setattr(workers.blast, "blast_status", lambda j, client=None: "FINISHED")
+    monkeypatch.setattr(workers.blast, "fetch_homologues",
+                        lambda j, max_hits=50, seed_accession=None, client=None: [{"accession": "H1"}])
+    h = _Handle(); workers.blast_branch_worker(h, "P1")
+    assert seen["db"] == "uniprotkb_swissprot"          # SwissProt-only, no TrEMBL phase
+    assert h.result == {"hits": [{"accession": "H1"}], "err": None}
+
+def test_blast_branch_worker_records_error_not_raise(monkeypatch):
+    monkeypatch.setattr(workers.blast, "seq_from_accession", lambda s, client=None: "SEQ")
+    monkeypatch.setattr(workers.blast, "submit_blast", lambda seq, db, client=None: "job1")
+    monkeypatch.setattr(workers.blast, "blast_status", lambda j, client=None: "FAILURE")
+    h = _Handle(); workers.blast_branch_worker(h, "P1")
+    assert h.result["hits"] == [] and "FAILURE" in h.result["err"]
+
+def test_blast_branch_worker_times_out(monkeypatch):
+    monkeypatch.setattr(workers.blast, "seq_from_accession", lambda s, client=None: "SEQ")
+    monkeypatch.setattr(workers.blast, "submit_blast", lambda seq, db, client=None: "job1")
+    monkeypatch.setattr(workers.blast, "blast_status", lambda j, client=None: "RUNNING")
+    monkeypatch.setattr(workers.blast, "_MAX_WAIT", -1)   # force immediate timeout, no sleep
+    h = _Handle(); workers.blast_branch_worker(h, "P1")
+    assert h.result["hits"] == [] and "timed out" in h.result["err"]
+
+
+def test_blast_branch_worker_catches_exception_into_err(monkeypatch):
+    # A raised failure (e.g. seq fetch / submit network error) must be caught into result["err"]
+    # with status left done — NOT allowed to escape (which would leave the job in 'error' and make
+    # start_job re-submit it on every rerun).
+    def boom(*a, **k): raise RuntimeError("network down")
+    monkeypatch.setattr(workers.blast, "seq_from_accession", boom)
+    h = _Handle(); workers.blast_branch_worker(h, "P1")
+    assert h.result["hits"] == [] and "network down" in h.result["err"]
