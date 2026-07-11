@@ -8,12 +8,14 @@ THE ONE RULE: every surfaced residue is a Claim carrying its provenance;
 nothing here originates from model recall."""
 from __future__ import annotations
 from collections import OrderedDict
+import dataclasses
 from dataclasses import dataclass
 import gemmi
 import httpx
-from ..provenance import Claim
+from ..provenance import Claim, Provenance, now_iso
 from ..clients.alphafold import fetch_prediction, fetch_structure
 from ..clients.uniprot import binding_residues
+from ..clients.fpocket import run_fpocket
 
 # Empirical cutoffs — calibrate against CHI/TT5 with the live tests.
 _MIN_IDENTITY = 0.30   # homology-transfer floor (identical fraction over aligned cols)
@@ -207,6 +209,37 @@ def resolve_pocket(accession: str, template: str | None = None,
                       "target gaps; no residues to transfer. Enable Tier 3 to explore.")
     return Pocket(accession, "homology", residues, structure, tacc,
                   _note("homology", accession, tacc, residues, identity))
+
+
+def resolve_pocket_geometry(pocket: Pocket, cif_text: str, *, runner=None) -> Pocket:
+    """Attach measured fpocket geometry to a resolved pocket, anchored on its grounded
+    binding residues. No grounded residues, no cavities, or zero overlap -> geometry stays
+    None with an honest note (never guesses which cavity is the active site)."""
+    grounded = {r.position for r in pocket.residues}
+    if not grounded:
+        return pocket   # tier 'none' or no annotated residues -> nothing to anchor to
+    cavities = run_fpocket(cif_text, runner=runner)
+    if not cavities:
+        return dataclasses.replace(
+            pocket, note=pocket.note + " Geometry unavailable (fpocket found no cavity or is not installed).")
+    best = max(cavities, key=lambda c: len(grounded & c.lining_positions))
+    overlap = len(grounded & best.lining_positions)
+    if overlap < 1:
+        return dataclasses.replace(
+            pocket, note=pocket.note + " fpocket detected no cavity at the grounded binding residues.")
+    d = best.descriptors
+    def g(k): return float(d.get(k, 0.0))
+    summary = (f"vol={g('volume'):.0f}Å³ hydrophobicity={g('hydrophobicity'):.0f} "
+               f"polarity={g('polarity'):.0f} druggability={g('druggability'):.2f} "
+               f"anchored {overlap}/{len(grounded)} grounded residues")
+    prov = Provenance("fpocket 4.2.3 (computed)", pocket.accession,
+                      pocket.structure.provenance.url if pocket.structure else None, now_iso())
+    geom = PocketGeometry(
+        volume=g("volume"), hydrophobicity=g("hydrophobicity"), polarity=g("polarity"),
+        polar_sasa=g("polar_sasa"), apolar_sasa=g("apolar_sasa"), druggability=g("druggability"),
+        n_lining_residues=len(best.lining_positions), residue_overlap=overlap,
+        geometry=Claim(summary, "grounded", prov))
+    return dataclasses.replace(pocket, geometry=geom)
 
 
 def group_candidates_by_ec(candidates) -> list:
