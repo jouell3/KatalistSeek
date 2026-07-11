@@ -4,9 +4,11 @@ import time
 import streamlit as st
 from .. import ui_jobs
 from ..serialize import homologues_to_dict
+from ._guide_widgets import page_help_expander
 
 
 def render():
+    page_help_expander("homologues")
     if not st.session_state.get("dossier_raw"):
         st.info("Run Mode 1 first — expansion needs a grounded seed enzyme.")
         return
