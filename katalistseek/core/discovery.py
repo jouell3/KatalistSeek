@@ -244,11 +244,15 @@ def reaction_compatibility(llm, substrate_smiles, analog_smiles, target_smiles):
 _TRANSFER_SYSTEM = (
     "You are an enzymology-aware structural biologist. Each enzyme class is characterized binding its "
     "NATIVE SUBSTRATE S (the reactant of its documented reaction). Judge whether the same pocket could "
-    "also accept a NEW substrate that differs from S by the given delta (the new substrate is en route to "
-    "the target product). Reason ONLY from the pocket residues and the structural change; assume the delta "
-    "sits away from the reaction center unless the residues indicate otherwise. Assign feasible "
+    "also accept a NEW substrate (the PRECURSOR) that differs from S by the given delta — this precursor, "
+    "NOT the final product, is what the enzyme must dock. Reason from the MEASURED pocket descriptors "
+    "provided (volume, hydrophobicity, polarity, SASA, druggability) and the grounded residues; treat "
+    "these measured values as ground truth. For EACH conclusion, CITE the specific descriptor that drives "
+    "it (e.g. 'unlikely — cavity volume 210 Å³ leaves no room for the added prenyl'). Do NOT assert pocket "
+    "properties that are not in the data: if a property (size, hydrophobicity, channel shape) was not "
+    "measured, say so rather than inferring it from residue identity. Assign feasible "
     "(plausible|unlikely|uncertain) and confidence (high|medium|low), and ALWAYS give a rationale and the "
-    "pocket_features that drive the call — even when unlikely or uncertain. Do NOT name any enzyme, EC, "
+    "pocket_features (the cited descriptors/residues) that drive the call. Do NOT name any enzyme, EC, "
     "gene, accession, or organism. Call assess_transfer exactly once.")
 _TRANSFER_MAX_ATTEMPTS = 4
 
@@ -276,12 +280,27 @@ def _pocket_residue_summary(pocket):
     return "; ".join(parts)
 
 
+def _pocket_geometry_summary(pocket):
+    """Measured fpocket descriptors for the prompt; '' when geometry is absent."""
+    geom = getattr(pocket, "geometry", None) if pocket is not None else None
+    if geom is None:
+        return ""
+    return (f"MEASURED pocket: volume={geom.volume:.0f}Å³, hydrophobicity={geom.hydrophobicity:.0f}, "
+            f"polarity={geom.polarity:.0f}, polar_SASA={geom.polar_sasa:.0f}Å², "
+            f"apolar_SASA={geom.apolar_sasa:.0f}Å², druggability={geom.druggability:.2f} "
+            f"(anchored on {geom.residue_overlap} grounded residues)")
+
+
 def _transfer_prompt(delta_summary, classes):
     lines = [f"Delta (native substrate S → new substrate): {delta_summary}", "",
              "Enzyme classes (each characterized binding its native substrate S):"]
     for i, c in enumerate(classes):
         sub = (c.get("substrate") or {}).get("smiles", "?")
-        lines.append(f"[{i}] native substrate S: {sub} ; pocket: {_pocket_residue_summary(c['pocket'])}")
+        geom = _pocket_geometry_summary(c["pocket"])
+        line = f"[{i}] native substrate S: {sub} ; pocket: {_pocket_residue_summary(c['pocket'])}"
+        if geom:
+            line += f" ; {geom}"
+        lines.append(line)
     return "\n".join(lines)
 
 
