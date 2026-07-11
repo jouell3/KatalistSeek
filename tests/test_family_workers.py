@@ -65,3 +65,63 @@ def test_msa_worker_status_error_is_recorded(monkeypatch):
     h = _Handle()
     workers.msa_worker(h, "SEED", [{"accession": "M1", "organism": "X"}])
     assert h.result["err"] and "ERROR" in h.result["err"]
+
+
+def test_volume_batch_transfers_and_measures(monkeypatch):
+    msa = {"alignment": {"SEED": "MK-TAY", "M1": "MKQTAY"}, "order": ["SEED", "M1"],
+           "organisms": {"SEED": "(seed)", "M1": "E. coli"},
+           "pocket_residues": [{"position": 2, "amino_acid": "K", "role": "binding"},
+                               {"position": 5, "amino_acid": "Y", "role": "binding"}],
+           "raw": "RAW", "provenance": None, "err": None}
+    monkeypatch.setattr(workers, "fetch_prediction",
+                        lambda a, **k: {"pdb_url": f"http://x/{a}.pdb"})
+    monkeypatch.setattr(workers, "fetch_structure", lambda url, **k: "PDBTEXT")
+    # capture the transferred positions handed to anchored_descriptors per accession
+    seen = {}
+    def fake_anchor(pdb, positions, *, accession="", runner=None):
+        seen[accession] = list(positions)
+        return {"volume": 1000.0, "residue_overlap": len(positions), "n_anchor": len(positions)}
+    monkeypatch.setattr(workers, "anchored_descriptors", fake_anchor)
+    h = _Handle()
+    workers.volume_batch_worker(h, "SEED", [{"accession": "M1", "organism": "E. coli"}], msa)
+    assert h.result["err"] is None
+    assert h.result["seed_row"]["descriptors"]["volume"] == 1000.0
+    assert seen["SEED"] == [2, 5]            # seed anchors on its own positions
+    # SEED aligned "MK-TAY": K2 -> col1, Y5 -> col5. M1 "MKQTAY": col1='K'->pos2, col5='Y'->pos6
+    assert seen["M1"] == [2, 6]
+    assert h.result["rows"][0]["accession"] == "M1"
+
+
+def test_volume_batch_skips_member_without_model(monkeypatch):
+    msa = {"alignment": {"SEED": "MK", "M1": "MK"}, "order": ["SEED", "M1"],
+           "organisms": {"SEED": "(seed)", "M1": "X"},
+           "pocket_residues": [{"position": 2, "amino_acid": "K", "role": "binding"}],
+           "raw": "", "provenance": None, "err": None}
+    monkeypatch.setattr(workers, "fetch_prediction",
+                        lambda a, **k: {"pdb_url": "u"} if a == "SEED" else {"error": "no model"})
+    monkeypatch.setattr(workers, "fetch_structure", lambda url, **k: "PDBTEXT")
+    monkeypatch.setattr(workers, "anchored_descriptors",
+                        lambda pdb, pos, *, accession="", runner=None: {"volume": 1.0, "residue_overlap": 1, "n_anchor": 1})
+    h = _Handle()
+    workers.volume_batch_worker(h, "SEED", [{"accession": "M1", "organism": "X"}], msa)
+    assert h.result["rows"][0]["descriptors"]["skipped"].lower().startswith("no alphafold")
+
+
+def test_volume_batch_empty_pocket_is_batch_error(monkeypatch):
+    msa = {"alignment": {"SEED": "MK"}, "order": ["SEED"], "organisms": {"SEED": "(seed)"},
+           "pocket_residues": [], "raw": "", "provenance": None, "err": None}
+    h = _Handle()
+    workers.volume_batch_worker(h, "SEED", [], msa)
+    assert h.result["err"] and "not grounded" in h.result["err"]
+
+
+def test_volume_batch_records_failure_not_raise(monkeypatch):
+    msa = {"alignment": {"SEED": "MK", "M1": "MK"}, "order": ["SEED", "M1"],
+           "organisms": {"SEED": "(seed)", "M1": "X"},
+           "pocket_residues": [{"position": 2, "amino_acid": "K", "role": "binding"}],
+           "raw": "", "provenance": None, "err": None}
+    def boom(*a, **k): raise RuntimeError("af down")
+    monkeypatch.setattr(workers, "fetch_prediction", boom)
+    h = _Handle()
+    workers.volume_batch_worker(h, "SEED", [{"accession": "M1", "organism": "X"}], msa)
+    assert h.result["err"] and "af down" in h.result["err"]

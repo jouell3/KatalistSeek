@@ -9,6 +9,9 @@ from .core.analogues import fetch_analogues, classify_analogues
 from .core.discovery import discover_routes, run_one_route, classify_and_reason, reaction_compatibility
 from .core.pocket import resolve_representative_pockets, resolve_pocket
 from .core.relevance import rank_candidates
+from .core.msa import columns_for_positions, residues_at_columns
+from .core.pocket_volume import anchored_descriptors
+from .clients.alphafold import fetch_prediction, fetch_structure
 from .model import make_llm, AnthropicLLM
 from .serialize import pocket_to_dict, ranked_to_dict, discovery_to_dict
 
@@ -206,4 +209,54 @@ def msa_worker(handle, seed: str, members: list) -> None:
         handle.set_progress(1, 1)
     except Exception as e:
         handle.set_result({**empty, "err": f"MSA error: {type(e).__name__}: {str(e)[:200]}"})
+        handle.set_progress(1, 1)
+
+
+def _descriptors_for(accession, positions):
+    """Fetch the AlphaFold PDB for `accession` and measure the anchored pocket, or an
+    honest skip. `positions` are this accession's residue numbers (seed = grounded,
+    member = MSA-transferred)."""
+    pred = fetch_prediction(accession)
+    if "error" in pred:
+        return {"skipped": f"no AlphaFold model ({pred['error']})"}
+    pdb = fetch_structure(pred["pdb_url"])
+    return anchored_descriptors(pdb, positions, accession=accession)
+
+
+def volume_batch_worker(handle, seed: str, members: list, msa: dict) -> None:
+    """Measure the pocket of each family member at the seed's binding site transferred
+    through the shared MSA. Streams rows as they finish. Whole-batch failure -> err;
+    a single member's failure -> that row's skip reason. Never raises."""
+    try:
+        seed_positions = [r["position"] for r in msa.get("pocket_residues", [])]
+        if not seed_positions:
+            handle.set_result({"seed_row": None, "rows": [],
+                               "err": "seed pocket not grounded — cannot anchor volumes"})
+            handle.set_progress(1, 1); return
+
+        alignment = msa.get("alignment", {})
+        organisms = msa.get("organisms", {})
+        total = 1 + len(members)
+        handle.set_progress(0, total)
+
+        seed_row = {"accession": seed, "organism": organisms.get(seed, "(seed)"),
+                    "descriptors": _descriptors_for(seed, seed_positions)}
+        rows: list = []
+        handle.set_result({"seed_row": seed_row, "rows": list(rows), "err": None})
+        handle.set_progress(1, total)
+
+        seed_aligned = alignment.get(seed, "")
+        cols = columns_for_positions(seed_aligned, seed_positions)   # {pos: col}
+        for i, m in enumerate(members, start=1):
+            acc = m["accession"]
+            member_aligned = alignment.get(acc, "")
+            mapped = residues_at_columns(member_aligned, list(cols.values()))
+            transferred = [pos for (pos, _aa) in mapped.values() if pos]
+            rows.append({"accession": acc, "organism": organisms.get(acc, m.get("organism")),
+                         "descriptors": _descriptors_for(acc, transferred)})
+            handle.set_result({"seed_row": seed_row, "rows": list(rows), "err": None})
+            handle.set_progress(1 + i, total)
+    except Exception as e:
+        handle.set_result({"seed_row": None, "rows": [],
+                           "err": f"volume batch error: {type(e).__name__}: {str(e)[:200]}"})
         handle.set_progress(1, 1)
