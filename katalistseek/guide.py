@@ -102,9 +102,13 @@ BADGES = [
      "meaning": "A tailoring step near the pathway, not the core route."},
     {"label": "incidental release", "color": "#b35900",
      "meaning": "The target appears only as an incidental product of this reaction."},
-    {"label": "plausible / uncertain / unlikely", "color": "#1a7f37",
-     "meaning": "Advisory pocket-transfer feasibility for a discovery candidate "
-                "(green → orange → red)."},
+    {"label": "plausible", "color": "#1a7f37",
+     "meaning": "Advisory pocket-transfer feasibility for a discovery candidate — the pocket "
+                "could plausibly accept the non-native substrate."},
+    {"label": "uncertain", "color": "#9a6700",
+     "meaning": "Advisory pocket-transfer feasibility — the evidence is mixed or thin."},
+    {"label": "unlikely", "color": "#b35900",
+     "meaning": "Advisory pocket-transfer feasibility — the pocket probably would not accept it."},
 ]
 
 

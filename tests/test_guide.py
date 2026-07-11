@@ -54,6 +54,16 @@ def test_badge_colors_exist_in_ui_module():
         assert b["color"] in ui_src, f"{b['color']} not used in ui.py"
 
 
+def test_feasibility_legend_colors_match_ui_source_of_truth():
+    # The legend must decode the real badges: each feasibility label's color has to equal
+    # what ui.transfer_feasibility_badge actually renders, not merely appear somewhere in ui.py.
+    by_label = {b["label"]: b["color"] for b in guide.BADGES}
+    for label in ("plausible", "uncertain", "unlikely"):
+        assert label in by_label, f"{label} missing from BADGES legend"
+        _, real_color = ui.transfer_feasibility_badge(label)
+        assert by_label[label] == real_color, f"{label}: legend {by_label[label]} != ui {real_color}"
+
+
 def test_no_biological_identifier_in_copy():
     for text in _all_copy_strings():
         assert not _EC_RE.search(text), f"EC-like number in copy: {text!r}"
