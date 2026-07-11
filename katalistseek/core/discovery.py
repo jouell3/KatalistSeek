@@ -13,7 +13,7 @@ from ..core.modes import build_candidates
 from ..chem import reaction_centre_overlap, delta_direction_peak
 from ..core.pocket import resolve_representative_pockets, group_candidates_by_ec
 from ..core.relevance import rank_candidates
-from ..model import make_llm, TRANSFER_TOOL, REACTION_COMPAT_TOOL
+from ..model import make_llm, TRANSFER_TOOL, REACTION_COMPAT_TOOL, REACTION_COMPAT_TOOL_LEAN
 from ..provenance import Claim, Provenance, now_iso
 
 _REFUSAL = ("No curated analog within similarity ≥ {tau:.0%} (shared-core fraction of the "
@@ -181,16 +181,19 @@ _REACTION_COMPAT_SYSTEM = (
     "acts on (the enzyme's chemistry is disrupted and cannot yield T). "
     "You are given the three structures and two neutral net-atom-change facts (what the S-to-A reaction "
     "changes, and how T differs from A; a rearrangement with no atoms added or removed is reported as "
-    "such). Work out for yourself which part of the molecule the reaction acts on; nothing here tells "
-    "you. Fill the tool's `reasoning` field FIRST — work out there which part of the molecule the "
-    "reaction acts on and where T's difference sits — THEN assign a compatibility verdict (compatible, "
-    "not compatible, or uncertain) and confidence (high|medium|low) with a one-line structural "
-    "rationale. Do NOT name any enzyme, EC, gene, accession, or organism. Call "
+    "such). Work out for yourself which part of the molecule the reaction acts on, and where T's "
+    "difference sits relative to it; nothing here tells you. Then assign a compatibility verdict "
+    "(compatible, not compatible, or uncertain) and confidence (high|medium|low) with a one-line "
+    "structural rationale. Do NOT name any enzyme, EC, gene, accession, or organism. Call "
     "assess_reaction_compatibility exactly once.")
 _REACTION_COMPAT_MAX_ATTEMPTS = 4
 # Single-verdict call, but headroom for verbose reasoners (Sonnet/Opus write longer rationales
 # than haiku/qwen and would otherwise truncate at stop_reason=max_tokens on large molecules).
 _REACTION_COMPAT_MAX_TOKENS = 8192
+# Native thinking level for the LOCAL (un-forced) compat call — qwen must reason to stay calibrated,
+# but in its thinking channel (bounded, hidden) rather than the tool's reasoning field. Tune up to
+# "medium"/"high" if a case regresses. Ignored by Anthropic (uses the forced reasoning-field schema).
+_OLLAMA_COMPAT_THINK = "medium"
 
 
 def reaction_compatibility(llm, substrate_smiles, analog_smiles, target_smiles):
@@ -211,10 +214,22 @@ def reaction_compatibility(llm, substrate_smiles, analog_smiles, target_smiles):
             f"the enzyme does NOT perform it)\n\n"
             f"Does that difference sit away from the part of the molecule the reaction acts on, so the "
             f"enzyme's one fixed reaction still yields T?")
+    # Force the tool (and give it a reasoning scratchpad) ONLY on backends where forcing means no
+    # prose preamble — Anthropic. Un-forced local backends reason freely anyway, so they use the
+    # LEAN schema (no reasoning field) and are not forced: this keeps them from emitting a long
+    # reasoning essay per call (the reasoning field otherwise made qwen ~10x slower for no gain).
+    force = getattr(llm, "backend", None) == "anthropic"
+    tool = REACTION_COMPAT_TOOL #if force else REACTION_COMPAT_TOOL_LEAN
+    # Un-forced local backends: reason in the model's native thinking channel (bounded by the level)
+    # instead of the tool's reasoning field. This keeps qwen calibrated (it must reason to get these
+    # right) while emitting a SHORT, stable tool call — the lean schema alone made qwen either revert
+    # to bias or ramble in free text and never call the tool. Tune _OLLAMA_COMPAT_THINK up if a case
+    # regresses. `None` here leaves the instance's own think setting untouched (Anthropic ignores it).
+    think = None if force else _OLLAMA_COMPAT_THINK
     for _ in range(_REACTION_COMPAT_MAX_ATTEMPTS):
         resp = llm.respond(_REACTION_COMPAT_SYSTEM, [{"role": "user", "content": user}],
-                           [REACTION_COMPAT_TOOL], max_tokens=_REACTION_COMPAT_MAX_TOKENS,
-                           tool_choice=REACTION_COMPAT_TOOL["name"])
+                           [tool], max_tokens=_REACTION_COMPAT_MAX_TOKENS,
+                           tool_choice=(tool["name"] if force else None), think=think)
         calls = [b for b in resp["content"] if b.get("type") == "tool_use"]
         if calls:
             inp = calls[0].get("input") or {}

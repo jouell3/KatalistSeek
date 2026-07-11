@@ -21,6 +21,23 @@ Target user: the working synthetic biologist. Value proposition: collapse days o
 
 ---
 
+## Differentiation & the discovery pivot (validated 2026-07-08 — cited; engine SHIPPED 2026-07-09)
+The retrieval layer saves time but is *not* the moat (fast lookup ≠ discovery). The moat is the **discovery** use case: a **novel target molecule not in any reaction DB** → bridge to a documented structural analog → classify the one-step transformation → look up enzymes → **reason mechanistically, using binding-pocket structure, about whether an enzyme/ortholog could accept the non-native substrate** → cited, confidence-graded hypotheses. A cited deep-research scan (`docs/research/2026-07-08-differentiation-brief.md`; full raw report + adversarial vote record in `…-competitive-landscape-raw.json`) confirmed this is a **real gap**: two peer-reviewed scoping reviews (ACS Synth Biol 2024; Briefings in Bioinformatics Nov 2025) catalog every incumbent and none does grounded mechanistic reasoning with provenance + refusal.
+
+**SHIPPED (2026-07-09):** the discovery engine (`core/discovery.py`, the "Discovery" page, CLI `--discover`) — analog-bridge (COCONUT + Rhea-membership, τ=0.5 MCS gate) → surrogate enzymes (reused producing-filter) → two-stage lean reasoning (chemistry triage → structural pocket transfer on survivors only). Live-verified on **pinocembrin** (novel, no Rhea match) → naringenin analog → CHI pocket reasoning. Hit-rate high in flavonoid space. **Two next levers the live run exposed** (the plumbing is correct; reasoning quality is the frontier): (1) **reasoning tier** — local qwen inverted the lactase/CHI ranking; reasoning-quality-critical steps want the stronger (cloud) model. (2) **promiscuity framing = layer 2** — the literal analog→target transformation is a v1 approximation; the real biology is the enzyme's *actual reaction run promiscuously* (e.g. CHI accepting a different chalcone), which is also where per-ortholog "which species is most relaxed" pocket comparison lives.
+
+**Consume, don't compete** (the incumbents are inputs): RetroRules/RetroPath (routes), RetroBioCat (precedent), Selenzyme/RF (reaction→enzyme by similarity — no substrate-scope/binding modelling by its own admission), ESP + SPEPP (substrate/promiscuity scores), CLEAN (EC), FuncFetch (literature). **BridgIT** (PNAS 2019) is the sharpest contrast: it does the same reaction→enzyme bridge but *proxies the pocket in 2D* "because binding-site geometry is complex and mostly not characterized" — we have AlphaFold pockets where it approximates them away.
+
+**Design constraints this imposes (binding on the discovery build):**
+1. **Predictor scores are WEAK, clearly-labelled signals — never ground truth.** Negatives are rarely published, so promiscuity predictors train on skewed data and go **near-random on truly novel** enzymes/substrates (FusionESP/EZSpecificity, 2026; ESP >91%→~71% at 0–40% identity) — least reliable exactly where we operate.
+2. **Structure-first reasoning is the edge.** Pocket geometry is grounded per-enzyme and *orthogonal* to the skewed interaction data — our independent evidence in the novel regime.
+3. **Reason, don't just refuse.** Refusal alone invites the critique "you just fail where predictors fail." Never *only* abstain — always give a **cited, mechanistic reason for the confidence level**. "Testable structural hypothesis + why confidence is medium" ≠ "I don't know."
+4. **Direction is fixed by intent, not chemistry.** Mode 1 = *make the target* ⇒ the target is always the **product**; read every transformation as analogue→target and surface the documented/thermodynamic direction as a feasibility caveat, not a reclassification.
+
+Honest critiques to keep answering: timing (Genie-CAT, arXiv Nov 2025, is the same agentic-LLM+structure paradigm but does redox *design*, not substrate scope — niche open, window narrow); SPEPP is close in intent and not fully opaque (edge = provenance/citation/refusal); novelty rests partly on negative evidence (say "no *surveyed* tool").
+
+---
+
 ## THE ONE RULE (non-negotiable — applies to the tool AND to you)
 **Never emit an EC number, accession, or catalytic residue that was not returned by a live database call present in the current context. No identifier from model recall — ever.**
 

@@ -9,8 +9,8 @@ import os
 from .http import post_json
 
 OLLAMA_URL = "http://localhost:11434/api/chat"
-DEFAULT_OLLAMA_MODEL = "qwen3.6:35b"
-DEFAULT_ANTHROPIC_MODEL = "claude-opus-4-8" #"claude-sonnet-5" "claude-haiku-4-5-20251001"
+DEFAULT_OLLAMA_MODEL = "qwen3.6:35b" #"ornith:35b" "qwen3.5:35b-mlx" "ornith:35b" "qwen3.5:9b" "qwen3.6:35b"
+DEFAULT_ANTHROPIC_MODEL = "claude-haiku-4-5-20251001" #"claude-opus-4-8" "claude-sonnet-5" 
 DEFAULT_OLLAMA_TIMEOUT = 600.0
 
 CLASSIFY_TOOL = {
@@ -136,6 +136,26 @@ REACTION_COMPAT_TOOL = {
 }
 
 
+REACTION_COMPAT_TOOL_LEAN = {
+    # Lean variant for UN-FORCED backends (Ollama). No `reasoning` field: that field exists only to
+    # give a FORCED model (Anthropic) a scratchpad before the verdict — an un-forced local model can
+    # reason freely anyway, so the field just makes it emit a long essay (slow) for no structural gain.
+    # Same output contract minus `reasoning`.
+    "name": "assess_reaction_compatibility",
+    "description": REACTION_COMPAT_TOOL["description"],
+    "input_schema": {
+        "type": "object",
+        "properties": {
+            "compatible": {"type": "string", "enum": ["compatible", "incompatible", "uncertain"],
+                           "description": "could this reaction produce the target?"},
+            "confidence": {"type": "string", "enum": ["high", "medium", "low"]},
+            "rationale": {"type": "string", "description": "one line, structural; REQUIRED"},
+        },
+        "required": ["compatible", "confidence", "rationale"],
+    },
+}
+
+
 def _tools_to_ollama(tools: list) -> list:
     return [{"type": "function",
              "function": {"name": t["name"], "description": t["description"],
@@ -175,11 +195,15 @@ class OllamaLLM:
         self.model, self.url, self.timeout, self.client, self.think = model, url, timeout, client, think
 
     def respond(self, system: str, messages: list, tools: list, max_tokens: int | None = None,
-                tool_choice: str | None = None) -> dict:
-        # tool_choice is accepted for signature parity with AnthropicLLM but ignored: local
-        # models are terse and do not emit a runaway prose preamble before the tool call.
+                tool_choice: str | None = None, think=None) -> dict:
+        # tool_choice is accepted for signature parity with AnthropicLLM but ignored (Ollama cannot
+        # force a specific tool). `think` overrides the instance default per-call: a bool, or an
+        # Ollama thinking level ("low"/"medium"/"high"/"max") for models that support graded
+        # thinking — the model reasons in its separate thinking channel (bounded by the level) and
+        # still emits a clean tool call, which a plain tool schema alone does not reliably elicit.
         body = {"model": self.model, "messages": _messages_to_ollama(system, messages),
-                "tools": _tools_to_ollama(tools), "stream": False, "think": self.think}
+                "tools": _tools_to_ollama(tools), "stream": False,
+                "think": self.think if think is None else think}
         if max_tokens is not None:
             body["options"] = {"num_predict": max_tokens}
         return _normalize_ollama(post_json(self.url, body, timeout=self.timeout, client=self.client))
@@ -195,7 +219,9 @@ class AnthropicLLM:
         self.client, self.model, self.max_tokens = client, model, max_tokens
 
     def respond(self, system: str, messages: list, tools: list, max_tokens: int | None = None,
-                tool_choice: str | None = None) -> dict:
+                tool_choice: str | None = None, think=None) -> dict:
+        # think is accepted for signature parity with OllamaLLM but ignored here (Anthropic
+        # extended thinking is a separate mechanism we do not use for these structured calls).
         effective = max_tokens or self.max_tokens
         # Prompt caching: the system prompt + tool schemas are byte-identical on every call for a
         # given reasoning step, so mark the static prefix cacheable. Anthropic caches tools+system
