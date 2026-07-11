@@ -205,6 +205,8 @@ def _class_card(c, route, target_smiles):
         if v:
             st.markdown(f"{v['rationale']} — _{v['pocket_features']}_")
             st.caption(f"inferred by {v['reasoning']['model']}")
+            if (c.get("pocket") or {}).get("geometry"):
+                st.caption("Measured pocket geometry & positive control → see the **Pocket** page.")
         rc_v = rc.get("compatible")
         if rc.get("disagrees"):
             st.markdown(":orange[**local model disagrees**] — it reads the reaction differently; "
