@@ -11,7 +11,7 @@ from .pocket import Pocket, resolve_pocket_geometry
 def anchored_descriptors(member_pdb_text, transferred_positions, *, accession="", runner=None) -> dict:
     """PocketGeometry.to_dict() (+ n_anchor) for the cavity overlapping the transferred
     binding site, or {"skipped": reason}. `runner` is the injectable fpocket seam."""
-    positions = [p for p in (transferred_positions or []) if p]
+    positions = [p for p in (transferred_positions or []) if p is not None]
     if not positions:
         return {"skipped": "no pocket residues mapped through the alignment (all gaps)"}
     residues = [SimpleNamespace(position=p) for p in positions]

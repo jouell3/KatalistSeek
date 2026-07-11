@@ -1,5 +1,3 @@
-import types
-import pytest
 from katalistseek import workers
 from katalistseek.core.pocket import Pocket, PocketResidue
 from katalistseek.provenance import Provenance, Claim, now_iso
@@ -115,7 +113,10 @@ def test_volume_batch_empty_pocket_is_batch_error(monkeypatch):
     assert h.result["err"] and "not grounded" in h.result["err"]
 
 
-def test_volume_batch_records_failure_not_raise(monkeypatch):
+def test_volume_batch_seed_fetch_failure_degrades_to_skip_not_batch_error(monkeypatch):
+    """_descriptors_for wraps fetch_prediction/fetch_structure/anchored_descriptors for BOTH
+    the seed and members (Important 2), so a raising fetch_prediction degrades the seed row
+    to a skip and the batch continues — it no longer sinks the whole job into result['err']."""
     msa = {"alignment": {"SEED": "MK", "M1": "MK"}, "order": ["SEED", "M1"],
            "organisms": {"SEED": "(seed)", "M1": "X"},
            "pocket_residues": [{"position": 2, "amino_acid": "K", "role": "binding"}],
@@ -124,4 +125,35 @@ def test_volume_batch_records_failure_not_raise(monkeypatch):
     monkeypatch.setattr(workers, "fetch_prediction", boom)
     h = _Handle()
     workers.volume_batch_worker(h, "SEED", [{"accession": "M1", "organism": "X"}], msa)
-    assert h.result["err"] and "af down" in h.result["err"]
+    assert h.result["err"] is None
+    assert "af down" in h.result["seed_row"]["descriptors"]["skipped"]
+    assert "af down" in h.result["rows"][0]["descriptors"]["skipped"]
+
+
+def test_volume_batch_one_member_raises_others_survive(monkeypatch):
+    """A single member's fetch_structure raising must degrade to a skipped row for THAT
+    member only — the seed row and the other member's row must still be present, and
+    err must stay None (batch-level success)."""
+    msa = {"alignment": {"SEED": "MK", "M1": "MK", "M2": "MK"}, "order": ["SEED", "M1", "M2"],
+           "organisms": {"SEED": "(seed)", "M1": "X", "M2": "Y"},
+           "pocket_residues": [{"position": 2, "amino_acid": "K", "role": "binding"}],
+           "raw": "", "provenance": None, "err": None}
+    monkeypatch.setattr(workers, "fetch_prediction", lambda a, **k: {"pdb_url": f"http://x/{a}.pdb"})
+    def flaky_fetch_structure(url, **k):
+        if "M1" in url:
+            raise RuntimeError("connection reset")
+        return "PDBTEXT"
+    monkeypatch.setattr(workers, "fetch_structure", flaky_fetch_structure)
+    monkeypatch.setattr(workers, "anchored_descriptors",
+                        lambda pdb, pos, *, accession="", runner=None:
+                            {"volume": 1.0, "residue_overlap": 1, "n_anchor": 1})
+    h = _Handle()
+    workers.volume_batch_worker(h, "SEED",
+        [{"accession": "M1", "organism": "X"}, {"accession": "M2", "organism": "Y"}], msa)
+    assert h.result["err"] is None
+    assert h.result["seed_row"] is not None
+    accs = [r["accession"] for r in h.result["rows"]]
+    assert accs == ["M1", "M2"]                              # both rows present, loop continued
+    m1_desc = h.result["rows"][0]["descriptors"]
+    assert "skipped" in m1_desc and "measurement error" in m1_desc["skipped"]
+    assert h.result["rows"][1]["descriptors"]["volume"] == 1.0   # M2 unaffected by M1's failure

@@ -6,7 +6,8 @@ import streamlit as st
 from .. import ui_jobs, workers
 from ..core.homology import branches_from_rank
 from ..core.msa import (family_is_coherent, family_members, best_nonseed_identity,
-                        columns_for_positions, window)
+                        columns_for_positions, window, POPOVER_WINDOW,
+                        MIN_FAMILY_MEMBERS, MIN_FAMILY_IDENTITY)
 from ..serialize import homologues_to_dict
 from ..ui import relevance_tier_badge
 from ._guide_widgets import page_help_expander
@@ -59,8 +60,8 @@ def _render_conservation_popover(msa):
                 if col is None:
                     row[label] = "—"
                     continue
-                slic = window(alignment, col, w=3).get(acc, "")
-                center = min(col, 3)   # index of the centre residue within the (clamped) slice
+                slic = window(alignment, col, w=POPOVER_WINDOW).get(acc, "")
+                center = min(col, POPOVER_WINDOW)   # index of the centre residue within the (clamped) slice
                 if slic:
                     row[label] = slic[:center] + "[" + slic[center:center + 1] + "]" + slic[center + 1:]
                 else:
@@ -77,8 +78,8 @@ def _render_family_section(b, hits):
     if not family_is_coherent(norm, seed):
         best = best_nonseed_identity(norm, seed)
         st.caption(f"No coherent homologue family — best non-seed identity {best:.0f}%, "
-                   f"need ≥6 members ≥50%. Family alignment and pocket comparison aren't "
-                   f"biologically meaningful here.")
+                   f"need ≥{MIN_FAMILY_MEMBERS} members ≥{MIN_FAMILY_IDENTITY:.0f}%. Family "
+                   f"alignment and pocket comparison aren't biologically meaningful here.")
         return
     fam = family_members(norm, seed)
     rhea = b["rhea_id"]
@@ -103,6 +104,9 @@ def _render_family_section(b, hits):
         st.download_button("Download alignment (.aln)", data=msa["raw"],
                            file_name=f"{seed}_family.aln", mime="text/plain",
                            key=f"dl_aln_{rhea}")
+    prov = msa.get("provenance")
+    if prov and prov.get("url"):
+        st.caption(f"Alignment computed by [{prov.get('source', 'Clustal Omega')}]({prov['url']}).")
     _render_volume_section(b, msa, fam)   # Task 7
 
 
@@ -118,12 +122,13 @@ def _descriptor_row(entry):
             "accession": entry.get("accession")}
     if "skipped" in d:
         return {**base, **{lbl: "—" for _k, lbl in _DESCRIPTOR_COLS}, "anchored-on": "—",
-                "_skip": d["skipped"]}
+                "source": "—", "_skip": d["skipped"]}
     row = {**base}
     for k, lbl in _DESCRIPTOR_COLS:
         v = d.get(k)
         row[lbl] = round(float(v), 1) if isinstance(v, (int, float)) else "—"
     row["anchored-on"] = f"{d.get('residue_overlap', 0)}/{d.get('n_anchor', 0)}"
+    row["source"] = d.get("model") or "—"
     row["_skip"] = ""
     return row
 

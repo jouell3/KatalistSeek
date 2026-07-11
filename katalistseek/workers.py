@@ -215,12 +215,23 @@ def msa_worker(handle, seed: str, members: list) -> None:
 def _descriptors_for(accession, positions):
     """Fetch the AlphaFold PDB for `accession` and measure the anchored pocket, or an
     honest skip. `positions` are this accession's residue numbers (seed = grounded,
-    member = MSA-transferred)."""
-    pred = fetch_prediction(accession)
-    if "error" in pred:
-        return {"skipped": f"no AlphaFold model ({pred['error']})"}
-    pdb = fetch_structure(pred["pdb_url"])
-    return anchored_descriptors(pdb, positions, accession=accession)
+    member = MSA-transferred). Attaches the AlphaFold model id + entry URL for UI
+    provenance on the success path. The try/except also means a raising fetch_structure /
+    anchored_descriptors degrades to THIS member's skip instead of sinking the batch."""
+    try:
+        pred = fetch_prediction(accession)
+        if "error" in pred:
+            return {"skipped": f"no AlphaFold model ({pred['error']})"}
+        pdb = fetch_structure(pred["pdb_url"])
+        desc = anchored_descriptors(pdb, positions, accession=accession)
+        if "skipped" not in desc:
+            model = pred.get("structure")
+            desc = {**desc,
+                    "model": (model.value if model else None),
+                    "model_url": (model.provenance.url if model and model.provenance else None)}
+        return desc
+    except Exception as e:
+        return {"skipped": f"measurement error: {type(e).__name__}: {str(e)[:120]}"}
 
 
 def volume_batch_worker(handle, seed: str, members: list, msa: dict) -> None:
