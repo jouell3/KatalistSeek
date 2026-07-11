@@ -4,11 +4,11 @@ neither should ever touch a Claim object directly."""
 from __future__ import annotations
 import dataclasses
 from .provenance import Claim, Provenance
-from .core.pocket import Pocket, PocketResidue
+from .core.pocket import Pocket, PocketResidue, PocketGeometry
 
 
 def _convert(obj):
-    if isinstance(obj, (Claim, Provenance, Pocket, PocketResidue)):
+    if isinstance(obj, (Claim, Provenance, Pocket, PocketResidue, PocketGeometry)):
         # to_dict() may still nest Claim/Provenance objects -> recurse (idempotent on plain dicts)
         return _convert(obj.to_dict())
     if isinstance(obj, dict):

@@ -34,6 +34,26 @@ class PocketResidue:
 
 
 @dataclass(frozen=True)
+class PocketGeometry:
+    volume: float            # Å³
+    hydrophobicity: float
+    polarity: float
+    polar_sasa: float        # Å²
+    apolar_sasa: float       # Å²
+    druggability: float
+    n_lining_residues: int
+    residue_overlap: int     # grounded residues contained in the anchored cavity
+    geometry: Claim          # value=summary, label="grounded", fpocket-computed provenance
+
+    def to_dict(self) -> dict:
+        return {"volume": self.volume, "hydrophobicity": self.hydrophobicity,
+                "polarity": self.polarity, "polar_sasa": self.polar_sasa,
+                "apolar_sasa": self.apolar_sasa, "druggability": self.druggability,
+                "n_lining_residues": self.n_lining_residues,
+                "residue_overlap": self.residue_overlap, "geometry": self.geometry.to_dict()}
+
+
+@dataclass(frozen=True)
 class Pocket:
     accession: str
     tier: str                       # "grounded" | "homology" | "none"
@@ -41,12 +61,14 @@ class Pocket:
     structure: Claim | None         # AlphaFold model handle (grounded) or None
     template_accession: str | None  # set only for the homology tier
     note: str                       # human-readable provenance / status summary
+    geometry: "PocketGeometry | None" = None
 
     def to_dict(self) -> dict:
         return {"accession": self.accession, "tier": self.tier,
                 "template_accession": self.template_accession, "note": self.note,
                 "structure": self.structure.to_dict() if self.structure else None,
-                "residues": [r.to_dict() for r in self.residues]}
+                "residues": [r.to_dict() for r in self.residues],
+                "geometry": self.geometry.to_dict() if self.geometry else None}
 
 
 def _plddt_by_position(cif_text: str) -> dict:
