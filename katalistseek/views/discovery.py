@@ -3,9 +3,26 @@ import time
 import streamlit as st
 from .. import ui_jobs, workers
 from ..ui import (draw_molecule_highlighted, transfer_feasibility_badge, relevance_tier_badge,
-                  draw_molecule, draw_reaction, size_delta_label, grounded_badge_text, headline_verdict)
+                  draw_molecule, draw_reaction, size_delta_label, grounded_badge_text, headline_verdict,
+                  positive_control_badge)
 from ..chem import delta_highlight_atoms
 from ._guide_widgets import page_help_expander
+
+
+def _render_measured_pocket(pk):
+    """Measured fpocket descriptors for a reasoned class; renders NOTHING when geometry is absent
+    (e.g. fpocket unavailable or no cavity at the grounded site). Shown inline on the discovery
+    card next to the reaction + enzyme + verdict, where it has context."""
+    geom = (pk or {}).get("geometry")
+    if not geom:
+        return
+    st.markdown(
+        f"**Measured pocket:** volume **{geom['volume']:.0f} Å³** · hydrophobicity "
+        f"**{geom['hydrophobicity']:.0f}** · polarity **{geom['polarity']:.0f}** · druggability "
+        f"**{geom['druggability']:.2f}** · anchored on **{geom['residue_overlap']}** grounded residue(s)")
+    cite = (geom.get("geometry") or {}).get("provenance") or {}
+    if cite.get("url"):
+        st.caption(f"computed by {cite.get('source')} · [{cite.get('record_id')}]({cite['url']})")
 
 
 def _ec_link(ec):
@@ -205,8 +222,13 @@ def _class_card(c, route, target_smiles):
         if v:
             st.markdown(f"{v['rationale']} — _{v['pocket_features']}_")
             st.caption(f"inferred by {v['reasoning']['model']}")
-            if (c.get("pocket") or {}).get("geometry"):
-                st.caption("Measured pocket geometry & positive control → see the **Pocket** page.")
+            # Measured pocket geometry + native-substrate positive control, shown here (with the
+            # reaction + enzyme + verdict for context) rather than on the lonely Pocket page.
+            _render_measured_pocket(c.get("pocket") or {})
+            pc_text, pc_color = positive_control_badge(v.get("positive_control"))
+            if pc_text:
+                st.markdown(f"<span style='color:{pc_color}'>**Positive control:** {pc_text}</span>",
+                            unsafe_allow_html=True)
         rc_v = rc.get("compatible")
         if rc.get("disagrees"):
             st.markdown(":orange[**local model disagrees**] — it reads the reaction differently; "

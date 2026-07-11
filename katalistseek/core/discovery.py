@@ -511,12 +511,20 @@ def _reason_one_survivor(r, target_smiles, *, llm, client, index, resolve, compa
     reasoned = [c for c in classes if c.get("substrate")
                 and (c.get("reaction_compat") or {}).get("signal_verdict") != "incompatible"]
     stamp = {"backend": llm.backend, "model": llm.model, "at": now_iso()}
+    # Lead the delta with an EXPLICIT, directional net-atom-change so the model cannot invert the
+    # sign: structural_delta's summary lists both formulae ("target C8 vs analogue C10 ... analogue-
+    # only [C,C,O]") and left the model to infer direction — it read "removes 2 C" as "adds 2 C".
+    # The new substrate differs from the native substrate S the same way the target differs from the
+    # documented product (analogue): away from the reaction centre, so analogue->target carries over.
+    delta_dir = net_atom_change(r["analog_smiles"], target_smiles)
+    delta_desc = (f"Relative to the native substrate S, the new substrate {delta_dir}. "
+                  f"Details: {r['delta'].get('summary', '')}")
     # De-batched: ONE reaction/class per LLM call (a local model reasons better focused on one; token
     # cost is irrelevant locally). Each call is isolated — one class's failure -> its verdict None,
     # never the others'.
     for c in reasoned:
         try:
-            verdicts = _transfer_classes(llm, r["delta"].get("summary", ""), [c])
+            verdicts = _transfer_classes(llm, delta_desc, [c])
             v = verdicts.get(0)
         except Exception as e:
             v = None

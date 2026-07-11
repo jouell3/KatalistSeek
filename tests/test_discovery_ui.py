@@ -389,38 +389,24 @@ def test_positive_control_badge():
     assert positive_control_badge(None)[0] == ""
 
 
-def test_pocket_page_renders_discovery_measured_geometry():
-    # The Pocket page must surface Route-A (product_homologue) reasoned classes that carry
-    # measured fpocket geometry + a positive-control verdict, sourced from the discovery_reason
-    # job — end-to-end proof that _render_discovery_fits -> _render_measured_pocket works.
-    reason_result = {"product_homologue": [{"classes": [{
-        "ec": "5.5.1.6",
-        "verdict": {"rationale": "fits the cavity", "pocket_features": "volume cited",
-                    "positive_control": {"fits": True, "rationale": "native fits"}},
-        "pocket": {"tier": "grounded", "residues": [],
-                   "geometry": {"volume": 570.0, "hydrophobicity": 47.0, "polarity": 7.0,
-                                "polar_sasa": 50.0, "apolar_sasa": 105.0, "druggability": 0.77,
-                                "n_lining_residues": 15, "residue_overlap": 4,
-                                "geometry": {"value": "s", "label": "grounded",
-                                             "provenance": {"source": "fpocket (computed)",
-                                                            "record_id": "P41088",
-                                                            "url": "https://alphafold.example/x"}}}}}]}],
-        "substrate_homologue": [], "grid": []}
-
-    def script():
-        import streamlit as st
-        from katalistseek import ui_jobs
-        st.session_state["dossier_raw"] = {"smiles": "x"}
-        sid = ui_jobs.session_id()
-        ui_jobs._JOBS[(sid, "pocket")] = {"status": "done", "target": "T", "result": [],
-                                          "progress": {"done": 1, "total": 1}, "error": None}
-        ui_jobs._JOBS[(sid, "discovery_reason")] = {"status": "done", "target": "T",
-            "result": st.session_state["_reason"], "progress": {"done": 1, "total": 1}, "error": None}
-        from katalistseek.views import pocket
-        pocket.render()
-    at = AppTest.from_function(script)
-    at.session_state["_reason"] = reason_result
-    at = at.run()
+def test_discovery_card_shows_measured_geometry_and_positive_control():
+    # Measured fpocket geometry + the native-substrate positive control render INLINE on the
+    # discovery card's reasoning band (moved here from the Pocket page, where they had no reaction/
+    # enzyme/verdict context). End-to-end proof that _render_measured_pocket + the control badge fire.
+    route = _route("naringenin")
+    cls = route["classes"][0]
+    cls["verdict"]["positive_control"] = {"fits": True, "rationale": "native fits"}
+    cls["pocket"] = {"tier": "grounded", "residues": [],
+                     "geometry": {"volume": 570.0, "hydrophobicity": 47.0, "polarity": 7.0,
+                                  "polar_sasa": 50.0, "apolar_sasa": 105.0, "druggability": 0.77,
+                                  "n_lining_residues": 15, "residue_overlap": 4,
+                                  "geometry": {"value": "s", "label": "grounded",
+                                               "provenance": {"source": "fpocket (computed)",
+                                                              "record_id": "P41088",
+                                                              "url": "https://alphafold.example/x"}}}}
+    at = _seeded_app({"routes": [route], "substrate_only": [], "grid": [],
+                      "refused": False, "message": "1 auto route"})
     assert not at.exception
     text = " ".join(el.value for el in at.markdown)
-    assert "570" in text
+    assert "570" in text                     # measured volume rendered on the discovery card
+    assert "native substrate fits" in text   # positive-control badge rendered inline

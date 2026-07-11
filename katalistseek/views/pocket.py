@@ -3,27 +3,10 @@ one representative pocket per EC class as a residue table. Polls only while runn
 import time
 import streamlit as st
 from .. import ui_jobs
-from ..ui import pocket_tier_badge, positive_control_badge
+from ..ui import pocket_tier_badge
 from ._guide_widgets import page_help_expander
 
 _ROLE_ORDER = {"binding": 0, "catalytic": 1, "site": 2}
-
-
-def _render_measured_pocket(pk):
-    """Render measured fpocket descriptors when present; render NOTHING when absent.
-    (Representative pockets from the pocket fetch job never carry geometry — only
-    discovery-resolved pockets do — so silence-when-absent avoids a misleading note.)"""
-    geom = (pk or {}).get("geometry")
-    if not geom:
-        return
-    st.markdown("**Measured pocket (fpocket):**")
-    st.markdown(
-        f"volume **{geom['volume']:.0f} Å³** · hydrophobicity **{geom['hydrophobicity']:.0f}** · "
-        f"polarity **{geom['polarity']:.0f}** · druggability **{geom['druggability']:.2f}** · "
-        f"anchored on **{geom['residue_overlap']}** grounded residue(s)")
-    cite = (geom.get("geometry") or {}).get("provenance") or {}
-    if cite.get("url"):
-        st.caption(f"computed by {cite.get('source')} · [{cite.get('record_id')}]({cite['url']})")
 
 
 def _render_group(g):
@@ -52,28 +35,8 @@ def _render_group(g):
             column_config={"pLDDT": st.column_config.NumberColumn("pLDDT", format="%.1f"),
                            "cites": st.column_config.LinkColumn("cites")},
             hide_index=True)
-    _render_measured_pocket(pk)
     if pk.get("note"):
         st.caption(pk["note"])
-
-
-def _render_discovery_fits():
-    reason = ui_jobs.get_job("discovery_reason")
-    result = reason.get("result") if reason else None
-    if not result:
-        return
-    fits = [(route, c) for route in (result.get("product_homologue") or [])
-            for c in (route.get("classes") or []) if c.get("verdict")]
-    if not fits:
-        return
-    st.divider(); st.subheader("Measured pocket & fit (from Discovery)")
-    for _route, cls in fits:
-        v = cls["verdict"]
-        st.markdown(f"**EC {cls.get('ec','?')}** — {v.get('rationale','')} — _{v.get('pocket_features','')}_")
-        _render_measured_pocket(cls.get("pocket") or {})
-        text, color = positive_control_badge(v.get("positive_control"))
-        if text:
-            st.markdown(f"<span style='color:{color}'>**{text}**</span>", unsafe_allow_html=True)
 
 
 def render():
@@ -96,4 +59,3 @@ def render():
         with st.spinner("Resolving pockets…"):
             time.sleep(1.0)
         st.rerun()
-    _render_discovery_fits()
