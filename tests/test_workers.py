@@ -303,3 +303,13 @@ def test_blast_branch_worker_times_out(monkeypatch):
     monkeypatch.setattr(workers.blast, "_MAX_WAIT", -1)   # force immediate timeout, no sleep
     h = _Handle(); workers.blast_branch_worker(h, "P1")
     assert h.result["hits"] == [] and "timed out" in h.result["err"]
+
+
+def test_blast_branch_worker_catches_exception_into_err(monkeypatch):
+    # A raised failure (e.g. seq fetch / submit network error) must be caught into result["err"]
+    # with status left done — NOT allowed to escape (which would leave the job in 'error' and make
+    # start_job re-submit it on every rerun).
+    def boom(*a, **k): raise RuntimeError("network down")
+    monkeypatch.setattr(workers.blast, "seq_from_accession", boom)
+    h = _Handle(); workers.blast_branch_worker(h, "P1")
+    assert h.result["hits"] == [] and "network down" in h.result["err"]

@@ -49,6 +49,7 @@ def render():
         st.session_state["dossier_raw"] = raw
         st.session_state["dossier"] = dossier_to_dict(raw)
         ui_jobs.reset_jobs()
+        st.session_state["blast_all_tiers"] = False   # fresh target -> tier 1+2 only until re-requested
         target = (raw.get("smiles").value if raw.get("smiles") else None)
         if target and raw.get("candidates"):
             cands = raw["candidates"]                     # capture on script thread

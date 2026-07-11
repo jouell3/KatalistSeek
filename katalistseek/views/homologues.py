@@ -26,7 +26,7 @@ def _hits_table(hits):
 def _render_branch(b):
     name = b.get("protein_name") or "(unnamed)"
     ec = b.get("ec") or "—"
-    label, color = relevance_tier_badge(b.get("tier") or "unclear")
+    label, _ = relevance_tier_badge(b.get("tier") or "unclear")
     if not b.get("seed_accession"):
         with st.expander(f"{name} · EC {ec} · {label} — no reviewed seed enzyme"):
             st.caption("No usable seed enzyme for this reaction — skipped.")

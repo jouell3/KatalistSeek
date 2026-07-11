@@ -33,6 +33,31 @@ def test_branch_expander_renders_with_done_blast():
     text = " ".join(e.value for e in at.markdown) + " ".join(e.label for e in at.get("expander"))
     assert "Chalcone isomerase" in text          # branch banner shows the seed enzyme name
 
+def test_failed_branch_shows_error_not_zero_homologues():
+    # A branch whose BLAST failed (worker records the failure in result["err"] with status "done")
+    # must read "⚠ failed" + the message in its own expander — never "0 homologue(s)".
+    def script():
+        import streamlit as st
+        from katalistseek import ui_jobs
+        st.session_state["dossier_raw"] = {"smiles": "x"}
+        sid = ui_jobs.session_id()
+        ui_jobs._JOBS[(sid, "rank")] = {"status": "done", "target": "T",
+            "result": st.session_state["_rank"], "progress": {"done": 1, "total": 1}, "error": None}
+        ui_jobs._JOBS[(sid, "blast::RHEA:1")] = {"status": "done", "target": "P41088",
+            "result": {"hits": [], "err": "Swiss-Prot search error: network unreachable"},
+            "progress": {"done": 1, "total": 1}, "error": None}
+        from katalistseek.views import homologues
+        homologues.render()
+    at = AppTest.from_function(script)
+    at.session_state["_rank"] = _rank_result()
+    at = at.run()
+    assert not at.exception
+    labels = " ".join(e.label for e in at.get("expander"))
+    warns = " ".join(w.value for w in at.warning)
+    assert "failed" in labels and "0 homologue" not in labels   # banner shows failure, not "0"
+    assert "network unreachable" in warns                       # the error message is surfaced
+
+
 def test_rank_absent_shows_warning():
     def script():
         import streamlit as st

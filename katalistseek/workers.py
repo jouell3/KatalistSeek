@@ -16,24 +16,30 @@ _BRANCH_DB = "uniprotkb_swissprot"
 
 
 def blast_branch_worker(handle, seed: str) -> None:
-    """One SwissProt-only BLAST for a single seed accession. Sets {"hits", "err"}. A BLAST-level
-    failure (error status / timeout) is recorded in err — NOT raised — so the branch's expander
-    can show it without sinking the other branches or the page."""
-    seq = blast.seq_from_accession(seed)
-    job = blast.submit_blast(seq, _BRANCH_DB)
-    started = time.time()
-    while True:
-        status = blast.blast_status(job)
-        if status == "FINISHED":
-            hits = blast.fetch_homologues(job, max_hits=50, seed_accession=seed)
-            handle.set_result({"hits": hits, "err": None}); handle.set_progress(1, 1); return
-        if status in ("ERROR", "FAILURE", "NOT_FOUND"):
-            handle.set_result({"hits": [], "err": f"Swiss-Prot search {status}"}); handle.set_progress(1, 1); return
-        if time.time() - started > blast._MAX_WAIT:
-            handle.set_result({"hits": [], "err": f"Swiss-Prot search timed out after "
-                                                  f"{int(blast._MAX_WAIT)}s (last: {status})"})
-            handle.set_progress(1, 1); return
-        time.sleep(blast._POLL_INTERVAL)
+    """One SwissProt-only BLAST for a single seed accession. Sets {"hits", "err"}. EVERY failure
+    (bad status, timeout, or an exception fetching the seq / submitting / polling) is recorded in
+    err with status 'done' — NOT raised — so the branch's expander shows it without sinking the
+    other branches or the page, AND without the job re-submitting on every rerun (start_job would
+    restart a job left in 'error' status)."""
+    try:
+        seq = blast.seq_from_accession(seed)
+        job = blast.submit_blast(seq, _BRANCH_DB)
+        started = time.time()
+        while True:
+            status = blast.blast_status(job)
+            if status == "FINISHED":
+                hits = blast.fetch_homologues(job, max_hits=50, seed_accession=seed)
+                handle.set_result({"hits": hits, "err": None}); handle.set_progress(1, 1); return
+            if status in ("ERROR", "FAILURE", "NOT_FOUND"):
+                handle.set_result({"hits": [], "err": f"Swiss-Prot search {status}"}); handle.set_progress(1, 1); return
+            if time.time() - started > blast._MAX_WAIT:
+                handle.set_result({"hits": [], "err": f"Swiss-Prot search timed out after "
+                                                      f"{int(blast._MAX_WAIT)}s (last: {status})"})
+                handle.set_progress(1, 1); return
+            time.sleep(blast._POLL_INTERVAL)
+    except Exception as e:
+        handle.set_result({"hits": [], "err": f"Swiss-Prot search error: {type(e).__name__}: {str(e)[:200]}"})
+        handle.set_progress(1, 1)
 
 
 def analogue_fetch_worker(handle, target, target_organisms, target_rhea_matches, max_analogues) -> None:
