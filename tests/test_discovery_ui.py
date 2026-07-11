@@ -60,6 +60,46 @@ def test_processed_banner_renders_without_error_and_shows_name():
     assert "uniprot.org/uniprotkb/P41088/entry" in text    # ortholog accession links to UniProt
 
 
+def test_reasoned_card_shows_grounded_reaction_and_second_opinion():
+    # The reasoned card (not just the pending preview) must surface the grounded Rhea reaction
+    # string so a human can judge the transformation, AND offer a cloud second opinion even when
+    # the deterministic gate and LLM agree (the universal "dig deeper" affordance).
+    route = _route("reactmol")
+    route["classes"][0]["reaction_equation"] = "a chalcone = a flavanone"
+    at = _seeded_app({"routes": [route], "substrate_only": [], "grid": [],
+                      "refused": False, "message": "1 auto route"})
+    assert not at.exception
+    text = " ".join(el.value for el in at.markdown)
+    captions = " ".join(el.value for el in at.caption)
+    assert "a chalcone = a flavanone" in captions   # grounded reaction shown on the REASONED card
+    assert "second opinion" in text.lower()          # button present even with no disagreement
+
+
+def _verdict_class(name, acc, ec, feasible, rationale):
+    return {"verdict": {"feasible": feasible, "confidence": "high", "rationale": rationale,
+                        "pocket_features": "cleft", "substrate_smiles": "CCO", "reasoning": {"model": "stub"}},
+            "ec": ec, "protein_name": name,
+            "members": [{"accession": acc, "protein_name": name, "reviewed": True}]}
+
+
+def test_multiple_reactions_ranked_plausible_first_and_extras_folded():
+    # >1 reaction for an analog: the best (plausible) is shown open at top level; the rest are
+    # folded into per-reaction popovers, ranked after it — even when listed unlikely-first.
+    route = _route("multimol")
+    route["classes"] = [_verdict_class("Unlikely enzyme", "Q11111", "1.1.1.1", "unlikely", "UNLIK_RAT"),
+                        _verdict_class("Plausible enzyme", "P41088", "5.5.1.6", "plausible", "PLAUS_RAT")]
+    at = _seeded_app({"routes": [route], "substrate_only": [], "grid": [],
+                      "refused": False, "message": "1 auto route"})
+    assert not at.exception
+    pops = at.get("popover")
+    assert len(pops) == 1                                    # exactly one reaction folded
+    pop_md = " ".join(m.value for m in pops[0].markdown)
+    assert "UNLIK_RAT" in pop_md and "Unlikely enzyme" in pop_md   # the lower-ranked one is folded
+    assert "PLAUS_RAT" not in pop_md                         # the plausible one is NOT in the popover
+    top_md = " ".join(m.value for m in at.markdown)
+    assert "PLAUS_RAT" in top_md                             # plausible shown open at top level
+
+
 def test_demoted_class_shows_name_and_links_too():
     # demoted_classes (split_route_by_relevance) carries protein_name per-member only, not at
     # the class top level — the view must look it up via the representative accession.

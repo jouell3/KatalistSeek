@@ -214,6 +214,9 @@ def resolve_representative_pockets(candidates, *, client=None, resolver=None) ->
         out.append({
             "ec": g["ec"], "representative": rep_acc,
             "protein_name": rep.get("protein_name"),
+            # the documented Rhea reaction string (grounded) — carried through so the reasoned
+            # card can show it, letting a scientist judge the transformation themselves.
+            "reaction_equation": rep.get("reaction_equation"),
             "members": [{"accession": m["accession"].value,
                          "protein_name": m.get("protein_name"),
                          "reviewed": bool(m.get("reviewed"))} for m in g["members"]],
