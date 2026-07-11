@@ -4,6 +4,7 @@ surrogate enzymes, then reason (deterministic role routing -> structural pocket 
 product-siblings only) about non-native substrate acceptance. Outputs cited, confidence-graded
 HYPOTHESES. THE ONE RULE: identifiers come only from live analog lookups; verdicts are inferred."""
 from __future__ import annotations
+import dataclasses
 from dataclasses import dataclass
 from ..clients.coconut import similar_molecules
 from ..clients.rhea import chebi_variants, rhea_reactions_for_chebis
@@ -12,8 +13,10 @@ from ..clients.rhea_index import load_index, resolve_local, smiles_for_chebi
 from ..core.modes import build_candidates
 from ..chem import reaction_centre_overlap, delta_direction_peak
 from ..core.pocket import resolve_representative_pockets, group_candidates_by_ec
+from .pocket import resolve_pocket_geometry
+from ..clients.alphafold import fetch_prediction, fetch_structure
 from ..core.relevance import rank_candidates
-from ..model import make_llm, TRANSFER_TOOL, REACTION_COMPAT_TOOL, REACTION_COMPAT_TOOL_LEAN
+from ..model import make_llm, TRANSFER_TOOL, REACTION_COMPAT_TOOL, REACTION_COMPAT_TOOL_LEAN, NATIVE_FIT_TOOL
 from ..provenance import Claim, Provenance, now_iso
 
 _REFUSAL = ("No curated analog within similarity ≥ {tau:.0%} (shared-core fraction of the "
@@ -244,11 +247,15 @@ def reaction_compatibility(llm, substrate_smiles, analog_smiles, target_smiles):
 _TRANSFER_SYSTEM = (
     "You are an enzymology-aware structural biologist. Each enzyme class is characterized binding its "
     "NATIVE SUBSTRATE S (the reactant of its documented reaction). Judge whether the same pocket could "
-    "also accept a NEW substrate that differs from S by the given delta (the new substrate is en route to "
-    "the target product). Reason ONLY from the pocket residues and the structural change; assume the delta "
-    "sits away from the reaction center unless the residues indicate otherwise. Assign feasible "
+    "also accept a NEW substrate (the PRECURSOR) that differs from S by the given delta — this precursor, "
+    "NOT the final product, is what the enzyme must dock. Reason from the MEASURED pocket descriptors "
+    "provided (volume, hydrophobicity, polarity, SASA, druggability) and the grounded residues; treat "
+    "these measured values as ground truth. For EACH conclusion, CITE the specific descriptor that drives "
+    "it (e.g. 'unlikely — cavity volume 210 Å³ leaves no room for the added prenyl'). Do NOT assert pocket "
+    "properties that are not in the data: if a property (size, hydrophobicity, channel shape) was not "
+    "measured, say so rather than inferring it from residue identity. Assign feasible "
     "(plausible|unlikely|uncertain) and confidence (high|medium|low), and ALWAYS give a rationale and the "
-    "pocket_features that drive the call — even when unlikely or uncertain. Do NOT name any enzyme, EC, "
+    "pocket_features (the cited descriptors/residues) that drive the call. Do NOT name any enzyme, EC, "
     "gene, accession, or organism. Call assess_transfer exactly once.")
 _TRANSFER_MAX_ATTEMPTS = 4
 
@@ -263,6 +270,7 @@ class TransferVerdict:
     substrate: Claim        # value=substrate_smiles, label="grounded", Rhea/ChEBI provenance
     claim: Claim            # value=feasible, label="inferred", provenance=None
     reasoning: dict         # {backend, model, at}
+    positive_control: "dict | None" = None   # {"fits": bool, "rationale": str} or None
 
 
 def _pocket_residue_summary(pocket):
@@ -276,12 +284,74 @@ def _pocket_residue_summary(pocket):
     return "; ".join(parts)
 
 
+def _pocket_geometry_summary(pocket):
+    """Measured fpocket descriptors for the prompt; '' when geometry is absent."""
+    geom = getattr(pocket, "geometry", None) if pocket is not None else None
+    if geom is None:
+        return ""
+    return (f"MEASURED pocket: volume={geom.volume:.0f}Å³, hydrophobicity={geom.hydrophobicity:.0f}, "
+            f"polarity={geom.polarity:.0f}, polar_SASA={geom.polar_sasa:.0f}Å², "
+            f"apolar_SASA={geom.apolar_sasa:.0f}Å², druggability={geom.druggability:.2f} "
+            f"(anchored on {geom.residue_overlap} grounded residues)")
+
+
+_POSITIVE_CONTROL_SYSTEM = (
+    "You are an enzymology-aware structural biologist. You are given an enzyme's NATIVE substrate and the "
+    "MEASURED descriptors of its own binding pocket (volume, hydrophobicity, polarity, SASA, druggability) "
+    "plus grounded residues. The native substrate is known to bind here — this is a control. Judge, purely "
+    "from the measured descriptors, whether the native substrate plausibly fits, citing the descriptor that "
+    "drives your call. Do NOT name any enzyme, EC, gene, accession, or organism. Call assess_native_fit once.")
+_POSITIVE_CONTROL_MAX_ATTEMPTS = 3
+
+
+def _positive_control_prompt(substrate_smiles, pocket):
+    geom = _pocket_geometry_summary(pocket)
+    line = f"Native substrate: {substrate_smiles} ; pocket: {_pocket_residue_summary(pocket)}"
+    if geom:
+        line += f" ; {geom}"
+    return line
+
+
+def _positive_control_one(llm, substrate_smiles, pocket):
+    """Independent per-class control: does the native substrate fit its own measured pocket?
+    Returns {"fits": bool, "rationale": str} or None on failure (never raises)."""
+    try:
+        for _ in range(_POSITIVE_CONTROL_MAX_ATTEMPTS):
+            resp = llm.respond(_POSITIVE_CONTROL_SYSTEM,
+                               [{"role": "user", "content": _positive_control_prompt(substrate_smiles, pocket)}],
+                               [NATIVE_FIT_TOOL], max_tokens=1024, tool_choice=NATIVE_FIT_TOOL["name"])
+            calls = [b for b in resp["content"] if b.get("type") == "tool_use"]
+            if calls:
+                inp = calls[0].get("input") or {}
+                if isinstance(inp.get("fits"), bool) and inp.get("rationale"):
+                    return {"fits": inp["fits"], "rationale": inp["rationale"]}
+    except Exception:
+        return None
+    return None
+
+
+def _apply_positive_control(verdict, control):
+    """Attach the control result; if the control FAILED (native substrate does not fit), cap the
+    verdict confidence to 'low' with an honest note. Reason-don't-refuse: the verdict still stands."""
+    if control is None:
+        return dataclasses.replace(verdict, positive_control=None)
+    if control.get("fits") is False:
+        note = (verdict.pocket_features
+                + " — positive control failed: the model could not fit the native substrate, so this fit is not solid.")
+        return dataclasses.replace(verdict, confidence="low", pocket_features=note, positive_control=control)
+    return dataclasses.replace(verdict, positive_control=control)
+
+
 def _transfer_prompt(delta_summary, classes):
     lines = [f"Delta (native substrate S → new substrate): {delta_summary}", "",
              "Enzyme classes (each characterized binding its native substrate S):"]
     for i, c in enumerate(classes):
         sub = (c.get("substrate") or {}).get("smiles", "?")
-        lines.append(f"[{i}] native substrate S: {sub} ; pocket: {_pocket_residue_summary(c['pocket'])}")
+        geom = _pocket_geometry_summary(c["pocket"])
+        line = f"[{i}] native substrate S: {sub} ; pocket: {_pocket_residue_summary(c['pocket'])}"
+        if geom:
+            line += f" ; {geom}"
+        lines.append(line)
     return "\n".join(lines)
 
 
@@ -416,6 +486,22 @@ def _reason_one_survivor(r, target_smiles, *, llm, client, index, resolve, compa
     for c in classes:
         match = _match_for_class(r, c)
         c["substrate"] = resolve_native_substrate(match, r["analog_smiles"], index) if match else None
+    # --- geometry pass (per class, lazy: only classes with a grounded pocket + structure) ---
+    # NB: pk.structure's provenance url is the AlphaFold ENTRY PAGE (human-viewable), not a
+    # downloadable structure file — so re-resolve the prediction by accession to get the PDB
+    # url. We use the PDB (not the CIF) because fpocket names its per-pocket atom files by the
+    # input extension and the lining parser reads fixed-column PDB.
+    for c in classes:
+        pk = c.get("pocket")
+        if pk is not None and getattr(pk, "residues", None) and getattr(pk, "structure", None):
+            try:
+                pred = fetch_prediction(pk.accession, client=client)
+                pdb_url = pred.get("pdb_url") if not pred.get("error") else None
+                if pdb_url:
+                    pdb_text = fetch_structure(pdb_url, client=client)
+                    c["pocket"] = resolve_pocket_geometry(pk, pdb_text)
+            except Exception:
+                pass   # geometry is best-effort; a fetch/fpocket failure must not sink the fit
     # --- reaction-compatibility pass (per class, one LLM call each; each call isolated) ---
     for c in classes:
         sub = c.get("substrate")
@@ -425,12 +511,20 @@ def _reason_one_survivor(r, target_smiles, *, llm, client, index, resolve, compa
     reasoned = [c for c in classes if c.get("substrate")
                 and (c.get("reaction_compat") or {}).get("signal_verdict") != "incompatible"]
     stamp = {"backend": llm.backend, "model": llm.model, "at": now_iso()}
+    # Lead the delta with an EXPLICIT, directional net-atom-change so the model cannot invert the
+    # sign: structural_delta's summary lists both formulae ("target C8 vs analogue C10 ... analogue-
+    # only [C,C,O]") and left the model to infer direction — it read "removes 2 C" as "adds 2 C".
+    # The new substrate differs from the native substrate S the same way the target differs from the
+    # documented product (analogue): away from the reaction centre, so analogue->target carries over.
+    delta_dir = net_atom_change(r["analog_smiles"], target_smiles)
+    delta_desc = (f"Relative to the native substrate S, the new substrate {delta_dir}. "
+                  f"Details: {r['delta'].get('summary', '')}")
     # De-batched: ONE reaction/class per LLM call (a local model reasons better focused on one; token
     # cost is irrelevant locally). Each call is isolated — one class's failure -> its verdict None,
     # never the others'.
     for c in reasoned:
         try:
-            verdicts = _transfer_classes(llm, r["delta"].get("summary", ""), [c])
+            verdicts = _transfer_classes(llm, delta_desc, [c])
             v = verdicts.get(0)
         except Exception as e:
             v = None
@@ -448,6 +542,8 @@ def _reason_one_survivor(r, target_smiles, *, llm, client, index, resolve, compa
             pocket_features=features, substrate_smiles=sub["smiles"],
             substrate=Claim(sub["smiles"], "grounded", sub["provenance"]),
             claim=Claim(v["feasible"], "inferred", None), reasoning=dict(stamp))
+        control = _positive_control_one(llm, sub["smiles"], c.get("pocket"))
+        c["verdict"] = _apply_positive_control(c["verdict"], control)
     for c in classes:
         rc = c.get("reaction_compat") or {}
         if c.get("substrate") and rc.get("signal_verdict") == "incompatible":

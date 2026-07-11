@@ -97,18 +97,33 @@ TRANSFER_TOOL = {
                     "properties": {
                         "index": {"type": "integer", "description": "enzyme-class index from the prompt"},
                         "feasible": {"type": "string", "enum": ["plausible", "unlikely", "uncertain"],
-                                     "description": "could the pocket accept the new substrate (native S + delta)?"},
+                                     "description": "could the pocket accept the PRECURSOR (native S + delta)?"},
                         "confidence": {"type": "string", "enum": ["high", "medium", "low"]},
                         "rationale": {"type": "string",
                                       "description": "one line, grounded in the pocket residues + delta; REQUIRED"},
                         "pocket_features": {"type": "string",
-                                            "description": "which residues / pocket properties drive the call"},
+                                            "description": "the measured descriptors / residues cited for the call"},
                     },
                     "required": ["index", "feasible", "confidence", "rationale", "pocket_features"],
                 },
             }
         },
         "required": ["results"],
+    },
+}
+
+
+NATIVE_FIT_TOOL = {
+    "name": "assess_native_fit",
+    "description": "Report whether the enzyme's OWN native substrate fits its measured pocket.",
+    "input_schema": {
+        "type": "object",
+        "properties": {
+            "fits": {"type": "boolean",
+                     "description": "does the native substrate plausibly fit this measured pocket?"},
+            "rationale": {"type": "string", "description": "one line citing a measured descriptor; REQUIRED"},
+        },
+        "required": ["fits", "rationale"],
     },
 }
 

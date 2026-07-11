@@ -1,6 +1,7 @@
 import pytest
 from streamlit.testing.v1 import AppTest
 from katalistseek import ui_jobs as _uij
+from katalistseek.ui import positive_control_badge
 
 
 @pytest.fixture(autouse=True)
@@ -380,3 +381,32 @@ def test_pending_route_shows_deterministic_gate_verdict_instantly():
     assert "size-direction conflict" in captions
     assert "reaction-centre overlap: True" in captions
     assert "(2S)-naringenin + O2 = (S)-eriodictyol" in captions
+
+
+def test_positive_control_badge():
+    assert positive_control_badge({"fits": True, "rationale": "x"})[0].startswith("native substrate fits")
+    assert "not solid" in positive_control_badge({"fits": False, "rationale": "x"})[0]
+    assert positive_control_badge(None)[0] == ""
+
+
+def test_discovery_card_shows_measured_geometry_and_positive_control():
+    # Measured fpocket geometry + the native-substrate positive control render INLINE on the
+    # discovery card's reasoning band (moved here from the Pocket page, where they had no reaction/
+    # enzyme/verdict context). End-to-end proof that _render_measured_pocket + the control badge fire.
+    route = _route("naringenin")
+    cls = route["classes"][0]
+    cls["verdict"]["positive_control"] = {"fits": True, "rationale": "native fits"}
+    cls["pocket"] = {"tier": "grounded", "residues": [],
+                     "geometry": {"volume": 570.0, "hydrophobicity": 47.0, "polarity": 7.0,
+                                  "polar_sasa": 50.0, "apolar_sasa": 105.0, "druggability": 0.77,
+                                  "n_lining_residues": 15, "residue_overlap": 4,
+                                  "geometry": {"value": "s", "label": "grounded",
+                                               "provenance": {"source": "fpocket (computed)",
+                                                              "record_id": "P41088",
+                                                              "url": "https://alphafold.example/x"}}}}
+    at = _seeded_app({"routes": [route], "substrate_only": [], "grid": [],
+                      "refused": False, "message": "1 auto route"})
+    assert not at.exception
+    text = " ".join(el.value for el in at.markdown)
+    assert "570" in text                     # measured volume rendered on the discovery card
+    assert "native substrate fits" in text   # positive-control badge rendered inline

@@ -49,6 +49,15 @@ def pocket_tier_badge(tier: str) -> tuple[str, str]:
     return _POCKET_TIER.get(tier, (str(tier), "#57606a"))
 
 
+def positive_control_badge(pc):
+    """(text, color) for the native-substrate positive control; ('', '') when absent."""
+    if not pc:
+        return "", ""
+    if pc.get("fits"):
+        return "native substrate fits ✓", "green"
+    return "control failed — fit not solid ⚠", "orange"
+
+
 def natural_signal_badge(signal: dict) -> tuple[str, str]:
     if not isinstance(signal, dict):
         return ("unknown", "#57606a")
