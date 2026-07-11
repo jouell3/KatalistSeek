@@ -4,10 +4,10 @@ handle so the UI can poll and render progressively."""
 from __future__ import annotations
 import dataclasses
 import time
-from .clients import blast
+from .clients import blast, clustalo
 from .core.analogues import fetch_analogues, classify_analogues
 from .core.discovery import discover_routes, run_one_route, classify_and_reason, reaction_compatibility
-from .core.pocket import resolve_representative_pockets
+from .core.pocket import resolve_representative_pockets, resolve_pocket
 from .core.relevance import rank_candidates
 from .model import make_llm, AnthropicLLM
 from .serialize import pocket_to_dict, ranked_to_dict, discovery_to_dict
@@ -161,3 +161,49 @@ def discovery_reason_worker(handle, target, backend, max_analogues) -> None:
         handle.set_result(discovery_to_dict({**base, **empty, "grid": grid, "reasoning_error": str(e)}))
         handle.set_progress(2, 2)
         handle.set_progress(3, 3)
+
+
+def msa_worker(handle, seed: str, members: list) -> None:
+    """Build one Clustal-Omega MSA of seed + family members, and resolve the seed's
+    grounded pocket residues (for the focused popover + volume anchoring). FASTA uses
+    safe ids s0..sK to dodge Clustal name truncation, remapped back to accessions.
+    Every failure lands in result['err'] with status 'done' (never raised) — an errored
+    job would be re-submitted by start_job on every rerun."""
+    empty = {"alignment": {}, "order": [], "organisms": {}, "pocket_residues": [],
+             "raw": "", "provenance": None, "err": None}
+    try:
+        accs = [seed] + [m["accession"] for m in members]
+        organisms = {seed: "(seed)", **{m["accession"]: m.get("organism") for m in members}}
+        ids = {f"s{i}": a for i, a in enumerate(accs)}                 # id -> accession
+        fasta = "".join(f">s{i}\n{blast.seq_from_accession(a)}\n" for i, a in enumerate(accs))
+
+        job = clustalo.submit_msa(fasta)
+        started = time.time()
+        while True:
+            status = clustalo.msa_status(job)
+            if status == "FINISHED":
+                break
+            if status in ("ERROR", "FAILURE", "NOT_FOUND"):
+                handle.set_result({**empty, "err": f"Clustal-Omega {status}"})
+                handle.set_progress(1, 1); return
+            if time.time() - started > clustalo._MAX_WAIT:
+                handle.set_result({**empty, "err": f"Clustal-Omega timed out after "
+                                                   f"{int(clustalo._MAX_WAIT)}s (last: {status})"})
+                handle.set_progress(1, 1); return
+            time.sleep(clustalo._POLL_INTERVAL)
+
+        raw = clustalo.fetch_alignment(job)
+        by_id = clustalo.parse_clustal(raw)
+        alignment = {ids[i]: seq for i, seq in by_id.items() if i in ids}
+
+        pocket = resolve_pocket(seed)
+        pocket_residues = [{"position": r.position, "amino_acid": r.amino_acid, "role": r.role}
+                           for r in pocket.residues]
+
+        handle.set_result({"alignment": alignment, "order": accs, "organisms": organisms,
+                           "pocket_residues": pocket_residues, "raw": raw,
+                           "provenance": clustalo.job_provenance(job).to_dict(), "err": None})
+        handle.set_progress(1, 1)
+    except Exception as e:
+        handle.set_result({**empty, "err": f"MSA error: {type(e).__name__}: {str(e)[:200]}"})
+        handle.set_progress(1, 1)

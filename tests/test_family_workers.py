@@ -1,0 +1,67 @@
+import types
+import pytest
+from katalistseek import workers
+from katalistseek.core.pocket import Pocket, PocketResidue
+from katalistseek.provenance import Provenance, Claim, now_iso
+
+
+class _Handle:
+    def __init__(self): self.result=None; self.prog=None
+    def set_result(self, r): self.result=r
+    def set_progress(self, d, t): self.prog=(d, t)
+
+
+def _seed_pocket():
+    prov = Provenance("UniProt", "SEED", "u", now_iso())
+    res = [PocketResidue(2, "K", "binding", 95.0, Claim(2, "grounded", prov))]
+    return Pocket("SEED", "grounded", res, Claim("AF-SEED", "grounded", prov), None, "note")
+
+
+def test_msa_worker_builds_alignment_and_remaps_ids(monkeypatch):
+    monkeypatch.setattr(workers.blast, "seq_from_accession", lambda a, **k: {"SEED": "MKTA", "M1": "MKSA"}[a])
+    monkeypatch.setattr(workers.clustalo, "submit_msa", lambda fasta, **k: "job1")
+    monkeypatch.setattr(workers.clustalo, "msa_status", lambda j, **k: "FINISHED")
+    monkeypatch.setattr(workers.clustalo, "fetch_alignment", lambda j, **k: "RAW")
+    monkeypatch.setattr(workers.clustalo, "parse_clustal", lambda t: {"s0": "MKTA", "s1": "MKSA"})
+    monkeypatch.setattr(workers, "resolve_pocket", lambda a, **k: _seed_pocket())
+    h = _Handle()
+    workers.msa_worker(h, "SEED", [{"accession": "M1", "organism": "E. coli"}])
+    assert h.result["err"] is None
+    assert h.result["alignment"] == {"SEED": "MKTA", "M1": "MKSA"}      # ids remapped to accessions
+    assert h.result["order"] == ["SEED", "M1"]
+    assert h.result["pocket_residues"] == [{"position": 2, "amino_acid": "K", "role": "binding"}]
+    assert h.result["raw"] == "RAW"
+    assert h.result["provenance"]["source"] == "EBI Clustal Omega"
+
+
+def test_msa_worker_empty_pocket_is_not_an_error(monkeypatch):
+    monkeypatch.setattr(workers.blast, "seq_from_accession", lambda a, **k: "MKTA")
+    monkeypatch.setattr(workers.clustalo, "submit_msa", lambda fasta, **k: "job1")
+    monkeypatch.setattr(workers.clustalo, "msa_status", lambda j, **k: "FINISHED")
+    monkeypatch.setattr(workers.clustalo, "fetch_alignment", lambda j, **k: "RAW")
+    monkeypatch.setattr(workers.clustalo, "parse_clustal", lambda t: {"s0": "MKTA", "s1": "MKTA"})
+    monkeypatch.setattr(workers, "resolve_pocket",
+                        lambda a, **k: Pocket("SEED", "none", [], None, None, "no annotations"))
+    h = _Handle()
+    workers.msa_worker(h, "SEED", [{"accession": "M1", "organism": "X"}])
+    assert h.result["err"] is None
+    assert h.result["pocket_residues"] == []          # honest empty, not a failure
+
+
+def test_msa_worker_records_failure_not_raise(monkeypatch):
+    def boom(*a, **k): raise RuntimeError("network down")
+    monkeypatch.setattr(workers.blast, "seq_from_accession", boom)
+    h = _Handle()
+    workers.msa_worker(h, "SEED", [{"accession": "M1", "organism": "X"}])   # must not raise
+    assert h.result["err"] and "network down" in h.result["err"]
+    assert h.result["alignment"] == {}
+
+
+def test_msa_worker_status_error_is_recorded(monkeypatch):
+    monkeypatch.setattr(workers.blast, "seq_from_accession", lambda a, **k: "MKTA")
+    monkeypatch.setattr(workers.clustalo, "submit_msa", lambda fasta, **k: "job1")
+    monkeypatch.setattr(workers.clustalo, "msa_status", lambda j, **k: "ERROR")
+    monkeypatch.setattr(workers, "resolve_pocket", lambda a, **k: _seed_pocket())
+    h = _Handle()
+    workers.msa_worker(h, "SEED", [{"accession": "M1", "organism": "X"}])
+    assert h.result["err"] and "ERROR" in h.result["err"]
