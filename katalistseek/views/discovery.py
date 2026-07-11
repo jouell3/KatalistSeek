@@ -5,6 +5,7 @@ from .. import ui_jobs, workers
 from ..ui import (draw_molecule_highlighted, transfer_feasibility_badge, relevance_tier_badge,
                   draw_molecule, size_delta_label, grounded_badge_text, headline_verdict)
 from ..chem import delta_highlight_atoms
+from ._guide_widgets import page_help_expander
 
 
 def _ec_link(ec):
@@ -298,6 +299,7 @@ def _collect_promotions():
 
 
 def render():
+    page_help_expander("discovery")
     raw = st.session_state.get("dossier_raw")
     if not raw or not raw.get("smiles"):
         st.info("Run Mode 1 first — discovery needs the target structure.")

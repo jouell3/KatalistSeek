@@ -4,6 +4,7 @@ import time
 import streamlit as st
 from .. import ui_jobs
 from ..ui import pocket_tier_badge
+from ._guide_widgets import page_help_expander
 
 _ROLE_ORDER = {"binding": 0, "catalytic": 1, "site": 2}
 
@@ -39,6 +40,7 @@ def _render_group(g):
 
 
 def render():
+    page_help_expander("pocket")
     if not st.session_state.get("dossier_raw"):
         st.info("Run Mode 1 first — pocket resolution needs grounded candidates.")
         return

@@ -6,6 +6,7 @@ from collections import OrderedDict
 from ..ui import draw_molecule, draw_reaction, grounding_badge, natural_signal_badge, claim_link_md, relevance_tier_badge
 from ..depict import reaction_depiction
 from .. import ui_jobs, workers
+from ._guide_widgets import page_help_expander
 
 
 @st.cache_data(show_spinner=False)
@@ -69,6 +70,7 @@ def _render_enzymeless_reaction(m):
 
 
 def render():
+    page_help_expander("mode1")
     dossier = st.session_state.get("dossier")
     if not dossier:
         st.info("Enter a molecule and click Run.")
