@@ -4,6 +4,7 @@ surrogate enzymes, then reason (deterministic role routing -> structural pocket 
 product-siblings only) about non-native substrate acceptance. Outputs cited, confidence-graded
 HYPOTHESES. THE ONE RULE: identifiers come only from live analog lookups; verdicts are inferred."""
 from __future__ import annotations
+import dataclasses
 from dataclasses import dataclass
 from ..clients.coconut import similar_molecules
 from ..clients.rhea import chebi_variants, rhea_reactions_for_chebis
@@ -15,7 +16,7 @@ from ..core.pocket import resolve_representative_pockets, group_candidates_by_ec
 from .pocket import resolve_pocket_geometry
 from ..clients.alphafold import fetch_structure
 from ..core.relevance import rank_candidates
-from ..model import make_llm, TRANSFER_TOOL, REACTION_COMPAT_TOOL, REACTION_COMPAT_TOOL_LEAN
+from ..model import make_llm, TRANSFER_TOOL, REACTION_COMPAT_TOOL, REACTION_COMPAT_TOOL_LEAN, NATIVE_FIT_TOOL
 from ..provenance import Claim, Provenance, now_iso
 
 _REFUSAL = ("No curated analog within similarity ≥ {tau:.0%} (shared-core fraction of the "
@@ -269,6 +270,7 @@ class TransferVerdict:
     substrate: Claim        # value=substrate_smiles, label="grounded", Rhea/ChEBI provenance
     claim: Claim            # value=feasible, label="inferred", provenance=None
     reasoning: dict         # {backend, model, at}
+    positive_control: dict = None   # {"fits": bool, "rationale": str} or None
 
 
 def _pocket_residue_summary(pocket):
@@ -291,6 +293,53 @@ def _pocket_geometry_summary(pocket):
             f"polarity={geom.polarity:.0f}, polar_SASA={geom.polar_sasa:.0f}Å², "
             f"apolar_SASA={geom.apolar_sasa:.0f}Å², druggability={geom.druggability:.2f} "
             f"(anchored on {geom.residue_overlap} grounded residues)")
+
+
+_POSITIVE_CONTROL_SYSTEM = (
+    "You are an enzymology-aware structural biologist. You are given an enzyme's NATIVE substrate and the "
+    "MEASURED descriptors of its own binding pocket (volume, hydrophobicity, polarity, SASA, druggability) "
+    "plus grounded residues. The native substrate is known to bind here — this is a control. Judge, purely "
+    "from the measured descriptors, whether the native substrate plausibly fits, citing the descriptor that "
+    "drives your call. Do NOT name any enzyme, EC, gene, accession, or organism. Call assess_native_fit once.")
+_POSITIVE_CONTROL_MAX_ATTEMPTS = 3
+
+
+def _positive_control_prompt(substrate_smiles, pocket):
+    geom = _pocket_geometry_summary(pocket)
+    line = f"Native substrate: {substrate_smiles} ; pocket: {_pocket_residue_summary(pocket)}"
+    if geom:
+        line += f" ; {geom}"
+    return line
+
+
+def _positive_control_one(llm, substrate_smiles, pocket):
+    """Independent per-class control: does the native substrate fit its own measured pocket?
+    Returns {"fits": bool, "rationale": str} or None on failure (never raises)."""
+    try:
+        for _ in range(_POSITIVE_CONTROL_MAX_ATTEMPTS):
+            resp = llm.respond(_POSITIVE_CONTROL_SYSTEM,
+                               [{"role": "user", "content": _positive_control_prompt(substrate_smiles, pocket)}],
+                               [NATIVE_FIT_TOOL], max_tokens=1024, tool_choice=NATIVE_FIT_TOOL["name"])
+            calls = [b for b in resp["content"] if b.get("type") == "tool_use"]
+            if calls:
+                inp = calls[0].get("input") or {}
+                if isinstance(inp.get("fits"), bool) and inp.get("rationale"):
+                    return {"fits": inp["fits"], "rationale": inp["rationale"]}
+    except Exception:
+        return None
+    return None
+
+
+def _apply_positive_control(verdict, control):
+    """Attach the control result; if the control FAILED (native substrate does not fit), cap the
+    verdict confidence to 'low' with an honest note. Reason-don't-refuse: the verdict still stands."""
+    if control is None:
+        return dataclasses.replace(verdict, positive_control=None)
+    if control.get("fits") is False:
+        note = (verdict.pocket_features
+                + " — positive control failed: the model could not fit the native substrate, so this fit is not solid.")
+        return dataclasses.replace(verdict, confidence="low", pocket_features=note, positive_control=control)
+    return dataclasses.replace(verdict, positive_control=control)
 
 
 def _transfer_prompt(delta_summary, classes):
@@ -480,6 +529,8 @@ def _reason_one_survivor(r, target_smiles, *, llm, client, index, resolve, compa
             pocket_features=features, substrate_smiles=sub["smiles"],
             substrate=Claim(sub["smiles"], "grounded", sub["provenance"]),
             claim=Claim(v["feasible"], "inferred", None), reasoning=dict(stamp))
+        control = _positive_control_one(llm, sub["smiles"], c.get("pocket"))
+        c["verdict"] = _apply_positive_control(c["verdict"], control)
     for c in classes:
         rc = c.get("reaction_compat") or {}
         if c.get("substrate") and rc.get("signal_verdict") == "incompatible":

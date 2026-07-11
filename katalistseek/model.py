@@ -113,6 +113,21 @@ TRANSFER_TOOL = {
 }
 
 
+NATIVE_FIT_TOOL = {
+    "name": "assess_native_fit",
+    "description": "Report whether the enzyme's OWN native substrate fits its measured pocket.",
+    "input_schema": {
+        "type": "object",
+        "properties": {
+            "fits": {"type": "boolean",
+                     "description": "does the native substrate plausibly fit this measured pocket?"},
+            "rationale": {"type": "string", "description": "one line citing a measured descriptor; REQUIRED"},
+        },
+        "required": ["fits", "rationale"],
+    },
+}
+
+
 REACTION_COMPAT_TOOL = {
     "name": "assess_reaction_compatibility",
     "description": ("Given an enzyme's documented reaction (it converts a native substrate S into a "
