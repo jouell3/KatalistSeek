@@ -5,9 +5,9 @@
     "semantic_hash": "74b8963a07001cd173af830d0b0ba67d"
   },
   "/Users/jimmy/Documents/jouell3/KatalistSeek/app.py": {
-    "mtime": 1783572753.3361428,
-    "ast_hash": "36510f2b95b8b523648dd21ed32113cb",
-    "semantic_hash": "36510f2b95b8b523648dd21ed32113cb"
+    "mtime": 1783762307.9470408,
+    "ast_hash": "e8285114a24bf694b4931f573b9473e3",
+    "semantic_hash": "e8285114a24bf694b4931f573b9473e3"
   },
   "/Users/jimmy/Documents/jouell3/KatalistSeek/katalistseek/__init__.py": {
     "mtime": 1783451993.160361,
@@ -15,9 +15,9 @@
     "semantic_hash": "d41d8cd98f00b204e9800998ecf8427e"
   },
   "/Users/jimmy/Documents/jouell3/KatalistSeek/katalistseek/cli.py": {
-    "mtime": 1783572753.3365858,
-    "ast_hash": "4353e3d7a209988fdf5c34272f4e4f1d",
-    "semantic_hash": "4353e3d7a209988fdf5c34272f4e4f1d"
+    "mtime": 1783665710.4517725,
+    "ast_hash": "76d786896fe28b9880a8647dbc63a30d",
+    "semantic_hash": "76d786896fe28b9880a8647dbc63a30d"
   },
   "/Users/jimmy/Documents/jouell3/KatalistSeek/katalistseek/clients/__init__.py": {
     "mtime": 1783451993.1604624,
@@ -40,9 +40,9 @@
     "semantic_hash": "9023810b48ef834e1717bec5bbd08159"
   },
   "/Users/jimmy/Documents/jouell3/KatalistSeek/katalistseek/clients/rhea.py": {
-    "mtime": 1783522023.5266752,
-    "ast_hash": "3b1d67571cea3a9a2801a7c46a7f310d",
-    "semantic_hash": "3b1d67571cea3a9a2801a7c46a7f310d"
+    "mtime": 1783597987.4724305,
+    "ast_hash": "42526db268922bb61c36b8d01803a33a",
+    "semantic_hash": "42526db268922bb61c36b8d01803a33a"
   },
   "/Users/jimmy/Documents/jouell3/KatalistSeek/katalistseek/clients/uniprot.py": {
     "mtime": 1783509030.365705,
@@ -55,9 +55,9 @@
     "semantic_hash": "d41d8cd98f00b204e9800998ecf8427e"
   },
   "/Users/jimmy/Documents/jouell3/KatalistSeek/katalistseek/core/modes.py": {
-    "mtime": 1783572753.337058,
-    "ast_hash": "6ec5a1084177c9e9185f1e06cf8ea963",
-    "semantic_hash": "6ec5a1084177c9e9185f1e06cf8ea963"
+    "mtime": 1783611064.9248242,
+    "ast_hash": "75d1ca7a60f763ed715eb99ede7b4a37",
+    "semantic_hash": "75d1ca7a60f763ed715eb99ede7b4a37"
   },
   "/Users/jimmy/Documents/jouell3/KatalistSeek/katalistseek/depict.py": {
     "mtime": 1783494238.6149104,
@@ -75,14 +75,14 @@
     "semantic_hash": "970e1c1f05903dd28ea601a6e0ec2fce"
   },
   "/Users/jimmy/Documents/jouell3/KatalistSeek/katalistseek/serialize.py": {
-    "mtime": 1783572753.3374784,
-    "ast_hash": "0b3752bf10cc9bc50a6f0f3bf13462dd",
-    "semantic_hash": "0b3752bf10cc9bc50a6f0f3bf13462dd"
+    "mtime": 1783789318.5109084,
+    "ast_hash": "c7a36e18226dd5dfb4929f149e3bddc0",
+    "semantic_hash": "c7a36e18226dd5dfb4929f149e3bddc0"
   },
   "/Users/jimmy/Documents/jouell3/KatalistSeek/katalistseek/ui.py": {
-    "mtime": 1783572753.3377233,
-    "ast_hash": "9f9f5bcd02237788731ef99277ed2465",
-    "semantic_hash": "9f9f5bcd02237788731ef99277ed2465"
+    "mtime": 1783789318.511158,
+    "ast_hash": "833d4772c261eff2f802afcd454ecc81",
+    "semantic_hash": "833d4772c261eff2f802afcd454ecc81"
   },
   "/Users/jimmy/Documents/jouell3/KatalistSeek/tests/__init__.py": {
     "mtime": 1783451993.16069,
@@ -110,9 +110,9 @@
     "semantic_hash": "4f4f5175a853a3fb444985c18832f064"
   },
   "/Users/jimmy/Documents/jouell3/KatalistSeek/tests/test_mode1.py": {
-    "mtime": 1783522023.5295248,
-    "ast_hash": "03b8405f39b5f14818c16b871e50d747",
-    "semantic_hash": "03b8405f39b5f14818c16b871e50d747"
+    "mtime": 1783611064.9251714,
+    "ast_hash": "92f4c1628ae642f23535b3a5f6c1ca33",
+    "semantic_hash": "92f4c1628ae642f23535b3a5f6c1ca33"
   },
   "/Users/jimmy/Documents/jouell3/KatalistSeek/tests/test_provenance.py": {
     "mtime": 1783458778.5781243,
@@ -130,19 +130,19 @@
     "semantic_hash": "c260c1b3be74f841c7c686a8f2fedd30"
   },
   "/Users/jimmy/Documents/jouell3/KatalistSeek/tests/test_rhea_query.py": {
-    "mtime": 1783522023.5299625,
-    "ast_hash": "42d1f7b64f78f6ad0b8d67ace249ea34",
-    "semantic_hash": "42d1f7b64f78f6ad0b8d67ace249ea34"
+    "mtime": 1783597987.4732556,
+    "ast_hash": "46de88f3747042eedf04ae2892500a35",
+    "semantic_hash": "46de88f3747042eedf04ae2892500a35"
   },
   "/Users/jimmy/Documents/jouell3/KatalistSeek/tests/test_serialize.py": {
-    "mtime": 1783542781.546144,
-    "ast_hash": "cc7376bcaac8a413e055d4a82af37b41",
-    "semantic_hash": "cc7376bcaac8a413e055d4a82af37b41"
+    "mtime": 1783635114.0358424,
+    "ast_hash": "6895b566aff349b18699e88093086f4e",
+    "semantic_hash": "6895b566aff349b18699e88093086f4e"
   },
   "/Users/jimmy/Documents/jouell3/KatalistSeek/tests/test_ui.py": {
-    "mtime": 1783572753.3395057,
-    "ast_hash": "f61a021c896d57ae635ba5d08a8cf019",
-    "semantic_hash": "f61a021c896d57ae635ba5d08a8cf019"
+    "mtime": 1783609987.2767847,
+    "ast_hash": "6a7983431be30c61edae3790a2bbc24a",
+    "semantic_hash": "6a7983431be30c61edae3790a2bbc24a"
   },
   "/Users/jimmy/Documents/jouell3/KatalistSeek/tests/test_uniprot.py": {
     "mtime": 1783509030.367524,
@@ -260,7 +260,7 @@
     "semantic_hash": "0405b7e1f95607c556757c5eb569c523"
   },
   "/Users/jimmy/Documents/jouell3/KatalistSeek/CLAUDE.md": {
-    "mtime": 1783573986.0101447,
+    "mtime": 1783748735.9843354,
     "ast_hash": "a8d77d2ac5efdfb9fbaa831f12f72a12",
     "semantic_hash": "a8d77d2ac5efdfb9fbaa831f12f72a12"
   },
@@ -270,14 +270,14 @@
     "semantic_hash": "912bacd575073e5a8b1214dbaeed3a65"
   },
   "/Users/jimmy/Documents/jouell3/KatalistSeek/rxn-spike-naringenin.png": {
-    "mtime": 1783492175.5533042,
+    "mtime": 1783748735.9904265,
     "ast_hash": "a019c105b14f42864b109a79912967ae",
     "semantic_hash": "a019c105b14f42864b109a79912967ae"
   },
   "/Users/jimmy/Documents/jouell3/KatalistSeek/katalistseek/chem.py": {
-    "mtime": 1783572753.3363411,
-    "ast_hash": "326aed7162d4d8907d026ac69e9eb268",
-    "semantic_hash": "326aed7162d4d8907d026ac69e9eb268"
+    "mtime": 1783748735.9872587,
+    "ast_hash": "a6dd7e3f3ed383c8e01732529cc81f28",
+    "semantic_hash": "a6dd7e3f3ed383c8e01732529cc81f28"
   },
   "/Users/jimmy/Documents/jouell3/KatalistSeek/katalistseek/clients/alphafold.py": {
     "mtime": 1783509030.3641949,
@@ -290,29 +290,29 @@
     "semantic_hash": "653837b08d44be39f776230f6ab981f6"
   },
   "/Users/jimmy/Documents/jouell3/KatalistSeek/katalistseek/core/analogues.py": {
-    "mtime": 1783534518.1093621,
-    "ast_hash": "a1228b64bff7dae9f40af17ac2a07156",
-    "semantic_hash": "a1228b64bff7dae9f40af17ac2a07156"
+    "mtime": 1783748735.9876454,
+    "ast_hash": "f6cdb51618560f462484c0056c5c8106",
+    "semantic_hash": "f6cdb51618560f462484c0056c5c8106"
   },
   "/Users/jimmy/Documents/jouell3/KatalistSeek/katalistseek/core/pocket.py": {
-    "mtime": 1783533996.2856574,
-    "ast_hash": "8fb8d67ae69ef1cabf4838570ec4336d",
-    "semantic_hash": "8fb8d67ae69ef1cabf4838570ec4336d"
+    "mtime": 1783789318.5102577,
+    "ast_hash": "4d0a3109259dc82ccb100835a3775cc6",
+    "semantic_hash": "4d0a3109259dc82ccb100835a3775cc6"
   },
   "/Users/jimmy/Documents/jouell3/KatalistSeek/katalistseek/core/relevance.py": {
-    "mtime": 1783542781.5435612,
-    "ast_hash": "0426ba6e293ddc007e8cf796accda100",
-    "semantic_hash": "0426ba6e293ddc007e8cf796accda100"
+    "mtime": 1783748735.9885921,
+    "ast_hash": "cf2adf84db6eced4d1f07aea8021faf5",
+    "semantic_hash": "cf2adf84db6eced4d1f07aea8021faf5"
   },
   "/Users/jimmy/Documents/jouell3/KatalistSeek/katalistseek/model.py": {
-    "mtime": 1783572753.3373108,
-    "ast_hash": "15b330c2f88ca02a45b61446493650fb",
-    "semantic_hash": "15b330c2f88ca02a45b61446493650fb"
+    "mtime": 1783789318.5106075,
+    "ast_hash": "439d98cfd30bddd7477ff1f404702034",
+    "semantic_hash": "439d98cfd30bddd7477ff1f404702034"
   },
   "/Users/jimmy/Documents/jouell3/KatalistSeek/katalistseek/ui_jobs.py": {
-    "mtime": 1783527716.3718953,
-    "ast_hash": "5846c099dda0a300fb99268077d27d9a",
-    "semantic_hash": "5846c099dda0a300fb99268077d27d9a"
+    "mtime": 1783609987.275837,
+    "ast_hash": "a29235b79c8d8589fc5dd565c13bad96",
+    "semantic_hash": "a29235b79c8d8589fc5dd565c13bad96"
   },
   "/Users/jimmy/Documents/jouell3/KatalistSeek/katalistseek/views/__init__.py": {
     "mtime": 1783527716.3719282,
@@ -320,29 +320,29 @@
     "semantic_hash": "d41d8cd98f00b204e9800998ecf8427e"
   },
   "/Users/jimmy/Documents/jouell3/KatalistSeek/katalistseek/views/header.py": {
-    "mtime": 1783572753.3381326,
-    "ast_hash": "05e7fbe9f644abe88cc277df2709c984",
-    "semantic_hash": "05e7fbe9f644abe88cc277df2709c984"
+    "mtime": 1783762307.9479933,
+    "ast_hash": "2e6a0901ba3aa04d7226c2da6702ee66",
+    "semantic_hash": "2e6a0901ba3aa04d7226c2da6702ee66"
   },
   "/Users/jimmy/Documents/jouell3/KatalistSeek/katalistseek/views/homologues.py": {
-    "mtime": 1783527716.372683,
-    "ast_hash": "b2b5ddf4b6e8fc794d372307262a5f39",
-    "semantic_hash": "b2b5ddf4b6e8fc794d372307262a5f39"
+    "mtime": 1783762307.9481757,
+    "ast_hash": "3802ff9a5e6aa0b0a708c6ef840f09b6",
+    "semantic_hash": "3802ff9a5e6aa0b0a708c6ef840f09b6"
   },
   "/Users/jimmy/Documents/jouell3/KatalistSeek/katalistseek/views/mode1.py": {
-    "mtime": 1783542781.5446956,
-    "ast_hash": "85e5c69aa81c9bce0d1754cd70cb858b",
-    "semantic_hash": "85e5c69aa81c9bce0d1754cd70cb858b"
+    "mtime": 1783762307.9484189,
+    "ast_hash": "b34ebedbb6d0d11510f666c3df082106",
+    "semantic_hash": "b34ebedbb6d0d11510f666c3df082106"
   },
   "/Users/jimmy/Documents/jouell3/KatalistSeek/katalistseek/views/pocket.py": {
-    "mtime": 1783533996.2861805,
-    "ast_hash": "e273f71fb107670bf872400599e262b8",
-    "semantic_hash": "e273f71fb107670bf872400599e262b8"
+    "mtime": 1783787168.3417532,
+    "ast_hash": "e324b9c56c14b0be9186240fc5cdf52d",
+    "semantic_hash": "e324b9c56c14b0be9186240fc5cdf52d"
   },
   "/Users/jimmy/Documents/jouell3/KatalistSeek/katalistseek/workers.py": {
-    "mtime": 1783580615.1146412,
-    "ast_hash": "5684b65cbf7cdd9fd4591626c625c951",
-    "semantic_hash": "5684b65cbf7cdd9fd4591626c625c951"
+    "mtime": 1783755301.2821434,
+    "ast_hash": "5c6bb9b092418542df44ea90e80cedc7",
+    "semantic_hash": "5c6bb9b092418542df44ea90e80cedc7"
   },
   "/Users/jimmy/Documents/jouell3/KatalistSeek/tests/fixtures/coconut_record.json": {
     "mtime": 1783522023.5283346,
@@ -380,9 +380,9 @@
     "semantic_hash": "ed74a38bb6213c3e30c51cfcafb4d388"
   },
   "/Users/jimmy/Documents/jouell3/KatalistSeek/tests/test_chem.py": {
-    "mtime": 1783572753.3385015,
-    "ast_hash": "58960a2480dcd68d17365a0ddfbf0d98",
-    "semantic_hash": "58960a2480dcd68d17365a0ddfbf0d98"
+    "mtime": 1783748736.0593894,
+    "ast_hash": "5106b43bd6e50b1db8e3b5e48dc6e4d0",
+    "semantic_hash": "5106b43bd6e50b1db8e3b5e48dc6e4d0"
   },
   "/Users/jimmy/Documents/jouell3/KatalistSeek/tests/test_cli_rank.py": {
     "mtime": 1783542781.545092,
@@ -390,9 +390,9 @@
     "semantic_hash": "9f7626a5b2c30f68f5788d3eeacc378c"
   },
   "/Users/jimmy/Documents/jouell3/KatalistSeek/tests/test_model.py": {
-    "mtime": 1783572753.3393238,
-    "ast_hash": "be3e06f2313199f4244d310a8e1b97c2",
-    "semantic_hash": "be3e06f2313199f4244d310a8e1b97c2"
+    "mtime": 1783750122.0329802,
+    "ast_hash": "e887d56e930b8df4a7dfc01da4b4afef",
+    "semantic_hash": "e887d56e930b8df4a7dfc01da4b4afef"
   },
   "/Users/jimmy/Documents/jouell3/KatalistSeek/tests/test_pocket.py": {
     "mtime": 1783533996.2865093,
@@ -420,9 +420,9 @@
     "semantic_hash": "46c0c8a47abde05b83ca5cfa4cb2dc86"
   },
   "/Users/jimmy/Documents/jouell3/KatalistSeek/tests/test_workers.py": {
-    "mtime": 1783580615.1152625,
-    "ast_hash": "fcd8ebbdfcddd4742a1ff80fbdb13b57",
-    "semantic_hash": "fcd8ebbdfcddd4742a1ff80fbdb13b57"
+    "mtime": 1783748736.0607295,
+    "ast_hash": "aeb0d6748edbea96810f1e2ee82147f3",
+    "semantic_hash": "aeb0d6748edbea96810f1e2ee82147f3"
   },
   "/Users/jimmy/Documents/jouell3/KatalistSeek/.superpowers/sdd/fix-model-tuning-report.md": {
     "mtime": 1783518204.0107327,
@@ -435,28 +435,663 @@
     "semantic_hash": "9ca23a6734fce0207850c411033cf93c"
   },
   "/Users/jimmy/Documents/jouell3/KatalistSeek/katalistseek/core/discovery.py": {
-    "mtime": 1783580615.1141405,
-    "ast_hash": "0c98cfe14086b213025e5befb3a16fad",
-    "semantic_hash": "0c98cfe14086b213025e5befb3a16fad"
+    "mtime": 1783789318.5098877,
+    "ast_hash": "8e4f1181bea57febe48c7d584bbc6729",
+    "semantic_hash": "8e4f1181bea57febe48c7d584bbc6729"
   },
   "/Users/jimmy/Documents/jouell3/KatalistSeek/katalistseek/views/discovery.py": {
-    "mtime": 1783580615.1144052,
-    "ast_hash": "a94b9b0f24667245055d5e26dae54d74",
-    "semantic_hash": "a94b9b0f24667245055d5e26dae54d74"
+    "mtime": 1783789318.5114353,
+    "ast_hash": "ac8ea9a4b118d7f84cf2834bcc499cf9",
+    "semantic_hash": "ac8ea9a4b118d7f84cf2834bcc499cf9"
   },
   "/Users/jimmy/Documents/jouell3/KatalistSeek/tests/test_cli_discover.py": {
-    "mtime": 1783572753.3386793,
-    "ast_hash": "22d88af7748048544f16279b8d405322",
-    "semantic_hash": "22d88af7748048544f16279b8d405322"
+    "mtime": 1783665710.4526649,
+    "ast_hash": "1fe3bed1488704425d8e790841304f88",
+    "semantic_hash": "1fe3bed1488704425d8e790841304f88"
   },
   "/Users/jimmy/Documents/jouell3/KatalistSeek/tests/test_discovery.py": {
-    "mtime": 1783580615.1148791,
-    "ast_hash": "9a583a7bbd38e1b017f465ec59f1f107",
-    "semantic_hash": "9a583a7bbd38e1b017f465ec59f1f107"
+    "mtime": 1783755382.9735112,
+    "ast_hash": "e7cc67cba3ec5c24a630b4d5c54f4b39",
+    "semantic_hash": "e7cc67cba3ec5c24a630b4d5c54f4b39"
   },
   "/Users/jimmy/Documents/jouell3/KatalistSeek/tests/test_discovery_eval.py": {
-    "mtime": 1783580615.1150665,
-    "ast_hash": "cb113bf73124e54ccec39805977e897d",
-    "semantic_hash": "cb113bf73124e54ccec39805977e897d"
+    "mtime": 1783748736.0599465,
+    "ast_hash": "06639ff94ff0671ff46d9ae1933211fd",
+    "semantic_hash": "06639ff94ff0671ff46d9ae1933211fd"
+  },
+  "/Users/jimmy/Documents/jouell3/KatalistSeek/katalistseek/benchmark/__init__.py": {
+    "mtime": 1783671338.9758415,
+    "ast_hash": "05b302dab448461e2d39061a2b21cb18",
+    "semantic_hash": "05b302dab448461e2d39061a2b21cb18"
+  },
+  "/Users/jimmy/Documents/jouell3/KatalistSeek/katalistseek/benchmark/__main__.py": {
+    "mtime": 1783748735.9858074,
+    "ast_hash": "97722ba8b0ebf22d5beef84c74ab6894",
+    "semantic_hash": "97722ba8b0ebf22d5beef84c74ab6894"
+  },
+  "/Users/jimmy/Documents/jouell3/KatalistSeek/katalistseek/benchmark/cassette.py": {
+    "mtime": 1783748735.9862494,
+    "ast_hash": "d4b06b0e28d1fd3a4be7264782d575b6",
+    "semantic_hash": "d4b06b0e28d1fd3a4be7264782d575b6"
+  },
+  "/Users/jimmy/Documents/jouell3/KatalistSeek/katalistseek/benchmark/corpus.py": {
+    "mtime": 1783748735.9865608,
+    "ast_hash": "4aa0f443626923997a5589a8d517a1ed",
+    "semantic_hash": "4aa0f443626923997a5589a8d517a1ed"
+  },
+  "/Users/jimmy/Documents/jouell3/KatalistSeek/katalistseek/benchmark/runner.py": {
+    "mtime": 1783748735.986891,
+    "ast_hash": "d355ed4d3883dfdf3370a94ee972fe55",
+    "semantic_hash": "d355ed4d3883dfdf3370a94ee972fe55"
+  },
+  "/Users/jimmy/Documents/jouell3/KatalistSeek/katalistseek/benchmark/scorecard.py": {
+    "mtime": 1783671338.9762573,
+    "ast_hash": "e184cd84b5061420dc1947d2eb727aeb",
+    "semantic_hash": "e184cd84b5061420dc1947d2eb727aeb"
+  },
+  "/Users/jimmy/Documents/jouell3/KatalistSeek/katalistseek/clients/rhea_index.py": {
+    "mtime": 1783635114.032688,
+    "ast_hash": "19d23eb3a90c427500a4c782bc0180ed",
+    "semantic_hash": "19d23eb3a90c427500a4c782bc0180ed"
+  },
+  "/Users/jimmy/Documents/jouell3/KatalistSeek/katalistseek/guide.py": {
+    "mtime": 1783762307.9473405,
+    "ast_hash": "91e20dfda4413b03b85850fc4b9560bf",
+    "semantic_hash": "91e20dfda4413b03b85850fc4b9560bf"
+  },
+  "/Users/jimmy/Documents/jouell3/KatalistSeek/katalistseek/views/_guide_widgets.py": {
+    "mtime": 1783762307.9474416,
+    "ast_hash": "6124329d6506e807040b3a28e8417c47",
+    "semantic_hash": "6124329d6506e807040b3a28e8417c47"
+  },
+  "/Users/jimmy/Documents/jouell3/KatalistSeek/katalistseek/views/start.py": {
+    "mtime": 1783762307.9488065,
+    "ast_hash": "0984d1eec8f364115fadbe861df62adf",
+    "semantic_hash": "0984d1eec8f364115fadbe861df62adf"
+  },
+  "/Users/jimmy/Documents/jouell3/KatalistSeek/tests/corpus/cards/D-glucose.cassette.json": {
+    "mtime": 1783748736.0026917,
+    "ast_hash": "855329eb3a2ca4122a275fcfefff686d",
+    "semantic_hash": "855329eb3a2ca4122a275fcfefff686d"
+  },
+  "/Users/jimmy/Documents/jouell3/KatalistSeek/tests/corpus/cards/L-aspartate.cassette.json": {
+    "mtime": 1783748736.014253,
+    "ast_hash": "f4889956865dbc13dbacd178d4baed24",
+    "semantic_hash": "f4889956865dbc13dbacd178d4baed24"
+  },
+  "/Users/jimmy/Documents/jouell3/KatalistSeek/tests/corpus/cards/L-threonine.cassette.json": {
+    "mtime": 1783748736.0218363,
+    "ast_hash": "cf0016e0677d0e07155cae021d2448df",
+    "semantic_hash": "cf0016e0677d0e07155cae021d2448df"
+  },
+  "/Users/jimmy/Documents/jouell3/KatalistSeek/tests/corpus/cards/capsaicin.cassette.json": {
+    "mtime": 1783721193.4843268,
+    "ast_hash": "33acb2f45b86b0688394658e11e8c065",
+    "semantic_hash": "33acb2f45b86b0688394658e11e8c065"
+  },
+  "/Users/jimmy/Documents/jouell3/KatalistSeek/tests/corpus/cards/curcumin.cassette.json": {
+    "mtime": 1783721193.4126854,
+    "ast_hash": "93b01f2ee21343369edd900522e8725e",
+    "semantic_hash": "93b01f2ee21343369edd900522e8725e"
+  },
+  "/Users/jimmy/Documents/jouell3/KatalistSeek/tests/corpus/cards/ethyl 4-oxocyclohexanecarboxylate.cassette.json": {
+    "mtime": 1783721193.4960368,
+    "ast_hash": "c4022bc84f43ec393a81e92b0941f294",
+    "semantic_hash": "c4022bc84f43ec393a81e92b0941f294"
+  },
+  "/Users/jimmy/Documents/jouell3/KatalistSeek/tests/corpus/cards/ferulic acid.cassette.json": {
+    "mtime": 1783721192.9905589,
+    "ast_hash": "9b71ab299fc361b5a533ce8682225dfc",
+    "semantic_hash": "9b71ab299fc361b5a533ce8682225dfc"
+  },
+  "/Users/jimmy/Documents/jouell3/KatalistSeek/tests/corpus/cards/lactose.cassette.json": {
+    "mtime": 1783748736.0324779,
+    "ast_hash": "078daa2276b421be6b6e595fb3a3554a",
+    "semantic_hash": "078daa2276b421be6b6e595fb3a3554a"
+  },
+  "/Users/jimmy/Documents/jouell3/KatalistSeek/tests/corpus/cards/pinocembrin.cassette.json": {
+    "mtime": 1783748736.0443835,
+    "ast_hash": "3e84d392826edbce54f3543b33a4fd44",
+    "semantic_hash": "3e84d392826edbce54f3543b33a4fd44"
+  },
+  "/Users/jimmy/Documents/jouell3/KatalistSeek/tests/corpus/cards/salicylic acid.cassette.json": {
+    "mtime": 1783721192.8107247,
+    "ast_hash": "e1f9638f8e28c24497b7d312fe038352",
+    "semantic_hash": "e1f9638f8e28c24497b7d312fe038352"
+  },
+  "/Users/jimmy/Documents/jouell3/KatalistSeek/tests/corpus/cards/umbelliferone.cassette.json": {
+    "mtime": 1783748736.0556386,
+    "ast_hash": "cc56a11ee1c71fe65644c63343829a67",
+    "semantic_hash": "cc56a11ee1c71fe65644c63343829a67"
+  },
+  "/Users/jimmy/Documents/jouell3/KatalistSeek/tests/corpus/cards/vanillin.cassette.json": {
+    "mtime": 1783721192.9235244,
+    "ast_hash": "7a3c4c0ef0c2639c5f584f62419c91c6",
+    "semantic_hash": "7a3c4c0ef0c2639c5f584f62419c91c6"
+  },
+  "/Users/jimmy/Documents/jouell3/KatalistSeek/tests/corpus/corpus.json": {
+    "mtime": 1783671339.0077555,
+    "ast_hash": "ae984e970b97f387c386c41869d48ff3",
+    "semantic_hash": "ae984e970b97f387c386c41869d48ff3"
+  },
+  "/Users/jimmy/Documents/jouell3/KatalistSeek/tests/corpus/test_corpus_regression.py": {
+    "mtime": 1783671339.0078247,
+    "ast_hash": "a88bdaa80524b1dd193cd11871973e55",
+    "semantic_hash": "a88bdaa80524b1dd193cd11871973e55"
+  },
+  "/Users/jimmy/Documents/jouell3/KatalistSeek/tests/test_benchmark_cassette.py": {
+    "mtime": 1783748736.0578806,
+    "ast_hash": "b4b4fb31624a1504d7eba237cc30acff",
+    "semantic_hash": "b4b4fb31624a1504d7eba237cc30acff"
+  },
+  "/Users/jimmy/Documents/jouell3/KatalistSeek/tests/test_benchmark_corpus.py": {
+    "mtime": 1783671339.0079799,
+    "ast_hash": "26a27e76216e49fac327721533639b84",
+    "semantic_hash": "26a27e76216e49fac327721533639b84"
+  },
+  "/Users/jimmy/Documents/jouell3/KatalistSeek/tests/test_benchmark_main.py": {
+    "mtime": 1783748736.0588498,
+    "ast_hash": "ffbb79581b5c935b574bdf71d3aefbb5",
+    "semantic_hash": "ffbb79581b5c935b574bdf71d3aefbb5"
+  },
+  "/Users/jimmy/Documents/jouell3/KatalistSeek/tests/test_benchmark_runner.py": {
+    "mtime": 1783748736.05912,
+    "ast_hash": "898519442beee07bd180c9e0ad6ea7d8",
+    "semantic_hash": "898519442beee07bd180c9e0ad6ea7d8"
+  },
+  "/Users/jimmy/Documents/jouell3/KatalistSeek/tests/test_benchmark_scorecard.py": {
+    "mtime": 1783671339.0082064,
+    "ast_hash": "0e1de2041c5811248f0b52768f82dce2",
+    "semantic_hash": "0e1de2041c5811248f0b52768f82dce2"
+  },
+  "/Users/jimmy/Documents/jouell3/KatalistSeek/tests/test_discovery_ui.py": {
+    "mtime": 1783789318.512191,
+    "ast_hash": "b66b152829f9eacb58afebdf1aae63c2",
+    "semantic_hash": "b66b152829f9eacb58afebdf1aae63c2"
+  },
+  "/Users/jimmy/Documents/jouell3/KatalistSeek/tests/test_guide.py": {
+    "mtime": 1783762307.948991,
+    "ast_hash": "3b7b727f99e2a83984f90bb88bfcc7fd",
+    "semantic_hash": "3b7b727f99e2a83984f90bb88bfcc7fd"
+  },
+  "/Users/jimmy/Documents/jouell3/KatalistSeek/tests/test_rhea_index.py": {
+    "mtime": 1783635114.0355346,
+    "ast_hash": "47654e361ced361228957835e1b1fb7e",
+    "semantic_hash": "47654e361ced361228957835e1b1fb7e"
+  },
+  "/Users/jimmy/Documents/jouell3/KatalistSeek/tests/corpus/scorecard/2026-07-10T12-08-16-pinocembrin-scorecard.md": {
+    "mtime": 1783748736.0569234,
+    "ast_hash": "33c84b78da9460d2780ec3cb94fef9a2",
+    "semantic_hash": "33c84b78da9460d2780ec3cb94fef9a2"
+  },
+  "/Users/jimmy/Documents/jouell3/KatalistSeek/katalistseek/clients/fpocket.py": {
+    "mtime": 1783789318.509556,
+    "ast_hash": "ddcb37511f6042d02054e73e416d0f19",
+    "semantic_hash": "ddcb37511f6042d02054e73e416d0f19"
+  },
+  "/Users/jimmy/Documents/jouell3/KatalistSeek/tests/test_fpocket_client.py": {
+    "mtime": 1783789318.5123904,
+    "ast_hash": "825438995d10df5614a5ceaae01b1edf",
+    "semantic_hash": "825438995d10df5614a5ceaae01b1edf"
+  },
+  "/Users/jimmy/Documents/jouell3/KatalistSeek/tests/test_pocket_geometry_model.py": {
+    "mtime": 1783789318.5125635,
+    "ast_hash": "7d96e3053417130d2c22069db4e32d9e",
+    "semantic_hash": "7d96e3053417130d2c22069db4e32d9e"
+  },
+  "/Users/jimmy/Documents/jouell3/KatalistSeek/tests/test_positive_control.py": {
+    "mtime": 1783789318.5127537,
+    "ast_hash": "b46af46aef33253870a8b58640d6e84f",
+    "semantic_hash": "b46af46aef33253870a8b58640d6e84f"
+  },
+  "/Users/jimmy/Documents/jouell3/KatalistSeek/tests/test_resolve_pocket_geometry.py": {
+    "mtime": 1783789318.5129535,
+    "ast_hash": "c7527297fb6305c9a2c0dd8605c8c919",
+    "semantic_hash": "c7527297fb6305c9a2c0dd8605c8c919"
+  },
+  "/Users/jimmy/Documents/jouell3/KatalistSeek/tests/test_transfer_geometry_wiring.py": {
+    "mtime": 1783789318.5131547,
+    "ast_hash": "bd49d050bbf81726727faabeedea91a4",
+    "semantic_hash": "bd49d050bbf81726727faabeedea91a4"
+  },
+  "/Users/jimmy/Documents/jouell3/KatalistSeek/tests/test_transfer_prompt.py": {
+    "mtime": 1783789318.513307,
+    "ast_hash": "6b93be6ec4a76971e434c48a2f9a7253",
+    "semantic_hash": "6b93be6ec4a76971e434c48a2f9a7253"
+  },
+  "/Users/jimmy/Documents/jouell3/KatalistSeek/tests/fixtures/fpocket_chi_p41088.info.txt": {
+    "mtime": 1783789318.511708,
+    "ast_hash": "1801689ac210ad1aeeaa9e472f76ed60",
+    "semantic_hash": "1801689ac210ad1aeeaa9e472f76ed60"
+  },
+  "katalistseek/__init__.py": {
+    "mtime": 1783451993.160361,
+    "ast_hash": "d41d8cd98f00b204e9800998ecf8427e",
+    "semantic_hash": "d41d8cd98f00b204e9800998ecf8427e"
+  },
+  "katalistseek/benchmark/__init__.py": {
+    "mtime": 1783671338.9758415,
+    "ast_hash": "05b302dab448461e2d39061a2b21cb18",
+    "semantic_hash": "05b302dab448461e2d39061a2b21cb18"
+  },
+  "katalistseek/benchmark/__main__.py": {
+    "mtime": 1783748735.9858074,
+    "ast_hash": "97722ba8b0ebf22d5beef84c74ab6894",
+    "semantic_hash": "97722ba8b0ebf22d5beef84c74ab6894"
+  },
+  "katalistseek/benchmark/cassette.py": {
+    "mtime": 1783748735.9862494,
+    "ast_hash": "d4b06b0e28d1fd3a4be7264782d575b6",
+    "semantic_hash": "d4b06b0e28d1fd3a4be7264782d575b6"
+  },
+  "katalistseek/benchmark/corpus.py": {
+    "mtime": 1783748735.9865608,
+    "ast_hash": "4aa0f443626923997a5589a8d517a1ed",
+    "semantic_hash": "4aa0f443626923997a5589a8d517a1ed"
+  },
+  "katalistseek/benchmark/runner.py": {
+    "mtime": 1783748735.986891,
+    "ast_hash": "d355ed4d3883dfdf3370a94ee972fe55",
+    "semantic_hash": "d355ed4d3883dfdf3370a94ee972fe55"
+  },
+  "katalistseek/benchmark/scorecard.py": {
+    "mtime": 1783671338.9762573,
+    "ast_hash": "e184cd84b5061420dc1947d2eb727aeb",
+    "semantic_hash": "e184cd84b5061420dc1947d2eb727aeb"
+  },
+  "katalistseek/chem.py": {
+    "mtime": 1783748735.9872587,
+    "ast_hash": "a6dd7e3f3ed383c8e01732529cc81f28",
+    "semantic_hash": "a6dd7e3f3ed383c8e01732529cc81f28"
+  },
+  "katalistseek/cli.py": {
+    "mtime": 1783665710.4517725,
+    "ast_hash": "76d786896fe28b9880a8647dbc63a30d",
+    "semantic_hash": "76d786896fe28b9880a8647dbc63a30d"
+  },
+  "katalistseek/clients/__init__.py": {
+    "mtime": 1783451993.1604624,
+    "ast_hash": "d41d8cd98f00b204e9800998ecf8427e",
+    "semantic_hash": "d41d8cd98f00b204e9800998ecf8427e"
+  },
+  "katalistseek/clients/alphafold.py": {
+    "mtime": 1783509030.3641949,
+    "ast_hash": "f39566b52606035a4dcef1feb34774fc",
+    "semantic_hash": "f39566b52606035a4dcef1feb34774fc"
+  },
+  "katalistseek/clients/blast.py": {
+    "mtime": 1783503072.2928982,
+    "ast_hash": "653837b08d44be39f776230f6ab981f6",
+    "semantic_hash": "653837b08d44be39f776230f6ab981f6"
+  },
+  "katalistseek/clients/chebi.py": {
+    "mtime": 1783494238.61482,
+    "ast_hash": "35fc3407ce2ef40ce8f745acad90cd53",
+    "semantic_hash": "35fc3407ce2ef40ce8f745acad90cd53"
+  },
+  "katalistseek/clients/coconut.py": {
+    "mtime": 1783522023.526316,
+    "ast_hash": "641c0afeb717d35c3789948ddcc494cc",
+    "semantic_hash": "641c0afeb717d35c3789948ddcc494cc"
+  },
+  "katalistseek/clients/fpocket.py": {
+    "mtime": 1783789318.509556,
+    "ast_hash": "ddcb37511f6042d02054e73e416d0f19",
+    "semantic_hash": "ddcb37511f6042d02054e73e416d0f19"
+  },
+  "katalistseek/clients/pubchem.py": {
+    "mtime": 1783458778.5768626,
+    "ast_hash": "9023810b48ef834e1717bec5bbd08159",
+    "semantic_hash": "9023810b48ef834e1717bec5bbd08159"
+  },
+  "katalistseek/clients/rhea.py": {
+    "mtime": 1783597987.4724305,
+    "ast_hash": "42526db268922bb61c36b8d01803a33a",
+    "semantic_hash": "42526db268922bb61c36b8d01803a33a"
+  },
+  "katalistseek/clients/rhea_index.py": {
+    "mtime": 1783635114.032688,
+    "ast_hash": "19d23eb3a90c427500a4c782bc0180ed",
+    "semantic_hash": "19d23eb3a90c427500a4c782bc0180ed"
+  },
+  "katalistseek/clients/uniprot.py": {
+    "mtime": 1783509030.365705,
+    "ast_hash": "6fc6788d3b0b3958a59b485e0ca8efef",
+    "semantic_hash": "6fc6788d3b0b3958a59b485e0ca8efef"
+  },
+  "katalistseek/core/__init__.py": {
+    "mtime": 1783451993.160535,
+    "ast_hash": "d41d8cd98f00b204e9800998ecf8427e",
+    "semantic_hash": "d41d8cd98f00b204e9800998ecf8427e"
+  },
+  "katalistseek/core/analogues.py": {
+    "mtime": 1783748735.9876454,
+    "ast_hash": "f6cdb51618560f462484c0056c5c8106",
+    "semantic_hash": "f6cdb51618560f462484c0056c5c8106"
+  },
+  "katalistseek/core/discovery.py": {
+    "mtime": 1783789318.5098877,
+    "ast_hash": "8e4f1181bea57febe48c7d584bbc6729",
+    "semantic_hash": "8e4f1181bea57febe48c7d584bbc6729"
+  },
+  "katalistseek/core/modes.py": {
+    "mtime": 1783611064.9248242,
+    "ast_hash": "75d1ca7a60f763ed715eb99ede7b4a37",
+    "semantic_hash": "75d1ca7a60f763ed715eb99ede7b4a37"
+  },
+  "katalistseek/core/pocket.py": {
+    "mtime": 1783789318.5102577,
+    "ast_hash": "4d0a3109259dc82ccb100835a3775cc6",
+    "semantic_hash": "4d0a3109259dc82ccb100835a3775cc6"
+  },
+  "katalistseek/core/relevance.py": {
+    "mtime": 1783748735.9885921,
+    "ast_hash": "cf2adf84db6eced4d1f07aea8021faf5",
+    "semantic_hash": "cf2adf84db6eced4d1f07aea8021faf5"
+  },
+  "katalistseek/depict.py": {
+    "mtime": 1783494238.6149104,
+    "ast_hash": "5a2edc383a2006f967bf978173bbc057",
+    "semantic_hash": "5a2edc383a2006f967bf978173bbc057"
+  },
+  "katalistseek/guide.py": {
+    "mtime": 1783762307.9473405,
+    "ast_hash": "91e20dfda4413b03b85850fc4b9560bf",
+    "semantic_hash": "91e20dfda4413b03b85850fc4b9560bf"
+  },
+  "katalistseek/http.py": {
+    "mtime": 1783458778.5775962,
+    "ast_hash": "b44547310bd30b8fece2b10de8bb2fc6",
+    "semantic_hash": "b44547310bd30b8fece2b10de8bb2fc6"
+  },
+  "katalistseek/model.py": {
+    "mtime": 1783789318.5106075,
+    "ast_hash": "439d98cfd30bddd7477ff1f404702034",
+    "semantic_hash": "439d98cfd30bddd7477ff1f404702034"
+  },
+  "katalistseek/provenance.py": {
+    "mtime": 1783493877.349677,
+    "ast_hash": "970e1c1f05903dd28ea601a6e0ec2fce",
+    "semantic_hash": "970e1c1f05903dd28ea601a6e0ec2fce"
+  },
+  "katalistseek/serialize.py": {
+    "mtime": 1783789318.5109084,
+    "ast_hash": "c7a36e18226dd5dfb4929f149e3bddc0",
+    "semantic_hash": "c7a36e18226dd5dfb4929f149e3bddc0"
+  },
+  "katalistseek/ui.py": {
+    "mtime": 1783789318.511158,
+    "ast_hash": "833d4772c261eff2f802afcd454ecc81",
+    "semantic_hash": "833d4772c261eff2f802afcd454ecc81"
+  },
+  "katalistseek/ui_jobs.py": {
+    "mtime": 1783609987.275837,
+    "ast_hash": "a29235b79c8d8589fc5dd565c13bad96",
+    "semantic_hash": "a29235b79c8d8589fc5dd565c13bad96"
+  },
+  "katalistseek/views/__init__.py": {
+    "mtime": 1783527716.3719282,
+    "ast_hash": "d41d8cd98f00b204e9800998ecf8427e",
+    "semantic_hash": "d41d8cd98f00b204e9800998ecf8427e"
+  },
+  "katalistseek/views/_guide_widgets.py": {
+    "mtime": 1783762307.9474416,
+    "ast_hash": "6124329d6506e807040b3a28e8417c47",
+    "semantic_hash": "6124329d6506e807040b3a28e8417c47"
+  },
+  "katalistseek/views/discovery.py": {
+    "mtime": 1783789318.5114353,
+    "ast_hash": "ac8ea9a4b118d7f84cf2834bcc499cf9",
+    "semantic_hash": "ac8ea9a4b118d7f84cf2834bcc499cf9"
+  },
+  "katalistseek/views/header.py": {
+    "mtime": 1783762307.9479933,
+    "ast_hash": "2e6a0901ba3aa04d7226c2da6702ee66",
+    "semantic_hash": "2e6a0901ba3aa04d7226c2da6702ee66"
+  },
+  "katalistseek/views/homologues.py": {
+    "mtime": 1783762307.9481757,
+    "ast_hash": "3802ff9a5e6aa0b0a708c6ef840f09b6",
+    "semantic_hash": "3802ff9a5e6aa0b0a708c6ef840f09b6"
+  },
+  "katalistseek/views/mode1.py": {
+    "mtime": 1783762307.9484189,
+    "ast_hash": "b34ebedbb6d0d11510f666c3df082106",
+    "semantic_hash": "b34ebedbb6d0d11510f666c3df082106"
+  },
+  "katalistseek/views/pocket.py": {
+    "mtime": 1783787168.3417532,
+    "ast_hash": "e324b9c56c14b0be9186240fc5cdf52d",
+    "semantic_hash": "e324b9c56c14b0be9186240fc5cdf52d"
+  },
+  "katalistseek/views/start.py": {
+    "mtime": 1783762307.9488065,
+    "ast_hash": "0984d1eec8f364115fadbe861df62adf",
+    "semantic_hash": "0984d1eec8f364115fadbe861df62adf"
+  },
+  "katalistseek/workers.py": {
+    "mtime": 1783755301.2821434,
+    "ast_hash": "5c6bb9b092418542df44ea90e80cedc7",
+    "semantic_hash": "5c6bb9b092418542df44ea90e80cedc7"
+  },
+  "tests/__init__.py": {
+    "mtime": 1783451993.16069,
+    "ast_hash": "d41d8cd98f00b204e9800998ecf8427e",
+    "semantic_hash": "d41d8cd98f00b204e9800998ecf8427e"
+  },
+  "tests/corpus/test_corpus_regression.py": {
+    "mtime": 1783671339.0078247,
+    "ast_hash": "a88bdaa80524b1dd193cd11871973e55",
+    "semantic_hash": "a88bdaa80524b1dd193cd11871973e55"
+  },
+  "tests/test_alphafold.py": {
+    "mtime": 1783509030.3668728,
+    "ast_hash": "b4af82fa3d5ab7f104228ff26f822e61",
+    "semantic_hash": "b4af82fa3d5ab7f104228ff26f822e61"
+  },
+  "tests/test_alphafold_live.py": {
+    "mtime": 1783509030.3669782,
+    "ast_hash": "5ea4801bb99c81e98b73eeb7a4caab02",
+    "semantic_hash": "5ea4801bb99c81e98b73eeb7a4caab02"
+  },
+  "tests/test_analogues.py": {
+    "mtime": 1783534518.1095746,
+    "ast_hash": "209e36fff0d170d440b25d925becf82b",
+    "semantic_hash": "209e36fff0d170d440b25d925becf82b"
+  },
+  "tests/test_benchmark_cassette.py": {
+    "mtime": 1783748736.0578806,
+    "ast_hash": "b4b4fb31624a1504d7eba237cc30acff",
+    "semantic_hash": "b4b4fb31624a1504d7eba237cc30acff"
+  },
+  "tests/test_benchmark_corpus.py": {
+    "mtime": 1783671339.0079799,
+    "ast_hash": "26a27e76216e49fac327721533639b84",
+    "semantic_hash": "26a27e76216e49fac327721533639b84"
+  },
+  "tests/test_benchmark_main.py": {
+    "mtime": 1783748736.0588498,
+    "ast_hash": "ffbb79581b5c935b574bdf71d3aefbb5",
+    "semantic_hash": "ffbb79581b5c935b574bdf71d3aefbb5"
+  },
+  "tests/test_benchmark_runner.py": {
+    "mtime": 1783748736.05912,
+    "ast_hash": "898519442beee07bd180c9e0ad6ea7d8",
+    "semantic_hash": "898519442beee07bd180c9e0ad6ea7d8"
+  },
+  "tests/test_benchmark_scorecard.py": {
+    "mtime": 1783671339.0082064,
+    "ast_hash": "0e1de2041c5811248f0b52768f82dce2",
+    "semantic_hash": "0e1de2041c5811248f0b52768f82dce2"
+  },
+  "tests/test_blast.py": {
+    "mtime": 1783503072.2937045,
+    "ast_hash": "ed74a38bb6213c3e30c51cfcafb4d388",
+    "semantic_hash": "ed74a38bb6213c3e30c51cfcafb4d388"
+  },
+  "tests/test_chebi.py": {
+    "mtime": 1783494238.61499,
+    "ast_hash": "9677150f86fcb08c6c26bd3162f119b2",
+    "semantic_hash": "9677150f86fcb08c6c26bd3162f119b2"
+  },
+  "tests/test_chem.py": {
+    "mtime": 1783748736.0593894,
+    "ast_hash": "5106b43bd6e50b1db8e3b5e48dc6e4d0",
+    "semantic_hash": "5106b43bd6e50b1db8e3b5e48dc6e4d0"
+  },
+  "tests/test_cli_discover.py": {
+    "mtime": 1783665710.4526649,
+    "ast_hash": "1fe3bed1488704425d8e790841304f88",
+    "semantic_hash": "1fe3bed1488704425d8e790841304f88"
+  },
+  "tests/test_cli_rank.py": {
+    "mtime": 1783542781.545092,
+    "ast_hash": "9f7626a5b2c30f68f5788d3eeacc378c",
+    "semantic_hash": "9f7626a5b2c30f68f5788d3eeacc378c"
+  },
+  "tests/test_coconut.py": {
+    "mtime": 1783522023.529312,
+    "ast_hash": "7eef3c3d12c3e3844d2ffea07a77fa26",
+    "semantic_hash": "7eef3c3d12c3e3844d2ffea07a77fa26"
+  },
+  "tests/test_depict.py": {
+    "mtime": 1783493877.3508215,
+    "ast_hash": "b0c755df806e95966dc60c47b15f8a62",
+    "semantic_hash": "b0c755df806e95966dc60c47b15f8a62"
+  },
+  "tests/test_discovery.py": {
+    "mtime": 1783755382.9735112,
+    "ast_hash": "e7cc67cba3ec5c24a630b4d5c54f4b39",
+    "semantic_hash": "e7cc67cba3ec5c24a630b4d5c54f4b39"
+  },
+  "tests/test_discovery_eval.py": {
+    "mtime": 1783748736.0599465,
+    "ast_hash": "06639ff94ff0671ff46d9ae1933211fd",
+    "semantic_hash": "06639ff94ff0671ff46d9ae1933211fd"
+  },
+  "tests/test_discovery_ui.py": {
+    "mtime": 1783789318.512191,
+    "ast_hash": "b66b152829f9eacb58afebdf1aae63c2",
+    "semantic_hash": "b66b152829f9eacb58afebdf1aae63c2"
+  },
+  "tests/test_fpocket_client.py": {
+    "mtime": 1783789318.5123904,
+    "ast_hash": "825438995d10df5614a5ceaae01b1edf",
+    "semantic_hash": "825438995d10df5614a5ceaae01b1edf"
+  },
+  "tests/test_guide.py": {
+    "mtime": 1783762307.948991,
+    "ast_hash": "3b7b727f99e2a83984f90bb88bfcc7fd",
+    "semantic_hash": "3b7b727f99e2a83984f90bb88bfcc7fd"
+  },
+  "tests/test_http.py": {
+    "mtime": 1783458778.577877,
+    "ast_hash": "4f4f5175a853a3fb444985c18832f064",
+    "semantic_hash": "4f4f5175a853a3fb444985c18832f064"
+  },
+  "tests/test_mode1.py": {
+    "mtime": 1783611064.9251714,
+    "ast_hash": "92f4c1628ae642f23535b3a5f6c1ca33",
+    "semantic_hash": "92f4c1628ae642f23535b3a5f6c1ca33"
+  },
+  "tests/test_model.py": {
+    "mtime": 1783750122.0329802,
+    "ast_hash": "e887d56e930b8df4a7dfc01da4b4afef",
+    "semantic_hash": "e887d56e930b8df4a7dfc01da4b4afef"
+  },
+  "tests/test_pocket.py": {
+    "mtime": 1783533996.2865093,
+    "ast_hash": "4f8ec3886d8a5af9848eb441d5bb63d0",
+    "semantic_hash": "4f8ec3886d8a5af9848eb441d5bb63d0"
+  },
+  "tests/test_pocket_geometry_model.py": {
+    "mtime": 1783789318.5125635,
+    "ast_hash": "7d96e3053417130d2c22069db4e32d9e",
+    "semantic_hash": "7d96e3053417130d2c22069db4e32d9e"
+  },
+  "tests/test_positive_control.py": {
+    "mtime": 1783789318.5127537,
+    "ast_hash": "b46af46aef33253870a8b58640d6e84f",
+    "semantic_hash": "b46af46aef33253870a8b58640d6e84f"
+  },
+  "tests/test_provenance.py": {
+    "mtime": 1783458778.5781243,
+    "ast_hash": "8fc3f7376879cb0adcf3b03adaf2a4a9",
+    "semantic_hash": "8fc3f7376879cb0adcf3b03adaf2a4a9"
+  },
+  "tests/test_pubchem.py": {
+    "mtime": 1783458778.5782893,
+    "ast_hash": "1abb38c0aab4a541aef0ba49c497853c",
+    "semantic_hash": "1abb38c0aab4a541aef0ba49c497853c"
+  },
+  "tests/test_relevance.py": {
+    "mtime": 1783542781.545712,
+    "ast_hash": "76cc239f0bcfa729a3c8285519b86d31",
+    "semantic_hash": "76cc239f0bcfa729a3c8285519b86d31"
+  },
+  "tests/test_relevance_eval.py": {
+    "mtime": 1783542781.5458894,
+    "ast_hash": "bcf63ed162713af87a40001c1c79d7f5",
+    "semantic_hash": "bcf63ed162713af87a40001c1c79d7f5"
+  },
+  "tests/test_resolve_pocket_geometry.py": {
+    "mtime": 1783789318.5129535,
+    "ast_hash": "c7527297fb6305c9a2c0dd8605c8c919",
+    "semantic_hash": "c7527297fb6305c9a2c0dd8605c8c919"
+  },
+  "tests/test_rhea_chebi.py": {
+    "mtime": 1783458778.578373,
+    "ast_hash": "c260c1b3be74f841c7c686a8f2fedd30",
+    "semantic_hash": "c260c1b3be74f841c7c686a8f2fedd30"
+  },
+  "tests/test_rhea_index.py": {
+    "mtime": 1783635114.0355346,
+    "ast_hash": "47654e361ced361228957835e1b1fb7e",
+    "semantic_hash": "47654e361ced361228957835e1b1fb7e"
+  },
+  "tests/test_rhea_query.py": {
+    "mtime": 1783597987.4732556,
+    "ast_hash": "46de88f3747042eedf04ae2892500a35",
+    "semantic_hash": "46de88f3747042eedf04ae2892500a35"
+  },
+  "tests/test_seed.py": {
+    "mtime": 1783503072.2939923,
+    "ast_hash": "343b377d939d4a050283bd8f236ab6b0",
+    "semantic_hash": "343b377d939d4a050283bd8f236ab6b0"
+  },
+  "tests/test_serialize.py": {
+    "mtime": 1783635114.0358424,
+    "ast_hash": "6895b566aff349b18699e88093086f4e",
+    "semantic_hash": "6895b566aff349b18699e88093086f4e"
+  },
+  "tests/test_transfer_geometry_wiring.py": {
+    "mtime": 1783789318.5131547,
+    "ast_hash": "bd49d050bbf81726727faabeedea91a4",
+    "semantic_hash": "bd49d050bbf81726727faabeedea91a4"
+  },
+  "tests/test_transfer_prompt.py": {
+    "mtime": 1783789318.513307,
+    "ast_hash": "6b93be6ec4a76971e434c48a2f9a7253",
+    "semantic_hash": "6b93be6ec4a76971e434c48a2f9a7253"
+  },
+  "tests/test_ui.py": {
+    "mtime": 1783609987.2767847,
+    "ast_hash": "6a7983431be30c61edae3790a2bbc24a",
+    "semantic_hash": "6a7983431be30c61edae3790a2bbc24a"
+  },
+  "tests/test_ui_jobs.py": {
+    "mtime": 1783527716.3734658,
+    "ast_hash": "46c0c8a47abde05b83ca5cfa4cb2dc86",
+    "semantic_hash": "46c0c8a47abde05b83ca5cfa4cb2dc86"
+  },
+  "tests/test_uniprot.py": {
+    "mtime": 1783509030.367524,
+    "ast_hash": "2d8a7ba7d887f98fcd4068958f75897a",
+    "semantic_hash": "2d8a7ba7d887f98fcd4068958f75897a"
+  },
+  "tests/test_workers.py": {
+    "mtime": 1783748736.0607295,
+    "ast_hash": "aeb0d6748edbea96810f1e2ee82147f3",
+    "semantic_hash": "aeb0d6748edbea96810f1e2ee82147f3"
   }
 }
