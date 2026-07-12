@@ -99,3 +99,31 @@ def test_product_row_shows_opinion_button_and_renders_result():
     text = " ".join(el.value for el in at.markdown)
     assert "incompatible" in text and "reaction centre" in text
     assert any("second opinion" in str(b.label).lower() for b in at.button)   # local primary -> cloud offered
+
+
+def test_product_row_shows_pocket_button_and_renders_dossier():
+    def script():
+        import types
+        import streamlit as st
+        from katalistseek import ui_jobs
+        st.session_state["dossier_raw"] = {"smiles": types.SimpleNamespace(value="Oc1ccc(cc1)C1CC(=O)c2c(O)cc(O)cc2O1")}
+        card = st.session_state["_card"]; sid = ui_jobs.session_id()
+        ui_jobs._JOBS[(sid, "discovery_survey")] = {"status": "done", "target": "t",
+            "result": {"target": "t", "section1": [card], "section2": [], "refused": False, "message": "x"},
+            "progress": {"done": 1, "total": 1}, "error": None}
+        rhea = card["product_reactions"][0]["rhea_id"]
+        pkey = f"discovery_pocket::{card['analog_smiles']}::{rhea}"
+        ui_jobs._JOBS[(sid, pkey)] = {"status": "done", "target": "t", "progress": {"done": 1, "total": 1},
+            "error": None, "result": {"ok": True, "feasible": "plausible", "confidence": "high",
+            "rationale": "room for the substituent", "pocket_features": "wide cleft",
+            "substrate_smiles": "CCO", "positive_control": {"fits": True, "rationale": "ok"},
+            "geometry": None, "members": [{"accession": "P41088"}], "protein_name": "CHI", "model": "qwen"}}
+        from katalistseek.views import discovery
+        discovery.render()
+    from tests.test_discovery_ui import _survey_card
+    at = AppTest.from_function(script)
+    at.session_state["_card"] = _survey_card()
+    at = at.run()
+    assert not at.exception
+    text = " ".join(el.value for el in at.markdown)
+    assert "plausible" in text and "room for the substituent" in text

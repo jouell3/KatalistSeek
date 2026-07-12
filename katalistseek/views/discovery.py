@@ -172,6 +172,41 @@ def _product_reaction_row(pr, card, target_smiles):
                     st.rerun()
             else:
                 _render_opinion(cjob.get("result") or {}, cjob.get("status"), pr, "cloud")
+    pkey = f"discovery_pocket::{analog}::{rhea}"
+    pjob = ui_jobs.get_job(pkey)
+    if pjob is None:
+        if st.button("Assess pocket fit", key=f"pk_{pkey}"):
+            ui_jobs.start_job(pkey, rhea, lambda h, a=analog, t=target_smiles, r=pr, b=backend:
+                              workers.discovery_pocket_fit_worker(h, a, t, r, b))
+            st.rerun()
+    else:
+        _render_pocket_fit(pjob.get("result") or {}, pjob.get("status"))
+
+
+def _render_pocket_fit(res, status):
+    if status == "running":
+        st.caption("assessing pocket fit (structure + fpocket)…"); return
+    if not res:
+        return
+    if not res.get("ok"):
+        st.caption(res.get("message", "pocket assessment unavailable")); return
+    label, color = transfer_feasibility_badge(res["feasible"])
+    st.markdown(f"<span style='color:{color};font-weight:600'>pocket fit: {label}</span> · confidence "
+                f"{res.get('confidence')}", unsafe_allow_html=True)
+    pc = res.get("positive_control")
+    if pc is not None:
+        pc_text, pc_color = positive_control_badge({"fits": pc.get("fits")})
+        if pc_text:
+            fit = "fits its own pocket ✓" if pc.get("fits") else "did not fit solidly ⚠"
+            st.markdown(f"<span style='color:{pc_color}'>positive control: native substrate {fit}</span>",
+                        unsafe_allow_html=True)
+    st.markdown(f"{res.get('rationale','')} — _{res.get('pocket_features','')}_")
+    if res.get("model"):
+        st.caption(f"inferred by {res['model']}")
+    _render_measured_pocket({"geometry": res.get("geometry")})
+    links = _enzyme_links([{"accession": {"value": (m.get('accession'))}} for m in (res.get("members") or [])])
+    if links:
+        st.markdown(f"<span style='color:gray;font-size:0.85em'>orthologs: {links}</span>", unsafe_allow_html=True)
 
 
 def _render_opinion(res, status, pr, which):
