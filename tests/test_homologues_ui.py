@@ -640,3 +640,10 @@ def test_summary_done_shows_reopen_guidance():
     assert not at.exception
     captions = " ".join(c.value for c in at.caption)
     assert "Interpretation ready" in captions and "reopen" in captions.lower()
+
+
+def test_interpretation_target_is_none_for_enzyme_branch():
+    from katalistseek.views.homologues import _interpretation_target
+    assert _interpretation_target("enzyme:P41088", "naringenin") is None   # Mode 2: no target
+    assert _interpretation_target("RHEA:9", "naringenin") == "naringenin"   # Mode 1: keep target
+    assert _interpretation_target(None, "x") == "x"

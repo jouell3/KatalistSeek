@@ -33,6 +33,12 @@ def _normalize_hits(hits):
              "protein_name": h.get("protein_name")} for h in hits]
 
 
+def _interpretation_target(rhea_id, session_target):
+    """A Mode-2 enzyme branch (rhea_id 'enzyme:<acc>') has no target molecule — don't leak the
+    last Mode-1 target_name into its interpretation prompt."""
+    return None if str(rhea_id or "").startswith("enzyme:") else session_target
+
+
 def _render_conservation_popover(msa):
     """Focused, windowed conservation view: rows = organisms, one column per seed pocket
     residue showing a +/-3 window with the center residue bracketed."""
@@ -157,7 +163,7 @@ def _render_summary_popover(b, rows):
     # caption and the cloud-second-opinion gate (target == "local") stay correct.
     ui_backend = st.session_state.get("backend", "local")
     engine = "ollama" if ui_backend == "local" else "anthropic"
-    context = {"target": st.session_state.get("target_name"),
+    context = {"target": _interpretation_target(b.get("rhea_id"), st.session_state.get("target_name")),
                "ec": b.get("ec"), "seed_name": b.get("protein_name")}
     table_rows = [{"accession": r.get("accession"), "organism": r.get("organism"),
                    "descriptors": r.get("descriptors")} for r in rows]
