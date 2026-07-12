@@ -1,0 +1,81 @@
+import pytest
+from streamlit.testing.v1 import AppTest
+from katalistseek import ui_jobs as _uij
+from katalistseek.clients import uniprot as _up
+
+def setup_function(_): _uij._JOBS.clear()
+def teardown_function(_): _uij._JOBS.clear()
+
+
+@pytest.fixture(autouse=True)
+def _restore_uniprot_module():
+    # The scripts below assign directly onto katalistseek.clients.uniprot (via the enzyme view's
+    # module-level `uniprot` reference) to stub network calls, per THE ONE RULE test pattern. That
+    # mutates the shared module object for the rest of the pytest session, so snapshot + restore
+    # here to keep tests/test_uniprot_mode2.py isolated from this file's stubs.
+    saved = {name: getattr(_up, name) for name in
+             ("entry_summary", "catalytic_reactions", "enzymes_by_ec", "search_enzymes", "resolve_accession")}
+    yield
+    for name, fn in saved.items():
+        setattr(_up, name, fn)
+
+
+def test_selected_enzyme_shows_dossier_and_reactions():
+    def script():
+        import streamlit as st
+        from katalistseek.provenance import Provenance, Claim, now_iso
+        prov = Provenance("UniProt", "P41088", "u", now_iso())
+        st.session_state["enzyme_selected"] = {
+            "accession": Claim("P41088", "grounded", prov), "protein_name": "Chalcone isomerase",
+            "ec": Claim("5.5.1.6", "grounded", prov), "organism": "Arabidopsis thaliana", "reviewed": True}
+        # stub the entry/reaction lookups so no network is hit
+        from katalistseek.views import enzyme
+        enzyme.uniprot.entry_summary = lambda a, **k: {"accession": "P41088",
+            "protein_name": "Chalcone isomerase", "ec": "5.5.1.6", "organism": "Arabidopsis thaliana",
+            "reviewed": True, "sequence_length": 222}
+        enzyme.uniprot.catalytic_reactions = lambda a, **k: [
+            {"rhea_id": "RHEA:11148", "equation": "a chalcone = a flavanone", "ec": "5.5.1.6"}]
+        enzyme.render()
+    at = AppTest.from_function(script).run()
+    assert not at.exception
+    text = " ".join(m.value for m in at.markdown) + " ".join(c.value for c in at.caption)
+    assert "P41088" in text and "Arabidopsis thaliana" in text and "222" in text
+    assert "a chalcone = a flavanone" in text
+
+
+def test_selected_enzyme_renders_family_when_blast_done():
+    def script():
+        import streamlit as st
+        from katalistseek import ui_jobs
+        from katalistseek.provenance import Provenance, Claim, now_iso
+        prov = Provenance("UniProt", "P41088", "u", now_iso())
+        st.session_state["enzyme_selected"] = {
+            "accession": Claim("P41088", "grounded", prov), "protein_name": "Chalcone isomerase",
+            "ec": Claim("5.5.1.6", "grounded", prov), "organism": "Arabidopsis thaliana", "reviewed": True}
+        from katalistseek.views import enzyme
+        enzyme.uniprot.entry_summary = lambda a, **k: {"accession": "P41088", "protein_name": "CHI",
+            "ec": "5.5.1.6", "organism": "A. thaliana", "reviewed": True, "sequence_length": 222}
+        enzyme.uniprot.catalytic_reactions = lambda a, **k: []
+        enzyme.uniprot.enzymes_by_ec = lambda ec, **k: []   # EC-class fallback returns nothing
+        sid = ui_jobs.session_id()
+        ui_jobs._JOBS[(sid, "blast::enzyme:P41088")] = {"status": "done", "target": "P41088",
+            "result": {"hits": [{"accession": {"value": "Q1", "provenance": {"url": "u"}},
+                                 "reviewed": True, "identity": 88.0, "evalue": 1e-40,
+                                 "protein_name": "CHI", "organism": "X"}], "err": None},
+            "progress": {"done": 1, "total": 1}, "error": None}
+        enzyme.render()
+    at = AppTest.from_function(script).run()
+    assert not at.exception
+    # the family analysis rendered the hits table (BLAST hit accession visible)
+    dfs = " ".join(str(d.value) for d in at.get("dataframe"))
+    assert "Q1" in dfs
+
+
+def test_no_selection_shows_search_prompt():
+    def script():
+        from katalistseek.views import enzyme
+        enzyme.render()
+    at = AppTest.from_function(script).run()
+    assert not at.exception
+    text = " ".join(m.value for m in at.markdown) + " ".join(c.value for c in at.caption)
+    assert "enzyme" in text.lower()   # the page invites an enzyme search
