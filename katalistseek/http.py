@@ -9,6 +9,12 @@ DEFAULT_CACHE_DIR = Path(__file__).resolve().parents[1] / "data" / "http_cache"
 
 _CACHE_CLIENT: httpx.Client | None = None   # shared, cached default client when caching is ON
 _CACHE_DIR: Path | None = None
+# Generous default ceiling for the SHARED cached client, matching the longest per-call bound (the
+# local Ollama model call, which routes through this client with client=None). It is only a safety
+# net: each helper below passes its own per-call `timeout` on the request itself, so per-endpoint
+# bounds are preserved whether the cache is on or off. Without a generous default, the shared client
+# would inherit httpx's stingy 5s default and silently strangle model generation + large downloads.
+_SHARED_TIMEOUT = 600.0
 
 
 def enable_http_cache(cache_dir=DEFAULT_CACHE_DIR, *, upstream=None) -> None:
@@ -19,7 +25,7 @@ def enable_http_cache(cache_dir=DEFAULT_CACHE_DIR, *, upstream=None) -> None:
         _CACHE_CLIENT.close()
     _CACHE_DIR = Path(cache_dir)
     _CACHE_CLIENT = httpx.Client(transport=CachingTransport(_CACHE_DIR, upstream=upstream),
-                                 follow_redirects=True)
+                                 timeout=_SHARED_TIMEOUT, follow_redirects=True)
 
 
 def disable_http_cache() -> None:
@@ -46,7 +52,7 @@ def get_json(url: str, params: dict | None = None,
     owns = client is None and _CACHE_CLIENT is None
     client = client or _CACHE_CLIENT or httpx.Client(timeout=timeout, follow_redirects=True)
     try:
-        resp = client.get(url, params=params)
+        resp = client.get(url, params=params, timeout=timeout)
         resp.raise_for_status()
         return resp.json()
     finally:
@@ -59,7 +65,7 @@ def post_json(url: str, json_body: dict,
     owns = client is None and _CACHE_CLIENT is None
     client = client or _CACHE_CLIENT or httpx.Client(timeout=timeout, follow_redirects=True)
     try:
-        resp = client.post(url, json=json_body)
+        resp = client.post(url, json=json_body, timeout=timeout)
         resp.raise_for_status()
         return resp.json()
     finally:
@@ -72,7 +78,7 @@ def get_text(url: str, params: dict | None = None,
     owns = client is None and _CACHE_CLIENT is None
     client = client or _CACHE_CLIENT or httpx.Client(timeout=timeout, follow_redirects=True)
     try:
-        resp = client.get(url, params=params)
+        resp = client.get(url, params=params, timeout=timeout)
         resp.raise_for_status()
         return resp.text
     finally:
@@ -85,7 +91,7 @@ def post_form(url: str, data: dict,
     owns = client is None and _CACHE_CLIENT is None
     client = client or _CACHE_CLIENT or httpx.Client(timeout=timeout, follow_redirects=True)
     try:
-        resp = client.post(url, data=data)  # httpx form-encodes a dict passed as data=
+        resp = client.post(url, data=data, timeout=timeout)  # httpx form-encodes a dict passed as data=
         resp.raise_for_status()
         return resp.text
     finally:
