@@ -189,6 +189,18 @@ def _render_summary_popover(b, rows):
                    "Nothing here has been experimentally validated. Every suggestion is a "
                    "hypothesis to test, not evidence of activity.")
 
+    # Outside the popover: the popover can't surface live progress or an auto-arriving result
+    # (Streamlit closes it on the rerun that would carry them). So show a spinner here while a
+    # summary job runs — the poll also forces the rerun that renders the finished result INTO the
+    # popover body — then, once done, nudge the user to reopen the popover to read it.
+    summary_running = any((ui_jobs.get_job(k) or {}).get("status") == "running" for k in (skey, ckey))
+    if summary_running:
+        with st.spinner("Generating interpretation… (reopen the popover when this finishes)"):
+            time.sleep(1.5)
+        st.rerun()
+    elif (ui_jobs.get_job(skey) or {}).get("status") == "done":
+        st.caption("✅ Interpretation ready — reopen “Interpretation of this information” above to read it.")
+
 
 def _render_volume_section(b, msa, fam):
     rhea = b["rhea_id"]

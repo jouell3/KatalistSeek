@@ -542,3 +542,101 @@ def test_generate_translates_ui_backend_to_engine_for_make_llm(monkeypatch):
     assert gen, "Generate button not found"
     gen[0].click().run()
     assert cap.get("backend") == "anthropic"   # engine name make_llm accepts, NOT the UI label "cloud"
+
+
+def _seed_summary_scaffold_src():
+    # Source for the seed helpers, inlined into each AppTest script() (AppTest.from_function only
+    # execs the passed function's own source, so module-level helpers are invisible in the closure).
+    pass
+
+
+def test_summary_running_shows_spinner_outside_popover():
+    # While the summary job runs, a spinner is shown OUTSIDE the popover and the section polls
+    # (st.rerun) so the finished result gets rendered into the popover. Stub st.rerun so the poll
+    # doesn't loop to the AppTest timeout.
+    def script():
+        import streamlit as st
+        from katalistseek import ui_jobs
+        st.rerun = lambda: None
+        st.session_state["dossier_raw"] = {"smiles": "x"}
+        st.session_state["target_name"] = "vanillin"
+        sid = ui_jobs.session_id()
+        ui_jobs._JOBS[(sid, "rank")] = {"status": "done", "target": "T",
+            "result": st.session_state["_rank"], "progress": {"done": 1, "total": 1}, "error": None}
+        ui_jobs._JOBS[(sid, "blast::RHEA:9")] = {"status": "done", "target": "SEED",
+            "result": {"hits": st.session_state["_hits"], "err": None},
+            "progress": {"done": 1, "total": 1}, "error": None}
+        ui_jobs._JOBS[(sid, "msa::RHEA:9")] = {"status": "done", "target": "SEED",
+            "result": {"alignment": {"SEED": "MK-TAY", "M0": "MKQTAY"}, "order": ["SEED", "M0"],
+                       "organisms": {"SEED": "(seed)", "M0": "org 0"},
+                       "pocket_residues": [{"position": 2, "amino_acid": "K", "role": "binding"}],
+                       "raw": "CLUSTAL...", "provenance": {"source": "EBI Clustal Omega"}, "err": None},
+            "progress": {"done": 1, "total": 1}, "error": None}
+        ui_jobs._JOBS[(sid, "volume::RHEA:9")] = {"status": "done", "target": "SEED",
+            "result": {"seed_row": {"accession": "SEED", "organism": "(seed)",
+                                    "descriptors": {"volume": 1400.0, "hydrophobicity": 18.0,
+                                                    "polarity": 19.0, "druggability": 0.67,
+                                                    "polar_sasa": 150.0, "apolar_sasa": 260.0,
+                                                    "residue_overlap": 1, "n_anchor": 1}},
+                       "rows": [{"accession": "M0", "organism": "org 0",
+                                 "descriptors": {"volume": 1600.0, "hydrophobicity": 16.0,
+                                                 "polarity": 20.0, "druggability": 0.55,
+                                                 "polar_sasa": 170.0, "apolar_sasa": 280.0,
+                                                 "residue_overlap": 1, "n_anchor": 1}}], "err": None},
+            "progress": {"done": 2, "total": 2}, "error": None}
+        ui_jobs._JOBS[(sid, "pocket_summary::RHEA:9")] = {"status": "running", "target": "local",
+            "result": None, "progress": {"done": 0, "total": 1}, "error": None}
+        from katalistseek.views import homologues
+        homologues.render()
+    at = AppTest.from_function(script)
+    at.session_state["_rank"] = _rank_result_family()
+    at.session_state["_hits"] = _seed_branch_blast_hits()
+    at = at.run()
+    assert not at.exception   # the outside spinner + poll path renders without error
+
+
+def test_summary_done_shows_reopen_guidance():
+    # When the summary job is done, a guidance caption OUTSIDE the popover nudges the user to
+    # reopen the popover to read the result (the result itself stays inside the popover).
+    def script():
+        import streamlit as st
+        from katalistseek import ui_jobs
+        st.session_state["dossier_raw"] = {"smiles": "x"}
+        st.session_state["target_name"] = "vanillin"
+        sid = ui_jobs.session_id()
+        ui_jobs._JOBS[(sid, "rank")] = {"status": "done", "target": "T",
+            "result": st.session_state["_rank"], "progress": {"done": 1, "total": 1}, "error": None}
+        ui_jobs._JOBS[(sid, "blast::RHEA:9")] = {"status": "done", "target": "SEED",
+            "result": {"hits": st.session_state["_hits"], "err": None},
+            "progress": {"done": 1, "total": 1}, "error": None}
+        ui_jobs._JOBS[(sid, "msa::RHEA:9")] = {"status": "done", "target": "SEED",
+            "result": {"alignment": {"SEED": "MK-TAY", "M0": "MKQTAY"}, "order": ["SEED", "M0"],
+                       "organisms": {"SEED": "(seed)", "M0": "org 0"},
+                       "pocket_residues": [{"position": 2, "amino_acid": "K", "role": "binding"}],
+                       "raw": "CLUSTAL...", "provenance": {"source": "EBI Clustal Omega"}, "err": None},
+            "progress": {"done": 1, "total": 1}, "error": None}
+        ui_jobs._JOBS[(sid, "volume::RHEA:9")] = {"status": "done", "target": "SEED",
+            "result": {"seed_row": {"accession": "SEED", "organism": "(seed)",
+                                    "descriptors": {"volume": 1400.0, "hydrophobicity": 18.0,
+                                                    "polarity": 19.0, "druggability": 0.67,
+                                                    "polar_sasa": 150.0, "apolar_sasa": 260.0,
+                                                    "residue_overlap": 1, "n_anchor": 1}},
+                       "rows": [{"accession": "M0", "organism": "org 0",
+                                 "descriptors": {"volume": 1600.0, "hydrophobicity": 16.0,
+                                                 "polarity": 20.0, "druggability": 0.55,
+                                                 "polar_sasa": 170.0, "apolar_sasa": 280.0,
+                                                 "residue_overlap": 1, "n_anchor": 1}}], "err": None},
+            "progress": {"done": 2, "total": 2}, "error": None}
+        ui_jobs._JOBS[(sid, "pocket_summary::RHEA:9")] = {"status": "done", "target": "local",
+            "result": {"ok": True, "model": "qwen3.6:35b", "metrics_meaning": "m",
+                       "family_reading": "f", "where_to_look": "w"},
+            "progress": {"done": 1, "total": 1}, "error": None}
+        from katalistseek.views import homologues
+        homologues.render()
+    at = AppTest.from_function(script)
+    at.session_state["_rank"] = _rank_result_family()
+    at.session_state["_hits"] = _seed_branch_blast_hits()
+    at = at.run()
+    assert not at.exception
+    captions = " ".join(c.value for c in at.caption)
+    assert "Interpretation ready" in captions and "reopen" in captions.lower()
