@@ -157,3 +157,109 @@ def test_product_row_shows_pocket_button_and_renders_dossier():
     assert not at.exception
     text = " ".join(el.value for el in at.markdown)
     assert "plausible" in text and "room for the substituent" in text
+
+
+# --- Fix A: EC falls back to the grounded enzyme EC when Rhea has no reaction-level EC ---
+def test_ec_falls_back_to_enzyme_ec_labeled():
+    card = _survey_card()
+    pr = card["product_reactions"][0]
+    pr["ec"] = None                                             # Rhea reaction-level EC absent
+    pr["enzymes"] = [{"accession": {"value": "P1"}, "protein_name": "F3'5'H",
+                      "ec": {"value": "1.14.14.81"}, "reviewed": True}]
+    at = _seeded_survey_app({"target": "t", "section1": [card], "section2": [],
+                             "refused": False, "message": "x"})
+    assert not at.exception
+    text = " ".join(el.value for el in at.markdown)
+    assert "rhea-db.org/rhea?query=ec:1.14.14.81" in text       # enzyme EC surfaced, not a bare "EC —"
+    assert "enzyme-annotated" in text                           # labeled as the enzyme-level fallback
+
+
+def test_ec_no_annotation_anywhere_stays_em_dash():
+    card = _survey_card()
+    pr = card["product_reactions"][0]
+    pr["ec"] = None
+    pr["enzymes"] = [{"accession": {"value": "P1"}, "protein_name": "X", "ec": None, "reviewed": True}]
+    at = _seeded_survey_app({"target": "t", "section1": [card], "section2": [],
+                             "refused": False, "message": "x"})
+    text = " ".join(el.value for el in at.markdown)
+    assert "EC —" in text and "enzyme-annotated" not in text    # honest gap, no fabricated EC
+
+
+# --- Fix D: pocket-fit button gated on the effective reaction-compatibility verdict ---
+def test_pocket_button_hidden_when_deterministic_incompatible():
+    card = _survey_card()
+    card["product_reactions"][0]["signal_verdict"] = "incompatible"
+    at = _seeded_survey_app({"target": "t", "section1": [card], "section2": [],
+                             "refused": False, "message": "x"})
+    assert not at.exception
+    labels = [str(b.label) for b in at.button]
+    assert not any("Assess pocket fit" in l for l in labels)    # not offered on an incompatible reaction
+    assert any("Get the model's opinion" in l for l in labels)  # but the escalation stays available
+    caps = " ".join(el.value for el in at.caption)              # the explanatory note is a st.caption
+    assert "isn't assessed for a reaction judged incompatible" in caps
+
+
+def test_pocket_button_shown_when_compatible():
+    card = _survey_card()                                       # signal_verdict "compatible", no opinion yet
+    at = _seeded_survey_app({"target": "t", "section1": [card], "section2": [],
+                             "refused": False, "message": "x"})
+    assert any("Assess pocket fit" in str(b.label) for b in at.button)
+
+
+def test_model_incompatible_opinion_hides_pocket_on_compatible_reaction():
+    # The original-motivation bug: deterministic says compatible, but the model opinion says
+    # incompatible -> the pocket button must DISAPPEAR (don't elaborate on a reaction the model rejects).
+    def script():
+        import types
+        import streamlit as st
+        from katalistseek import ui_jobs
+        st.session_state["dossier_raw"] = {"smiles": types.SimpleNamespace(value="Oc1ccc(cc1)C1CC(=O)c2c(O)cc(O)cc2O1")}
+        card = st.session_state["_card"]; sid = ui_jobs.session_id()
+        ui_jobs._JOBS[(sid, "discovery_survey")] = {"status": "done", "target": "t",
+            "result": {"target": "t", "section1": [card], "section2": [], "refused": False, "message": "x"},
+            "progress": {"done": 1, "total": 1}, "error": None}
+        rhea = card["product_reactions"][0]["rhea_id"]          # deterministic "compatible"
+        okey = f"discovery_opinion::{card['analog_smiles']}::{rhea}"
+        ui_jobs._JOBS[(sid, okey)] = {"status": "done", "target": "t", "progress": {"done": 1, "total": 1},
+            "error": None, "result": {"ok": True, "backend": "ollama", "model": "qwen",
+            "compatible": "incompatible", "confidence": "high", "rationale": "on the reaction centre", "reasoning": ""}}
+        from katalistseek.views import discovery
+        discovery.render()
+    from tests.test_discovery_ui import _survey_card
+    at = AppTest.from_function(script)
+    at.session_state["_card"] = _survey_card()
+    at = at.run()
+    assert not at.exception
+    assert not any("Assess pocket fit" in str(b.label) for b in at.button)   # model overrides the deterministic gate
+
+
+# --- Fix E: product reactions ordered compatible-first with colour-coded labels (dynamic) ---
+def test_reactions_ordered_compatible_first_with_colored_labels():
+    card = _survey_card()
+    base = card["product_reactions"][0]                         # RHEA:10, compatible
+    incompat = {**base, "rhea_id": "RHEA:99", "signal_verdict": "incompatible"}
+    card["product_reactions"] = [incompat, base]               # incompatible listed FIRST in the data
+    at = _seeded_survey_app({"target": "t", "section1": [card], "section2": [],
+                             "refused": False, "message": "x"})
+    assert not at.exception
+    labels = [str(e.label) for e in at.expander]
+    i_compat = next(i for i, l in enumerate(labels) if "RHEA:10" in l)
+    i_incompat = next(i for i, l in enumerate(labels) if "RHEA:99" in l)
+    assert i_compat < i_incompat                                # compatible surfaces above incompatible
+    assert any("RHEA:10" in l and ":green[" in l for l in labels)     # colour-coded label text
+    assert any("RHEA:99" in l and ":orange[" in l for l in labels)
+
+
+# --- Fix C: Section 2 renders as a tile grid (multiple entries, no dead full-width rows) ---
+def test_section2_grid_renders_all_entries():
+    def s2(name, smi):
+        return {"analog": {"value": name, "provenance": {"url": "u"}}, "analog_smiles": smi,
+                "analog_name": name, "core_fraction": 0.7, "delta": {"mcs_smarts": ""}, "oligomer": {"drop": False}}
+    cards = [s2(f"nat-{i}", "CCO") for i in range(6)]           # spans more than one grid row
+    at = _seeded_survey_app({"target": "t", "section1": [], "section2": cards,
+                             "refused": False, "message": "x"})
+    assert not at.exception
+    text = " ".join(el.value for el in at.markdown)
+    for i in range(6):
+        assert f"nat-{i}" in text
+    assert len(at.columns) >= 4                                 # laid out in columns, not full-width stack

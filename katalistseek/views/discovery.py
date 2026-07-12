@@ -1,5 +1,6 @@
 import html
 import time
+from collections import Counter
 import streamlit as st
 from .. import ui_jobs, workers
 from ..ui import (draw_molecule_highlighted, transfer_feasibility_badge,
@@ -74,6 +75,67 @@ def _reaction_deterministic_badge(pr):
     return _DET_BADGE.get(pr.get("signal_verdict"), _DET_BADGE["uncertain"])
 
 
+_COMPAT_ORDER = {"compatible": 0, "uncertain": 1, "incompatible": 2}
+
+
+def _primary_opinion_verdict(analog, rhea):
+    """The PRIMARY model opinion's reaction-compat verdict for this reaction, if the user has
+    requested one and it completed successfully; else None. The cloud 'second opinion' stays
+    advisory and does NOT re-gate. Returns 'compatible'|'incompatible'|'uncertain'|None."""
+    res = (ui_jobs.get_job(f"discovery_opinion::{analog}::{rhea}") or {}).get("result") or {}
+    return res.get("compatible") if res.get("ok") else None
+
+
+def _effective_compat(pr, analog):
+    """The CURRENT effective reaction-compatibility verdict — the single source of truth for
+    pocket-button visibility, reaction ordering, and the expander label colour. The model's
+    opinion (once requested and landed) takes precedence over the free deterministic signal
+    (trust-the-model, per the discovery design). Recomputed every rerun, so an opinion that
+    flips a reaction to incompatible immediately recolours + reorders it and hides its pocket
+    button."""
+    return _primary_opinion_verdict(analog, pr.get("rhea_id")) or pr.get("signal_verdict") or "uncertain"
+
+
+def _reaction_label(pr, analog):
+    """Colour-coded expander label for one reaction: the effective-verdict word (green compatible /
+    orange incompatible / gray uncertain) + the Rhea id, via Streamlit colour-markdown, so the
+    at-a-glance read is right even collapsed and updates when a model opinion changes the verdict."""
+    text, color = _DET_BADGE.get(_effective_compat(pr, analog), _DET_BADGE["uncertain"])
+    return f":{color}[{text}] · {pr.get('rhea_id')}"
+
+
+def _reaction_ec_display(reaction):
+    """(ec_value, from_enzyme): the EC to show for a reaction. Prefer the Rhea reaction-level EC;
+    when Rhea has none (common for directional child reactions), fall back to the grounded
+    ENZYME-level EC (the consensus among the reaction's UniProt enzymes) so the row isn't a bare
+    'EC —' when the EC is in fact grounded. from_enzyme flags the fallback so the UI can label it.
+    (None, False) when no EC exists anywhere — an honest gap. THE ONE RULE holds: the enzyme EC
+    came from a live UniProt call, not recall."""
+    ec = reaction.get("ec")
+    ec_val = ec.get("value") if isinstance(ec, dict) else ec
+    if ec_val:
+        return ec_val, False
+    counts = Counter()
+    for e in reaction.get("enzymes") or []:
+        eec = e.get("ec")
+        v = eec.get("value") if isinstance(eec, dict) else eec
+        if v:
+            counts[v] += 1
+    if not counts:
+        return None, False
+    return counts.most_common(1)[0][0], True
+
+
+def _ec_line(reaction):
+    """The EC link for a reaction row, with a subtle 'enzyme-annotated' marker when the EC is the
+    enzyme-level fallback (Rhea had no reaction-level EC of its own)."""
+    ec_val, from_enzyme = _reaction_ec_display(reaction)
+    link = _ec_link(ec_val)
+    if from_enzyme:
+        link += " <span style='color:gray;font-size:0.8em'>(enzyme-annotated)</span>"
+    return link
+
+
 def _enzyme_links(enzymes, cap=8):
     """Comma-joined 'Name (UniProt-linked accession)' for each enzyme, capped to `cap`. Protein
     names are UniProt-sourced text (not identifiers), so escape defensively before display."""
@@ -113,9 +175,13 @@ def _section1_card(card, target_smiles):
         prs = card.get("product_reactions") or []
         srs = card.get("substrate_reactions") or []
         if prs:
+            analog = card["analog_smiles"]
             st.markdown("**Analog is the product** — could this reaction yield the target instead?")
+            # order + colour by the CURRENT effective verdict (compatible first) so the credible
+            # reactions surface and the read updates when a model opinion changes a verdict.
+            prs = sorted(prs, key=lambda pr: _COMPAT_ORDER.get(_effective_compat(pr, analog), 1))
             for pr in prs:
-                with st.expander(f"{_reaction_deterministic_badge(pr)[0]} · {pr.get('rhea_id')}", expanded=False):
+                with st.expander(_reaction_label(pr, analog), expanded=False):
                     _product_reaction_row(pr, card, target_smiles)
         if srs:
             st.markdown("**Analog is the substrate** — Route B (deeper reasoning coming next)")
@@ -124,7 +190,7 @@ def _section1_card(card, target_smiles):
 
 
 def _substrate_reaction_row(sr):
-    st.markdown(f"<span style='color:gray'>{sr.get('rhea_id')}</span> · {_ec_link((sr.get('ec') or {}).get('value') if isinstance(sr.get('ec'), dict) else sr.get('ec'))}",
+    st.markdown(f"<span style='color:gray'>{sr.get('rhea_id')}</span> · {_ec_line(sr)}",
                 unsafe_allow_html=True)
     if sr.get("equation"):
         st.caption(sr["equation"])
@@ -134,23 +200,31 @@ def _substrate_reaction_row(sr):
 
 
 def _product_reaction_row(pr, card, target_smiles):
-    # identity + deterministic verdict inline (buttons added in Tasks 7-8)
+    # identity line: deterministic verdict + EC (falls back to the grounded enzyme EC when Rhea
+    # has no reaction-level EC of its own).
     label, color = _reaction_deterministic_badge(pr)
-    ec = (pr.get("ec") or {}).get("value") if isinstance(pr.get("ec"), dict) else pr.get("ec")
-    st.markdown(f"<span style='color:{color};font-weight:600'>deterministic: {label}</span> · {_ec_link(ec)}",
+    st.markdown(f"<span style='color:{color};font-weight:600'>deterministic: {label}</span> · {_ec_line(pr)}",
                 unsafe_allow_html=True)
     if pr.get("equation"):
         st.caption(f"reaction (Rhea): {pr['equation']}")
+    sub = pr.get("substrate_smiles")
+    analog = card["analog_smiles"]
+    # drawn core reaction (native substrate → this analog product); helps a chemist judge the
+    # transformation by eye. Cofactors are omitted — the native substrate is the one resolved.
+    if sub:
+        rxn = draw_reaction([sub], [analog], subimg=(220, 180))
+        if rxn is not None:
+            st.image(rxn, caption="core reaction (cofactors omitted) — native substrate → this product",
+                     width="content")
     links = _enzyme_links(pr.get("enzymes"))
     if links:
         st.markdown(f"<span style='color:gray;font-size:0.85em'>enzymes: {links}</span>", unsafe_allow_html=True)
     if pr.get("note"):
         st.caption(pr["note"])
-    sub = pr.get("substrate_smiles")
     if not sub:
         st.caption("native substrate not resolvable — no model opinion available")
         return
-    analog = card["analog_smiles"]; rhea = pr.get("rhea_id")
+    rhea = pr.get("rhea_id")
     okey = f"discovery_opinion::{analog}::{rhea}"
     ckey = f"discovery_opinion_cloud::{analog}::{rhea}"
     ojob = ui_jobs.get_job(okey)
@@ -172,6 +246,15 @@ def _product_reaction_row(pr, card, target_smiles):
                     st.rerun()
             else:
                 _render_opinion(cjob.get("result") or {}, cjob.get("status"), pr, "cloud")
+    # Phase 3 pocket fit is offered ONLY when the reaction is not judged incompatible — assessing
+    # how a substrate docks a pocket, for a reaction the model says can't yield the target, is the
+    # exact non-credible behaviour this redesign set out to kill. Effective verdict = the model
+    # opinion (once landed) over the deterministic gate, so a model 'incompatible' hides the button
+    # even on a deterministically-compatible reaction, and a model 'compatible' unlocks it on a
+    # deterministically-incompatible one.
+    if _effective_compat(pr, analog) == "incompatible":
+        st.caption("Pocket fit isn't assessed for a reaction judged incompatible.")
+        return
     pkey = f"discovery_pocket::{analog}::{rhea}"
     pjob = ui_jobs.get_job(pkey)
     if pjob is None:
@@ -226,14 +309,23 @@ def _render_opinion(res, status, pr, which):
         st.markdown(f"_{res['rationale']}_")
 
 
-def _section2_card(card):
-    name = card.get("analog_name") or (card.get("analog") or {}).get("value", "?")
-    prov = (card.get("analog") or {}).get("provenance") or {}
-    with st.container(border=True):
-        st.markdown(f"**[{name}]({prov.get('url','')})** · sim {card.get('core_fraction',0):.0%}")
-        img = draw_molecule(card["analog_smiles"])
-        if img is not None:
-            st.image(img, width="content")
+_SECTION2_COLS = 4   # tiles per row — these entries carry almost no text, so a grid beats full-width rows
+
+
+def _section2_grid(cards, cols_per_row=_SECTION2_COLS):
+    """Section 2 ('No enzymatic reaction identified yet') as a compact tile grid (name + structure).
+    Each entry is just a molecule + name, so full-width rows waste most of the width — a grid packs
+    them tightly."""
+    for i in range(0, len(cards), cols_per_row):
+        row = st.columns(cols_per_row)
+        for col, card in zip(row, cards[i:i + cols_per_row]):
+            name = card.get("analog_name") or (card.get("analog") or {}).get("value", "?")
+            prov = (card.get("analog") or {}).get("provenance") or {}
+            with col, st.container(border=True):
+                st.markdown(f"**[{name}]({prov.get('url','')})** · sim {card.get('core_fraction',0):.0%}")
+                img = draw_molecule(card["analog_smiles"])
+                if img is not None:
+                    st.image(img, width="stretch")
 
 
 def render():
@@ -278,8 +370,7 @@ def render():
         st.markdown("### No enzymatic reaction identified yet")
         st.caption("These analogs are documented in a natural-product database, so an enzyme must "
                    "produce them — that biosynthesis simply isn't recorded in Rhea yet.")
-        for card in section2:
-            _section2_card(card)
+        _section2_grid(section2)
     # keep polling while any on-demand opinion/pocket job runs (wired in Tasks 7-8)
     if any(j.get("status") == "running"
            for pref in ("discovery_opinion::", "discovery_opinion_cloud::", "discovery_pocket::")
