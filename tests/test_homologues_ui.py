@@ -262,3 +262,186 @@ def test_volume_done_with_skipped_member_renders_without_leaking_numeric():
     assert "no AlphaFold" not in flat                     # skip reason not leaked into the table
     captions = " ".join(c.value for c in at.caption)
     assert "Skipped:" in captions and "no AlphaFold model" in captions
+
+
+def _volume_done_job(sid, ui_jobs):
+    ui_jobs._JOBS[(sid, "volume::RHEA:9")] = {"status": "done", "target": "SEED",
+        "result": {"seed_row": {"accession": "SEED", "organism": "(seed)",
+                                "descriptors": {"volume": 1400.0, "hydrophobicity": 18.0,
+                                                "polarity": 19.0, "druggability": 0.67,
+                                                "polar_sasa": 150.0, "apolar_sasa": 260.0,
+                                                "residue_overlap": 1, "n_anchor": 1}},
+                   "rows": [{"accession": "M0", "organism": "org 0",
+                             "descriptors": {"volume": 1600.0, "hydrophobicity": 16.0,
+                                             "polarity": 20.0, "druggability": 0.55,
+                                             "polar_sasa": 170.0, "apolar_sasa": 280.0,
+                                             "residue_overlap": 1, "n_anchor": 1}}],
+                   "err": None},
+        "progress": {"done": 2, "total": 2}, "error": None}
+
+def _msa_done_job(sid, ui_jobs):
+    ui_jobs._JOBS[(sid, "msa::RHEA:9")] = {"status": "done", "target": "SEED",
+        "result": {"alignment": {"SEED": "MK-TAY", "M0": "MKQTAY"}, "order": ["SEED", "M0"],
+                   "organisms": {"SEED": "(seed)", "M0": "org 0"},
+                   "pocket_residues": [{"position": 2, "amino_acid": "K", "role": "binding"}],
+                   "raw": "CLUSTAL...", "provenance": {"source": "EBI Clustal Omega"}, "err": None},
+        "progress": {"done": 1, "total": 1}, "error": None}
+
+
+def test_summary_popover_shows_generate_when_no_job():
+    def script():
+        import streamlit as st
+        from katalistseek import ui_jobs
+
+        def _msa_done_job(sid, ui_jobs):
+            ui_jobs._JOBS[(sid, "msa::RHEA:9")] = {"status": "done", "target": "SEED",
+                "result": {"alignment": {"SEED": "MK-TAY", "M0": "MKQTAY"}, "order": ["SEED", "M0"],
+                           "organisms": {"SEED": "(seed)", "M0": "org 0"},
+                           "pocket_residues": [{"position": 2, "amino_acid": "K", "role": "binding"}],
+                           "raw": "CLUSTAL...", "provenance": {"source": "EBI Clustal Omega"}, "err": None},
+                "progress": {"done": 1, "total": 1}, "error": None}
+
+        def _volume_done_job(sid, ui_jobs):
+            ui_jobs._JOBS[(sid, "volume::RHEA:9")] = {"status": "done", "target": "SEED",
+                "result": {"seed_row": {"accession": "SEED", "organism": "(seed)",
+                                        "descriptors": {"volume": 1400.0, "hydrophobicity": 18.0,
+                                                        "polarity": 19.0, "druggability": 0.67,
+                                                        "polar_sasa": 150.0, "apolar_sasa": 260.0,
+                                                        "residue_overlap": 1, "n_anchor": 1}},
+                           "rows": [{"accession": "M0", "organism": "org 0",
+                                     "descriptors": {"volume": 1600.0, "hydrophobicity": 16.0,
+                                                     "polarity": 20.0, "druggability": 0.55,
+                                                     "polar_sasa": 170.0, "apolar_sasa": 280.0,
+                                                     "residue_overlap": 1, "n_anchor": 1}}],
+                           "err": None},
+                "progress": {"done": 2, "total": 2}, "error": None}
+
+        st.session_state["dossier_raw"] = {"smiles": "x"}
+        st.session_state["target_name"] = "vanillin"
+        sid = ui_jobs.session_id()
+        ui_jobs._JOBS[(sid, "rank")] = {"status": "done", "target": "T",
+            "result": st.session_state["_rank"], "progress": {"done": 1, "total": 1}, "error": None}
+        ui_jobs._JOBS[(sid, "blast::RHEA:9")] = {"status": "done", "target": "SEED",
+            "result": {"hits": st.session_state["_hits"], "err": None},
+            "progress": {"done": 1, "total": 1}, "error": None}
+        _msa_done_job(sid, ui_jobs); _volume_done_job(sid, ui_jobs)
+        from katalistseek.views import homologues
+        homologues.render()
+    at = AppTest.from_function(script)
+    at.session_state["_rank"] = _rank_result_family()
+    at.session_state["_hits"] = _seed_branch_blast_hits()
+    at = at.run()
+    assert not at.exception
+    text = " ".join(m.value for m in at.markdown) + " ".join(c.value for c in at.caption)
+    assert "plain-language reading" in text          # Generate prompt shown in the popover
+    assert any("Generate" in b.label for b in at.button)
+
+
+def test_summary_done_renders_sections_model_and_caveat():
+    def script():
+        import streamlit as st
+        from katalistseek import ui_jobs
+
+        def _msa_done_job(sid, ui_jobs):
+            ui_jobs._JOBS[(sid, "msa::RHEA:9")] = {"status": "done", "target": "SEED",
+                "result": {"alignment": {"SEED": "MK-TAY", "M0": "MKQTAY"}, "order": ["SEED", "M0"],
+                           "organisms": {"SEED": "(seed)", "M0": "org 0"},
+                           "pocket_residues": [{"position": 2, "amino_acid": "K", "role": "binding"}],
+                           "raw": "CLUSTAL...", "provenance": {"source": "EBI Clustal Omega"}, "err": None},
+                "progress": {"done": 1, "total": 1}, "error": None}
+
+        def _volume_done_job(sid, ui_jobs):
+            ui_jobs._JOBS[(sid, "volume::RHEA:9")] = {"status": "done", "target": "SEED",
+                "result": {"seed_row": {"accession": "SEED", "organism": "(seed)",
+                                        "descriptors": {"volume": 1400.0, "hydrophobicity": 18.0,
+                                                        "polarity": 19.0, "druggability": 0.67,
+                                                        "polar_sasa": 150.0, "apolar_sasa": 260.0,
+                                                        "residue_overlap": 1, "n_anchor": 1}},
+                           "rows": [{"accession": "M0", "organism": "org 0",
+                                     "descriptors": {"volume": 1600.0, "hydrophobicity": 16.0,
+                                                     "polarity": 20.0, "druggability": 0.55,
+                                                     "polar_sasa": 170.0, "apolar_sasa": 280.0,
+                                                     "residue_overlap": 1, "n_anchor": 1}}],
+                           "err": None},
+                "progress": {"done": 2, "total": 2}, "error": None}
+
+        st.session_state["dossier_raw"] = {"smiles": "x"}
+        st.session_state["target_name"] = "vanillin"
+        sid = ui_jobs.session_id()
+        ui_jobs._JOBS[(sid, "rank")] = {"status": "done", "target": "T",
+            "result": st.session_state["_rank"], "progress": {"done": 1, "total": 1}, "error": None}
+        ui_jobs._JOBS[(sid, "blast::RHEA:9")] = {"status": "done", "target": "SEED",
+            "result": {"hits": st.session_state["_hits"], "err": None},
+            "progress": {"done": 1, "total": 1}, "error": None}
+        _msa_done_job(sid, ui_jobs); _volume_done_job(sid, ui_jobs)
+        ui_jobs._JOBS[(sid, "pocket_summary::RHEA:9")] = {"status": "done", "target": "local",
+            "result": {"ok": True, "model": "qwen3.6:35b", "metrics_meaning": "Volume is size.",
+                       "family_reading": "M0 pocket is larger.", "where_to_look": "Try M0 first."},
+            "progress": {"done": 1, "total": 1}, "error": None}
+        from katalistseek.views import homologues
+        homologues.render()
+    at = AppTest.from_function(script)
+    at.session_state["_rank"] = _rank_result_family()
+    at.session_state["_hits"] = _seed_branch_blast_hits()
+    at = at.run()
+    assert not at.exception
+    text = " ".join(m.value for m in at.markdown) + " ".join(c.value for c in at.caption)
+    assert "Interpretation by qwen3.6:35b" in text
+    assert "What these numbers mean" in text and "Where to look first" in text
+    assert "experimentally validated" in text          # the caveat
+
+
+def test_summary_cloud_second_opinion_shows_both_models():
+    def script():
+        import streamlit as st
+        from katalistseek import ui_jobs
+
+        def _msa_done_job(sid, ui_jobs):
+            ui_jobs._JOBS[(sid, "msa::RHEA:9")] = {"status": "done", "target": "SEED",
+                "result": {"alignment": {"SEED": "MK-TAY", "M0": "MKQTAY"}, "order": ["SEED", "M0"],
+                           "organisms": {"SEED": "(seed)", "M0": "org 0"},
+                           "pocket_residues": [{"position": 2, "amino_acid": "K", "role": "binding"}],
+                           "raw": "CLUSTAL...", "provenance": {"source": "EBI Clustal Omega"}, "err": None},
+                "progress": {"done": 1, "total": 1}, "error": None}
+
+        def _volume_done_job(sid, ui_jobs):
+            ui_jobs._JOBS[(sid, "volume::RHEA:9")] = {"status": "done", "target": "SEED",
+                "result": {"seed_row": {"accession": "SEED", "organism": "(seed)",
+                                        "descriptors": {"volume": 1400.0, "hydrophobicity": 18.0,
+                                                        "polarity": 19.0, "druggability": 0.67,
+                                                        "polar_sasa": 150.0, "apolar_sasa": 260.0,
+                                                        "residue_overlap": 1, "n_anchor": 1}},
+                           "rows": [{"accession": "M0", "organism": "org 0",
+                                     "descriptors": {"volume": 1600.0, "hydrophobicity": 16.0,
+                                                     "polarity": 20.0, "druggability": 0.55,
+                                                     "polar_sasa": 170.0, "apolar_sasa": 280.0,
+                                                     "residue_overlap": 1, "n_anchor": 1}}],
+                           "err": None},
+                "progress": {"done": 2, "total": 2}, "error": None}
+
+        st.session_state["dossier_raw"] = {"smiles": "x"}
+        st.session_state["target_name"] = "vanillin"
+        sid = ui_jobs.session_id()
+        ui_jobs._JOBS[(sid, "rank")] = {"status": "done", "target": "T",
+            "result": st.session_state["_rank"], "progress": {"done": 1, "total": 1}, "error": None}
+        ui_jobs._JOBS[(sid, "blast::RHEA:9")] = {"status": "done", "target": "SEED",
+            "result": {"hits": st.session_state["_hits"], "err": None},
+            "progress": {"done": 1, "total": 1}, "error": None}
+        _msa_done_job(sid, ui_jobs); _volume_done_job(sid, ui_jobs)
+        ui_jobs._JOBS[(sid, "pocket_summary::RHEA:9")] = {"status": "done", "target": "local",
+            "result": {"ok": True, "model": "qwen3.6:35b", "metrics_meaning": "a",
+                       "family_reading": "b", "where_to_look": "c"},
+            "progress": {"done": 1, "total": 1}, "error": None}
+        ui_jobs._JOBS[(sid, "pocket_summary_cloud::RHEA:9")] = {"status": "done", "target": "cloud",
+            "result": {"ok": True, "model": "claude-haiku-4-5", "metrics_meaning": "a2",
+                       "family_reading": "b2", "where_to_look": "c2"},
+            "progress": {"done": 1, "total": 1}, "error": None}
+        from katalistseek.views import homologues
+        homologues.render()
+    at = AppTest.from_function(script)
+    at.session_state["_rank"] = _rank_result_family()
+    at.session_state["_hits"] = _seed_branch_blast_hits()
+    at = at.run()
+    assert not at.exception
+    text = " ".join(m.value for m in at.markdown)
+    assert "Interpretation by qwen3.6:35b" in text and "Interpretation by claude-haiku-4-5" in text
