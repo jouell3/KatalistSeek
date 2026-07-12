@@ -35,3 +35,11 @@ def test_reaction_opinion_worker_failure_is_friendly(monkeypatch):
     h = _Handle()
     W.discovery_reaction_opinion_worker(h, "CCO", "c1ccccc1", "CCN", "ollama")
     assert h.result["ok"] is False and "unavailable" in h.result["message"]
+
+
+def test_pocket_fit_worker_wraps_engine(monkeypatch):
+    monkeypatch.setattr(W, "make_llm", lambda backend=None: type("L", (), {"backend": "ollama", "model": "q"})())
+    monkeypatch.setattr(W, "assess_pocket_fit_one", lambda a, t, r, llm, client=None: {"ok": True, "feasible": "plausible"})
+    h = _Handle()
+    W.discovery_pocket_fit_worker(h, "c1ccccc1", "CCN", {"rhea_id": "RHEA:1"}, "ollama")
+    assert h.result["ok"] is True and h.result["feasible"] == "plausible"

@@ -867,3 +867,41 @@ def test_survey_analogs_grounded_with_no_reaction_falls_to_section2(monkeypatch)
         "product_reactions": [], "substrate_reactions": []})   # grounded but Rhea returned nothing
     out = D.survey_analogs("Oc1ccc(cc1)C1CC(=O)c2c(O)cc(O)cc2O1")
     assert out["section1"] == [] and len(out["section2"]) == 1
+
+
+def test_assess_pocket_fit_one_returns_scoped_verdict(monkeypatch):
+    # a representative pocket with no geometry (geometry pass is best-effort and skipped when absent)
+    class _Pocket:
+        tier = "grounded"; residues = []; structure = None; accession = "P1"
+    def _resolver(candidates, client=None, resolver=None):
+        return [{"ec": "5.5.1.6", "representative": "E1", "protein_name": "CHI",
+                 "reaction_equation": "S = A",
+                 "members": [{"accession": "E1", "protein_name": "CHI", "reviewed": True}],
+                 "pocket": _Pocket()}]
+    monkeypatch.setattr(D, "resolve_representative_pockets", _resolver)
+    monkeypatch.setattr(D, "_transfer_classes", lambda llm, ds, classes: {0: {
+        "feasible": "plausible", "confidence": "high", "rationale": "room", "pocket_features": "cleft"}})
+    monkeypatch.setattr(D, "_positive_control_one", lambda llm, s, p: {"fits": True, "rationale": "ok"})
+
+    class _LLM: backend = "ollama"; model = "qwen"
+    reaction = {"rhea_id": "RHEA:10", "rhea_url": "u/10", "equation": "S = A", "direction": "produces",
+                "ec": None, "enzymes": [_enz("E1", ec="5.5.1.6")],
+                "substrate_smiles": "O=C(C=Cc1ccc(O)cc1)c1c(O)cc(O)cc1O"}
+    out = D.assess_pocket_fit_one("Oc1ccc(cc1)/C=C/C(=O)c1c(O)cc(O)cc1O",
+                                  "Oc1ccc(cc1)C1CC(=O)c2c(O)cc(O)cc2O1", reaction, llm=_LLM(), index={})
+    assert out["ok"] is True and out["feasible"] == "plausible"
+    assert out["substrate_smiles"] == "O=C(C=Cc1ccc(O)cc1)c1c(O)cc(O)cc1O"
+    assert out["positive_control"]["fits"] is True and out["protein_name"] == "CHI"
+
+
+def test_assess_pocket_fit_one_no_candidate_is_honest(monkeypatch):
+    # NB: named "no_candidate" but exercises the no-pocket honest-failure branch — the reaction
+    # carries a real enzyme so build_candidates() yields a candidate and flow reaches the stubbed
+    # resolver (an empty enzymes list would short-circuit at build_candidates() before the resolver
+    # is ever called, producing an "enzyme" message instead of the "pocket" one asserted below).
+    monkeypatch.setattr(D, "resolve_representative_pockets", lambda c, client=None, resolver=None: [])
+    class _LLM: backend = "ollama"; model = "qwen"
+    reaction = {"rhea_id": "RHEA:9", "rhea_url": "u", "equation": "S = A", "direction": "produces",
+                "ec": None, "enzymes": [_enz("E9", ec="1.1.1.1")], "substrate_smiles": "CCO"}
+    out = D.assess_pocket_fit_one("c1ccccc1", "CCN", reaction, llm=_LLM(), index={})
+    assert out["ok"] is False and "pocket" in out["message"].lower()

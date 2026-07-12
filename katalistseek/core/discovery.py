@@ -627,6 +627,61 @@ def _reason_one_survivor(r, target_smiles, *, llm, client, index, resolve, compa
     r["classes"] = classes
 
 
+def assess_pocket_fit_one(analog_smiles, target_smiles, reaction, *, llm, client=None, index=None,
+                          resolver=None) -> dict:
+    """Phase-3: scoped pocket-fit for ONE product-side reaction. Build the reaction's candidates,
+    resolve the representative EC-class pocket + measured geometry, resolve the native substrate, and
+    reason (transfer verdict + native-substrate positive control) in substrate space. Reuses the same
+    helpers as the retired auto pass, scoped to a single reaction. Honest {"ok": False} when no
+    candidate/pocket/substrate resolves — never a guessed verdict. THE ONE RULE: ids from the reaction."""
+    if index is None:
+        index = load_index() or {}
+    producing = [{"rhea_id": reaction["rhea_id"], "rhea_url": reaction["rhea_url"],
+                  "equation": reaction.get("equation"), "ec": reaction.get("ec"),
+                  "enzymes": reaction.get("enzymes") or [], "direction": "produces"}]
+    candidates, _ = build_candidates(producing, client=client)
+    if not candidates:
+        return {"ok": False, "message": "no grounded enzyme resolved for this reaction"}
+    classes = (resolver or resolve_representative_pockets)(candidates, client=client)
+    cls = next((c for c in classes if getattr(c.get("pocket"), "tier", None) not in (None, "none")), None) or (classes[0] if classes else None)
+    if cls is None:
+        return {"ok": False, "message": "no pocket resolved for this reaction"}
+    sub_smiles = reaction.get("substrate_smiles")
+    if not sub_smiles:
+        return {"ok": False, "message": "native substrate not resolvable to a concrete structure"}
+    # geometry pass (best-effort): re-resolve the PDB by accession and attach fpocket descriptors
+    pk = cls.get("pocket")
+    if pk is not None and getattr(pk, "residues", None) and getattr(pk, "structure", None):
+        try:
+            pred = fetch_prediction(pk.accession, client=client)
+            pdb_url = pred.get("pdb_url") if not pred.get("error") else None
+            if pdb_url:
+                cls["pocket"] = resolve_pocket_geometry(pk, fetch_structure(pdb_url, client=client))
+        except Exception:
+            pass
+    delta_dir = net_atom_change(analog_smiles, target_smiles)
+    delta_desc = f"Relative to the native substrate S, the new substrate {delta_dir}."
+    verdicts = _transfer_classes(llm, delta_desc, [cls])
+    v = verdicts.get(0)
+    if v is None:
+        return {"ok": False, "message": "transfer reasoning returned no usable verdict"}
+    confidence, features = v["confidence"], v.get("pocket_features", "")
+    if getattr(cls.get("pocket"), "tier", None) == "none":
+        confidence = "low"
+        features = (features + " — structural reasoning unavailable (no pocket resolved).").strip()
+    control = _positive_control_one(llm, sub_smiles, cls.get("pocket"))
+    if control is not None and control.get("fits") is False:
+        confidence = "low"
+        features += " — positive control failed: the native substrate could not be fit, so this fit is not solid."
+    geom = getattr(cls.get("pocket"), "geometry", None)
+    return {"ok": True, "feasible": v["feasible"], "confidence": confidence,
+            "rationale": v.get("rationale", ""), "pocket_features": features,
+            "substrate_smiles": sub_smiles, "positive_control": control,
+            "geometry": geom.to_dict() if geom is not None and hasattr(geom, "to_dict") else None,
+            "members": cls.get("members") or [], "protein_name": cls.get("protein_name"),
+            "model": getattr(llm, "model", None)}
+
+
 _FEASIBLE_RANK = {"plausible": 0, "uncertain": 1, "unlikely": 2}
 
 

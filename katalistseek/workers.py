@@ -6,7 +6,8 @@ import dataclasses
 import time
 from .clients import blast, clustalo
 from .core.analogues import fetch_analogues, classify_analogues
-from .core.discovery import discover_routes, run_one_route, classify_and_reason, reaction_compatibility, survey_analogs
+from .core.discovery import (discover_routes, run_one_route, classify_and_reason, reaction_compatibility,
+                              survey_analogs, assess_pocket_fit_one)
 from .core.pocket import resolve_representative_pockets, resolve_pocket
 from .core.pocket_summary import summarize_pocket_family
 from .core.relevance import rank_candidates
@@ -94,6 +95,18 @@ def discovery_reaction_opinion_worker(handle, substrate_smiles, analog_smiles, t
         handle.set_result({"ok": True, **out})
     except Exception as e:
         handle.set_result({"ok": False, "message": f"Opinion unavailable ({type(e).__name__})."})
+    handle.set_progress(1, 1)
+
+
+def discovery_pocket_fit_worker(handle, analog_smiles, target_smiles, reaction, backend) -> None:
+    """Phase-3 on-demand: scoped pocket-fit dossier for ONE reaction on the default backend.
+    Failure-safe: any error becomes {"ok": False, "message": ...}."""
+    handle.set_progress(0, 1)
+    try:
+        llm = make_llm(backend=backend)
+        handle.set_result(assess_pocket_fit_one(analog_smiles, target_smiles, reaction, llm=llm))
+    except Exception as e:
+        handle.set_result({"ok": False, "message": f"Pocket assessment unavailable ({type(e).__name__})."})
     handle.set_progress(1, 1)
 
 
