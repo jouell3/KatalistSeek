@@ -23,11 +23,17 @@ def _restore_uniprot_module():
 def test_selected_enzyme_shows_dossier_and_reactions():
     def script():
         import streamlit as st
+        from katalistseek import ui_jobs
         from katalistseek.provenance import Provenance, Claim, now_iso
         prov = Provenance("UniProt", "P41088", "u", now_iso())
         st.session_state["enzyme_selected"] = {
             "accession": Claim("P41088", "grounded", prov), "protein_name": "Chalcone isomerase",
             "ec": Claim("5.5.1.6", "grounded", prov), "organism": "Arabidopsis thaliana", "reviewed": True}
+        # Seed a done (empty) BLAST job so render_seed_family neither hits the network nor triggers
+        # the page's running-BLAST poll — this test only asserts the dossier/reactions.
+        sid = ui_jobs.session_id()
+        ui_jobs._JOBS[(sid, "blast::enzyme:P41088")] = {"status": "done", "target": "P41088",
+            "result": {"hits": [], "err": None}, "progress": {"done": 1, "total": 1}, "error": None}
         # stub the entry/reaction lookups so no network is hit
         from katalistseek.views import enzyme
         enzyme.uniprot.entry_summary = lambda a, **k: {"accession": "P41088",
@@ -79,3 +85,32 @@ def test_no_selection_shows_search_prompt():
     assert not at.exception
     text = " ".join(m.value for m in at.markdown) + " ".join(c.value for c in at.caption)
     assert "enzyme" in text.lower()   # the page invites an enzyme search
+
+
+def test_running_blast_polls_so_results_refresh():
+    # REGRESSION: the enzyme page must poll (st.rerun) while its BLAST job is running, so the
+    # family results appear without the user manually refreshing / navigating away and back.
+    # Record the rerun via session_state (AppTest.from_function can't see enclosing-scope vars).
+    def script():
+        import streamlit as st
+        from katalistseek import ui_jobs
+        from katalistseek.provenance import Provenance, Claim, now_iso
+        st.session_state["_reran"] = False
+        def _mark_rerun(): st.session_state["_reran"] = True   # capture the poll's rerun; don't loop
+        st.rerun = _mark_rerun
+        prov = Provenance("UniProt", "P41088", "u", now_iso())
+        st.session_state["enzyme_selected"] = {
+            "accession": Claim("P41088", "grounded", prov), "protein_name": "CHI",
+            "ec": Claim("5.5.1.6", "grounded", prov), "organism": "A. thaliana", "reviewed": True}
+        from katalistseek.views import enzyme
+        enzyme.uniprot.entry_summary = lambda a, **k: {"accession": "P41088", "protein_name": "CHI",
+            "ec": "5.5.1.6", "organism": "A. thaliana", "reviewed": True, "sequence_length": 222}
+        enzyme.uniprot.catalytic_reactions = lambda a, **k: []
+        enzyme.uniprot.enzymes_by_ec = lambda ec, **k: []
+        sid = ui_jobs.session_id()
+        ui_jobs._JOBS[(sid, "blast::enzyme:P41088")] = {"status": "running", "target": "P41088",
+            "result": None, "progress": {"done": 0, "total": 1}, "error": None}
+        enzyme.render()
+    at = AppTest.from_function(script).run()
+    assert not at.exception
+    assert at.session_state["_reran"] is True   # polled while BLAST runs

@@ -1,7 +1,9 @@
 """Mode 2 — enzyme entry. Search a grounded UniProt enzyme, pick one, see its identity + own
 catalysed reactions, and run the SAME Homologues family analysis on its sequence. THE ONE RULE:
 candidates and reactions come from live UniProt/Rhea calls; nothing is invented."""
+import time
 import streamlit as st
+from .. import ui_jobs
 from ..clients import uniprot
 from .homologues import render_seed_family
 
@@ -75,3 +77,10 @@ def render():
     b = {"rhea_id": f"enzyme:{acc}", "ec": sel["ec"].value if sel.get("ec") else None,
          "seed_accession": acc, "protein_name": sel.get("protein_name")}
     render_seed_family(b)
+    # The BLAST runs in a background job; poll while it's running so its result appears without a
+    # manual page refresh (Mode 1's Homologues page does the same at its page level). The MSA /
+    # descriptor / interpretation steps carry their own polls inside render_seed_family.
+    if (ui_jobs.get_job(f"blast::{b['rhea_id']}") or {}).get("status") == "running":
+        with st.spinner("Searching Swiss-Prot…"):
+            time.sleep(1.5)
+        st.rerun()
