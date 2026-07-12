@@ -135,8 +135,6 @@ def render():
     _dossier(sel)
     st.divider()
     acc = sel["accession"].value
-    _render_literature_search(sel.get("protein_name"), acc)
-    st.divider()
     b = {"rhea_id": f"enzyme:{acc}", "ec": sel["ec"].value if sel.get("ec") else None,
          "seed_accession": acc, "protein_name": sel.get("protein_name")}
     render_seed_family(b, auto_substrate=True)
@@ -147,3 +145,6 @@ def render():
         with st.spinner("Searching Swiss-Prot…"):
             time.sleep(1.5)
         st.rerun()
+    # Literature search lives at the very end — after the family analysis (Jimmy's placement).
+    st.divider()
+    _render_literature_search(sel.get("protein_name"), acc)
