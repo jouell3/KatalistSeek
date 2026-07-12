@@ -4,7 +4,7 @@ handle so the UI can poll and render progressively."""
 from __future__ import annotations
 import dataclasses
 import time
-from .clients import blast, clustalo
+from .clients import blast, clustalo, uniprot
 from .core.analogues import fetch_analogues, classify_analogues
 from .core.discovery import reaction_compatibility, survey_analogs, assess_pocket_fit_one
 from .core.pocket import resolve_representative_pockets, resolve_pocket
@@ -269,4 +269,64 @@ def volume_batch_worker(handle, seed: str, members: list, msa: dict) -> None:
     except Exception as e:
         handle.set_result({"seed_row": None, "rows": [],
                            "err": f"volume batch error: {type(e).__name__}: {str(e)[:200]}"})
+        handle.set_progress(1, 1)
+
+
+def _norm_eq(s: str) -> str:
+    return " ".join((s or "").lower().split())
+
+
+def _drift(rxns: list[dict], seed_rhea: set, seed_eqs: set) -> str:
+    if not rxns:
+        return "no annotated reaction"
+    h_rhea = {r["rhea_id"] for r in rxns if r.get("rhea_id")}
+    h_eqs = {_norm_eq(r["equation"]) for r in rxns if r.get("equation")}
+    if (h_rhea & seed_rhea) or (h_eqs & seed_eqs):
+        return "same reaction"
+    return "differs"
+
+
+def substrate_scope_worker(handle, members: list[dict], seed_accession: str) -> None:
+    """Per-homologue annotated reactions + drift-vs-seed flag. Worker-failure contract: any top-level
+    failure -> {"rows":[], "err":...} with status 'done'. A single member's fetch failure is caught,
+    recorded in 'skipped', and skipped — never sinks the batch."""
+    try:
+        seed_rxns = uniprot.catalytic_reactions(seed_accession)
+        seed_rhea = {r["rhea_id"] for r in seed_rxns if r.get("rhea_id")}
+        seed_eqs = {_norm_eq(r["equation"]) for r in seed_rxns if r.get("equation")}
+        rows, skipped, seen = [], [], set()
+        for m in members:
+            acc = m.get("accession")
+            if not acc or acc in seen:
+                continue
+            seen.add(acc)
+            try:
+                rxns = uniprot.catalytic_reactions(acc)
+            except Exception as e:
+                skipped.append(f"{acc}: {e}")
+                continue
+            is_seed = acc == seed_accession
+            rows.append({"accession": acc, "organism": m.get("organism"),
+                         "protein_name": m.get("protein_name"), "reactions": rxns,
+                         "drift": "seed" if is_seed else _drift(rxns, seed_rhea, seed_eqs),
+                         "is_seed": is_seed})
+        if seed_accession not in seen:   # seed absent from the hits -> prepend it explicitly
+            rows.insert(0, {"accession": seed_accession, "organism": None, "protein_name": None,
+                            "reactions": seed_rxns, "drift": "seed", "is_seed": True})
+        rows.sort(key=lambda r: not r.get("is_seed"))   # seed first, stable otherwise
+        handle.set_result({"rows": rows, "seed_rhea": sorted(seed_rhea),
+                           "skipped": skipped, "err": None})
+        handle.set_progress(1, 1)
+    except Exception as e:
+        handle.set_result({"rows": [], "seed_rhea": [], "skipped": [], "err": str(e)})
+        handle.set_progress(1, 1)
+
+
+def literature_worker(handle, accession: str) -> None:
+    """Curated literature for one accession (worker-failure contract)."""
+    try:
+        handle.set_result({"refs": uniprot.literature_refs(accession), "err": None})
+        handle.set_progress(1, 1)
+    except Exception as e:
+        handle.set_result({"refs": [], "err": str(e)})
         handle.set_progress(1, 1)

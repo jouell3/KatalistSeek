@@ -244,10 +244,99 @@ def _render_volume_section(b, msa, fam):
         _render_summary_popover(b, rows)
 
 
-def render_seed_family(b):
+_DRIFT_BADGE = {"seed": "★ seed", "same reaction": "= same",
+                "differs": "✦ differs", "no annotated reaction": "—"}
+
+
+def _substrate_rows_table(rows):
+    table = []
+    for r in rows:
+        rxns = r.get("reactions") or []
+        eq = "; ".join(x.get("equation") or "" for x in rxns if x.get("equation")) or "—"
+        ec = "; ".join(sorted({x.get("ec") for x in rxns if x.get("ec")})) or "—"
+        table.append({"": _DRIFT_BADGE.get(r.get("drift"), r.get("drift") or ""),
+                      "organism": r.get("organism") or r.get("accession"),
+                      "accession": r.get("accession"), "reaction": eq, "EC": ec})
+    st.dataframe(table, hide_index=True, use_container_width=True)
+
+
+def _render_ortholog_literature(r):
+    acc = r["accession"]
+    with st.expander(f"Literature · {r.get('organism') or acc} ({acc})"):
+        key = f"lit::{acc}"
+        job = ui_jobs.get_job(key)
+        if job is None:
+            if st.button("Fetch literature", key=f"lit_btn_{acc}"):
+                ui_jobs.start_job(key, acc, lambda h, a=acc: workers.literature_worker(h, a))
+                st.rerun()
+            return
+        if job.get("status") == "running":
+            with st.spinner("Fetching curated references…"):
+                time.sleep(1.0)
+            st.rerun()
+            return
+        res = job.get("result") or {}
+        if res.get("err"):
+            st.warning(res["err"]); return
+        refs = res.get("refs") or []
+        if not refs:
+            st.caption("No curated literature references for this entry."); return
+        for ref in refs:
+            pmid = ref.get("pmid")
+            title = ref.get("title") or "(untitled)"
+            meta = " ".join(str(x) for x in (ref.get("journal"), ref.get("year")) if x)
+            st.markdown(f"- [{title}](https://europepmc.org/abstract/MED/{pmid}) — {meta} · PMID {pmid}")
+
+
+def _render_substrate_scope(b, hits, *, auto=False):
+    """Grounded 'substrate scope across the family': each homologue's own annotated reaction with a
+    drift-vs-seed flag, + on-demand curated literature. Shown whenever hits exist — NOT gated on
+    pocket-family coherence. Shared by both modes via render_seed_family. The section header is
+    always rendered; the ~16-call UniProt fan-out itself is deferred behind a button unless `auto`
+    (Mode 2, single branch) or the job already exists (already started once)."""
+    if not hits:
+        return
+    seed, rhea = b["seed_accession"], b["rhea_id"]
+    st.markdown("**Substrate scope across the family**")
+    key = f"substrate::{rhea}"
+    if ui_jobs.get_job(key) is None and not auto:
+        st.caption("Each homologue's own annotated reaction, from UniProt.")
+        if not st.button("Show substrate scope", key=f"substrate_btn_{rhea}"):
+            return
+    members = [{"accession": (h["accession"]["value"] if isinstance(h["accession"], dict)
+                              else h["accession"].value),
+                "organism": h.get("organism"), "protein_name": h.get("protein_name")}
+               for h in hits[:15]]
+    ui_jobs.start_job(key, seed,
+                      lambda hd, m=members, s=seed: workers.substrate_scope_worker(hd, m, s))
+    job = ui_jobs.get_job(key) or {}
+    if job.get("status") == "running":
+        with st.spinner("Reading annotated reactions across the family…"):
+            time.sleep(1.0)
+        st.rerun()
+        return
+    res = job.get("result") or {}
+    if res.get("err"):
+        st.warning(f"Substrate scope failed: {res['err']}")
+        return
+    rows = res.get("rows") or []
+    if not rows:
+        st.caption("No annotated reactions across the family.")
+        return
+    _substrate_rows_table(rows)
+    if res.get("skipped"):
+        st.caption(f"{len(res['skipped'])} homologue(s) skipped (annotation fetch failed).")
+    st.caption("Curated literature per homologue:")
+    for r in rows:
+        _render_ortholog_literature(r)
+
+
+def render_seed_family(b, *, auto_substrate=False):
     """Start/read the seed's Swiss-Prot BLAST and render its hits + the family analysis (gate ->
     conservation popover -> descriptor table -> interpretation). Shared by Mode 1 (inside a reaction
-    expander) and Mode 2 (the enzyme page, no expander). No framing of its own."""
+    expander) and Mode 2 (the enzyme page, no expander). No framing of its own. `auto_substrate`
+    controls whether the substrate-scope fan-out auto-fires (Mode 2, single branch) or waits for a
+    button click (Mode 1, many branches rendered at once)."""
     key = f"blast::{b['rhea_id']}"
     ui_jobs.start_job(key, b["seed_accession"],
                       lambda h, s=b["seed_accession"]: workers.blast_branch_worker(h, s))
@@ -265,6 +354,7 @@ def render_seed_family(b):
         st.caption("Swiss-Prot BLAST in progress…")
     if hits and not err:
         _render_family_section(b, hits)
+        _render_substrate_scope(b, hits, auto=auto_substrate)   # independent of the coherence gate
 
 
 def _render_branch(b):

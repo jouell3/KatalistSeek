@@ -76,7 +76,7 @@ def render():
     acc = sel["accession"].value
     b = {"rhea_id": f"enzyme:{acc}", "ec": sel["ec"].value if sel.get("ec") else None,
          "seed_accession": acc, "protein_name": sel.get("protein_name")}
-    render_seed_family(b)
+    render_seed_family(b, auto_substrate=True)
     # The BLAST runs in a background job; poll while it's running so its result appears without a
     # manual page refresh (Mode 1's Homologues page does the same at its page level). The MSA /
     # descriptor / interpretation steps carry their own polls inside render_seed_family.

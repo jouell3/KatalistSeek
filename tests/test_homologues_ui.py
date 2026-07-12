@@ -24,6 +24,11 @@ def test_branch_expander_renders_with_done_blast():
                                  "reviewed": True, "identity": 88.0, "evalue": 1e-40,
                                  "protein_name": "CHI", "organism": "X"}], "err": None},
             "progress": {"done": 1, "total": 1}, "error": None}
+        # Hermeticity: hits non-empty + err None means render_seed_family also starts the new
+        # substrate-scope job — seed it done-empty so no real network call fires in this test.
+        ui_jobs._JOBS[(sid, "substrate::RHEA:1")] = {"status": "done", "target": "P41088",
+            "progress": {"done": 1, "total": 1}, "error": None,
+            "result": {"rows": [], "seed_rhea": [], "skipped": [], "err": None}}
         from katalistseek.views import homologues
         homologues.render()
     at = AppTest.from_function(script)
@@ -118,6 +123,10 @@ def test_gate_shut_hides_family_buttons():
                  "identity": 33.0, "evalue": 1e-30, "protein_name": "cresol dh", "organism": "Pseudomonas"}]
         ui_jobs._JOBS[(sid, "blast::RHEA:9")] = {"status": "done", "target": "SEED",
             "result": {"hits": hits, "err": None}, "progress": {"done": 1, "total": 1}, "error": None}
+        # Hermeticity: substrate-scope section runs independently of the coherence gate.
+        ui_jobs._JOBS[(sid, "substrate::RHEA:9")] = {"status": "done", "target": "SEED",
+            "progress": {"done": 1, "total": 1}, "error": None,
+            "result": {"rows": [], "seed_rhea": [], "skipped": [], "err": None}}
         from katalistseek.views import homologues
         homologues.render()
     at = AppTest.from_function(script)
@@ -141,6 +150,11 @@ def test_gate_open_shows_build_alignment_button():
         ui_jobs._JOBS[(sid, "blast::RHEA:9")] = {"status": "done", "target": "SEED",
             "result": {"hits": st.session_state["_hits"], "err": None},
             "progress": {"done": 1, "total": 1}, "error": None}
+        # Hermeticity: seed a done-empty substrate-scope job so render_seed_family's new section
+        # doesn't start a real network call in this test.
+        ui_jobs._JOBS[(sid, "substrate::RHEA:9")] = {"status": "done", "target": "SEED",
+            "progress": {"done": 1, "total": 1}, "error": None,
+            "result": {"rows": [], "seed_rhea": [], "skipped": [], "err": None}}
         from katalistseek.views import homologues
         homologues.render()
     at = AppTest.from_function(script)
@@ -161,6 +175,11 @@ def test_msa_done_renders_popover_and_download():
         ui_jobs._JOBS[(sid, "blast::RHEA:9")] = {"status": "done", "target": "SEED",
             "result": {"hits": st.session_state["_hits"], "err": None},
             "progress": {"done": 1, "total": 1}, "error": None}
+        # Hermeticity: seed a done-empty substrate-scope job so render_seed_family's new section
+        # doesn't start a real network call in this test.
+        ui_jobs._JOBS[(sid, "substrate::RHEA:9")] = {"status": "done", "target": "SEED",
+            "progress": {"done": 1, "total": 1}, "error": None,
+            "result": {"rows": [], "seed_rhea": [], "skipped": [], "err": None}}
         ui_jobs._JOBS[(sid, "msa::RHEA:9")] = {"status": "done", "target": "SEED",
             "result": {"alignment": {"SEED": "MK-TAY", "M0": "MKQTAY"}, "order": ["SEED", "M0"],
                        "organisms": {"SEED": "(seed)", "M0": "org 0"},
@@ -190,6 +209,11 @@ def test_volume_done_renders_descriptor_table():
         ui_jobs._JOBS[(sid, "blast::RHEA:9")] = {"status": "done", "target": "SEED",
             "result": {"hits": st.session_state["_hits"], "err": None},
             "progress": {"done": 1, "total": 1}, "error": None}
+        # Hermeticity: seed a done-empty substrate-scope job so render_seed_family's new section
+        # doesn't start a real network call in this test.
+        ui_jobs._JOBS[(sid, "substrate::RHEA:9")] = {"status": "done", "target": "SEED",
+            "progress": {"done": 1, "total": 1}, "error": None,
+            "result": {"rows": [], "seed_rhea": [], "skipped": [], "err": None}}
         ui_jobs._JOBS[(sid, "msa::RHEA:9")] = {"status": "done", "target": "SEED",
             "result": {"alignment": {"SEED": "MK-TAY", "M0": "MKQTAY"}, "order": ["SEED", "M0"],
                        "organisms": {"SEED": "(seed)", "M0": "org 0"},
@@ -233,6 +257,11 @@ def test_volume_done_with_skipped_member_renders_without_leaking_numeric():
         ui_jobs._JOBS[(sid, "blast::RHEA:9")] = {"status": "done", "target": "SEED",
             "result": {"hits": st.session_state["_hits"], "err": None},
             "progress": {"done": 1, "total": 1}, "error": None}
+        # Hermeticity: seed a done-empty substrate-scope job so render_seed_family's new section
+        # doesn't start a real network call in this test.
+        ui_jobs._JOBS[(sid, "substrate::RHEA:9")] = {"status": "done", "target": "SEED",
+            "progress": {"done": 1, "total": 1}, "error": None,
+            "result": {"rows": [], "seed_rhea": [], "skipped": [], "err": None}}
         ui_jobs._JOBS[(sid, "msa::RHEA:9")] = {"status": "done", "target": "SEED",
             "result": {"alignment": {"SEED": "MK-TAY", "M0": "MKQTAY"}, "order": ["SEED", "M0"],
                        "organisms": {"SEED": "(seed)", "M0": "org 0"},
@@ -300,6 +329,11 @@ def test_summary_popover_shows_generate_when_no_job():
         ui_jobs._JOBS[(sid, "blast::RHEA:9")] = {"status": "done", "target": "SEED",
             "result": {"hits": st.session_state["_hits"], "err": None},
             "progress": {"done": 1, "total": 1}, "error": None}
+        # Hermeticity: seed a done-empty substrate-scope job so render_seed_family's new section
+        # doesn't start a real network call in this test.
+        ui_jobs._JOBS[(sid, "substrate::RHEA:9")] = {"status": "done", "target": "SEED",
+            "progress": {"done": 1, "total": 1}, "error": None,
+            "result": {"rows": [], "seed_rhea": [], "skipped": [], "err": None}}
         _msa_done_job(sid, ui_jobs); _volume_done_job(sid, ui_jobs)
         from katalistseek.views import homologues
         homologues.render()
@@ -349,6 +383,11 @@ def test_summary_done_renders_sections_model_and_caveat():
         ui_jobs._JOBS[(sid, "blast::RHEA:9")] = {"status": "done", "target": "SEED",
             "result": {"hits": st.session_state["_hits"], "err": None},
             "progress": {"done": 1, "total": 1}, "error": None}
+        # Hermeticity: seed a done-empty substrate-scope job so render_seed_family's new section
+        # doesn't start a real network call in this test.
+        ui_jobs._JOBS[(sid, "substrate::RHEA:9")] = {"status": "done", "target": "SEED",
+            "progress": {"done": 1, "total": 1}, "error": None,
+            "result": {"rows": [], "seed_rhea": [], "skipped": [], "err": None}}
         _msa_done_job(sid, ui_jobs); _volume_done_job(sid, ui_jobs)
         ui_jobs._JOBS[(sid, "pocket_summary::RHEA:9")] = {"status": "done", "target": "local",
             "result": {"ok": True, "model": "qwen3.6:35b", "metrics_meaning": "Volume is size.",
@@ -403,6 +442,11 @@ def test_summary_cloud_second_opinion_shows_both_models():
         ui_jobs._JOBS[(sid, "blast::RHEA:9")] = {"status": "done", "target": "SEED",
             "result": {"hits": st.session_state["_hits"], "err": None},
             "progress": {"done": 1, "total": 1}, "error": None}
+        # Hermeticity: seed a done-empty substrate-scope job so render_seed_family's new section
+        # doesn't start a real network call in this test.
+        ui_jobs._JOBS[(sid, "substrate::RHEA:9")] = {"status": "done", "target": "SEED",
+            "progress": {"done": 1, "total": 1}, "error": None,
+            "result": {"rows": [], "seed_rhea": [], "skipped": [], "err": None}}
         _msa_done_job(sid, ui_jobs); _volume_done_job(sid, ui_jobs)
         ui_jobs._JOBS[(sid, "pocket_summary::RHEA:9")] = {"status": "done", "target": "local",
             "result": {"ok": True, "model": "qwen3.6:35b", "metrics_meaning": "a",
@@ -456,6 +500,11 @@ def test_summary_popover_suppressed_when_all_rows_skipped():
         ui_jobs._JOBS[(sid, "blast::RHEA:9")] = {"status": "done", "target": "SEED",
             "result": {"hits": st.session_state["_hits"], "err": None},
             "progress": {"done": 1, "total": 1}, "error": None}
+        # Hermeticity: seed a done-empty substrate-scope job so render_seed_family's new section
+        # doesn't start a real network call in this test.
+        ui_jobs._JOBS[(sid, "substrate::RHEA:9")] = {"status": "done", "target": "SEED",
+            "progress": {"done": 1, "total": 1}, "error": None,
+            "result": {"rows": [], "seed_rhea": [], "skipped": [], "err": None}}
         _msa_done_job(sid, ui_jobs); _volume_done_job(sid, ui_jobs)
         from katalistseek.views import homologues
         homologues.render()
@@ -529,6 +578,11 @@ def test_generate_translates_ui_backend_to_engine_for_make_llm(monkeypatch):
         ui_jobs._JOBS[(sid, "blast::RHEA:9")] = {"status": "done", "target": "SEED",
             "result": {"hits": st.session_state["_hits"], "err": None},
             "progress": {"done": 1, "total": 1}, "error": None}
+        # Hermeticity: seed a done-empty substrate-scope job so render_seed_family's new section
+        # doesn't start a real network call in this test.
+        ui_jobs._JOBS[(sid, "substrate::RHEA:9")] = {"status": "done", "target": "SEED",
+            "progress": {"done": 1, "total": 1}, "error": None,
+            "result": {"rows": [], "seed_rhea": [], "skipped": [], "err": None}}
         _msa_done_job(sid, ui_jobs); _volume_done_job(sid, ui_jobs)
         from katalistseek.views import homologues
         homologues.render()
@@ -566,6 +620,11 @@ def test_summary_running_shows_spinner_outside_popover():
         ui_jobs._JOBS[(sid, "blast::RHEA:9")] = {"status": "done", "target": "SEED",
             "result": {"hits": st.session_state["_hits"], "err": None},
             "progress": {"done": 1, "total": 1}, "error": None}
+        # Hermeticity: seed a done-empty substrate-scope job so render_seed_family's new section
+        # doesn't start a real network call in this test.
+        ui_jobs._JOBS[(sid, "substrate::RHEA:9")] = {"status": "done", "target": "SEED",
+            "progress": {"done": 1, "total": 1}, "error": None,
+            "result": {"rows": [], "seed_rhea": [], "skipped": [], "err": None}}
         ui_jobs._JOBS[(sid, "msa::RHEA:9")] = {"status": "done", "target": "SEED",
             "result": {"alignment": {"SEED": "MK-TAY", "M0": "MKQTAY"}, "order": ["SEED", "M0"],
                        "organisms": {"SEED": "(seed)", "M0": "org 0"},
@@ -609,6 +668,11 @@ def test_summary_done_shows_reopen_guidance():
         ui_jobs._JOBS[(sid, "blast::RHEA:9")] = {"status": "done", "target": "SEED",
             "result": {"hits": st.session_state["_hits"], "err": None},
             "progress": {"done": 1, "total": 1}, "error": None}
+        # Hermeticity: seed a done-empty substrate-scope job so render_seed_family's new section
+        # doesn't start a real network call in this test.
+        ui_jobs._JOBS[(sid, "substrate::RHEA:9")] = {"status": "done", "target": "SEED",
+            "progress": {"done": 1, "total": 1}, "error": None,
+            "result": {"rows": [], "seed_rhea": [], "skipped": [], "err": None}}
         ui_jobs._JOBS[(sid, "msa::RHEA:9")] = {"status": "done", "target": "SEED",
             "result": {"alignment": {"SEED": "MK-TAY", "M0": "MKQTAY"}, "order": ["SEED", "M0"],
                        "organisms": {"SEED": "(seed)", "M0": "org 0"},
