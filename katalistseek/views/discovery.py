@@ -80,27 +80,63 @@ _COMPAT_ORDER = {"compatible": 0, "uncertain": 1, "incompatible": 2}
 
 def _opinion_job_key(analog, rhea):
     """Job key for the PRIMARY reaction-compat opinion of one reaction. Built in one place so the
-    verdict lookup (_primary_opinion_verdict) and the button dispatch (_product_reaction_row) can
-    never drift apart — a mismatch would silently fall back to the deterministic verdict."""
+    vote lookup (_compat_votes) and the button dispatch (_product_reaction_row) can never drift
+    apart — a mismatch would silently drop the opinion from the weighted resolution."""
     return f"discovery_opinion::{analog}::{rhea}"
 
 
-def _primary_opinion_verdict(analog, rhea):
-    """The PRIMARY model opinion's reaction-compat verdict for this reaction, if the user has
-    requested one and it completed successfully; else None. The cloud 'second opinion' stays
-    advisory and does NOT re-gate. Returns 'compatible'|'incompatible'|'uncertain'|None."""
-    res = (ui_jobs.get_job(_opinion_job_key(analog, rhea)) or {}).get("result") or {}
-    return res.get("compatible") if res.get("ok") else None
+def _cloud_opinion_job_key(analog, rhea):
+    """Job key for the on-demand CLOUD second opinion of one reaction (built in one place, mirrors
+    _opinion_job_key)."""
+    return f"discovery_opinion_cloud::{analog}::{rhea}"
+
+
+# Reaction-compatibility votes are WEIGHTED: the free deterministic gate is a weak signal, the local
+# model outweighs it, and the cloud (bigger) model outweighs the deterministic + local votes combined
+# (4 > 1 + 2). Powers of two → the weighted tally can never tie while any definite vote exists.
+_COMPAT_WEIGHTS = {"deterministic": 1, "local": 2, "cloud": 4}
+
+
+def _opinion_source(res):
+    """Which weight class a model opinion counts as — a cloud-backed read (the user's default backend
+    is cloud, or the dedicated cloud second opinion) is the big model."""
+    return "cloud" if res.get("backend") == "anthropic" else "local"
+
+
+def _compat_votes(pr, analog):
+    """All reaction-compatibility votes available for this reaction now, each as
+    (source, verdict, weight): the deterministic signal (always) plus the local/cloud model opinions
+    the user requested that landed ok. Drives the weighted resolution and the on-screen tally.
+    'uncertain' verdicts are shown but abstain from the resolution."""
+    rhea = pr.get("rhea_id")
+    votes = [("deterministic", pr.get("signal_verdict") or "uncertain", _COMPAT_WEIGHTS["deterministic"])]
+    primary = (ui_jobs.get_job(_opinion_job_key(analog, rhea)) or {}).get("result") or {}
+    if primary.get("ok") and primary.get("compatible"):
+        src = _opinion_source(primary)
+        votes.append((src, primary["compatible"], _COMPAT_WEIGHTS[src]))
+    cloud = (ui_jobs.get_job(_cloud_opinion_job_key(analog, rhea)) or {}).get("result") or {}
+    if cloud.get("ok") and cloud.get("compatible"):
+        votes.append(("cloud", cloud["compatible"], _COMPAT_WEIGHTS["cloud"]))
+    return votes
 
 
 def _effective_compat(pr, analog):
-    """The CURRENT effective reaction-compatibility verdict — the single source of truth for
-    pocket-button visibility, reaction ordering, and the expander label colour. The model's
-    opinion (once requested and landed) takes precedence over the free deterministic signal
-    (trust-the-model, per the discovery design). Recomputed every rerun, so an opinion that
-    flips a reaction to incompatible immediately recolours + reorders it and hides its pocket
-    button."""
-    return _primary_opinion_verdict(analog, pr.get("rhea_id")) or pr.get("signal_verdict") or "uncertain"
+    """Weight-resolve all available votes into ONE verdict — the single source of truth for pocket
+    gating (D) and reaction ordering + label colour (E). deterministic×1, local×2, cloud×4, so the
+    bigger model can outrun the deterministic + local votes together; 'uncertain' abstains; the
+    powers-of-two weights make a tie impossible while any definite vote exists. Recomputed every
+    rerun, so a new/heavier opinion immediately re-resolves colour, order, and the pocket button."""
+    compat = incompat = 0
+    for _src, verdict, w in _compat_votes(pr, analog):
+        if verdict == "compatible":
+            compat += w
+        elif verdict == "incompatible":
+            incompat += w
+    if compat > incompat:
+        return "compatible"
+    if incompat > compat:
+        return "incompatible"
+    return "uncertain"
 
 
 def _reaction_label(pr, analog):
@@ -219,7 +255,8 @@ def _product_reaction_row(pr, card, target_smiles):
     # identity line: deterministic verdict + EC (falls back to the grounded enzyme EC when Rhea
     # has no reaction-level EC of its own).
     label, color = _reaction_deterministic_badge(pr)
-    st.markdown(f"<span style='color:{color};font-weight:600'>deterministic: {label}</span> · {_ec_line(pr)}",
+    st.markdown(f"<span style='color:{color};font-weight:600'>deterministic: {label}</span> "
+                f"<span style='color:gray;font-size:0.8em'>×1</span> · {_ec_line(pr)}",
                 unsafe_allow_html=True)
     if pr.get("equation"):
         st.caption(f"reaction (Rhea): {pr['equation']}")
@@ -242,7 +279,7 @@ def _product_reaction_row(pr, card, target_smiles):
         return
     rhea = pr.get("rhea_id")
     okey = _opinion_job_key(analog, rhea)
-    ckey = f"discovery_opinion_cloud::{analog}::{rhea}"
+    ckey = _cloud_opinion_job_key(analog, rhea)
     ojob = ui_jobs.get_job(okey)
     backend = "ollama" if st.session_state.get("backend", "local") == "local" else "anthropic"
     if ojob is None:
@@ -262,12 +299,20 @@ def _product_reaction_row(pr, card, target_smiles):
                     st.rerun()
             else:
                 _render_opinion(cjob.get("result") or {}, cjob.get("status"), pr, "cloud")
-    # Phase 3 pocket fit is offered ONLY when the reaction is not judged incompatible — assessing
-    # how a substrate docks a pocket, for a reaction the model says can't yield the target, is the
-    # exact non-credible behaviour this redesign set out to kill. Effective verdict = the model
-    # opinion (once landed) over the deterministic gate, so a model 'incompatible' hides the button
-    # even on a deterministically-compatible reaction, and a model 'compatible' unlocks it on a
-    # deterministically-incompatible one.
+    # Weighted-verdict tally: once any model has voted, show how the sources resolve (so the label
+    # colour + pocket-button state are explained, not mysterious). Deterministic-only reactions
+    # already read their verdict from the identity line + label, so skip the line there.
+    votes = _compat_votes(pr, analog)
+    if len(votes) > 1:
+        eff = _effective_compat(pr, analog)
+        etext, ecolor = _DET_BADGE.get(eff, _DET_BADGE["uncertain"])
+        tally = " + ".join(f"{s} {v} ×{w}" for s, v, w in votes)
+        st.markdown(f"**Weighted verdict:** :{ecolor}[{etext}] — _{tally}_")
+    # Phase 3 pocket fit is offered ONLY when the reaction does not resolve to incompatible —
+    # assessing how a substrate docks a pocket, for a reaction judged unable to yield the target, is
+    # the exact non-credible behaviour this redesign set out to kill. The verdict is the WEIGHTED
+    # resolution of all votes, so a heavy cloud 'incompatible' hides the button even when the
+    # deterministic + local votes said compatible, and a heavy 'compatible' unlocks it the other way.
     if _effective_compat(pr, analog) == "incompatible":
         st.caption("Pocket fit isn't assessed for a reaction judged incompatible.")
         return
@@ -315,12 +360,13 @@ def _render_opinion(res, status, pr, which):
         return
     if not res.get("ok"):
         st.caption(res.get("message", "opinion unavailable")); return
-    who = ("cloud" if which == "cloud" or res.get("backend") == "anthropic" else "local") + " model"
+    src = "cloud" if (which == "cloud" or res.get("backend") == "anthropic") else "local"
     verdict = res.get("compatible")
-    agrees = verdict == pr.get("signal_verdict")
-    color = "green" if agrees else "orange"
-    tag = "agrees with the deterministic gate" if agrees else "disagrees with the deterministic gate"
-    st.markdown(f"**:{color}[{who}: {verdict} — {tag}]** (confidence {res.get('confidence')})")
+    # colour each opinion by its OWN verdict; the reaction's resolved (weighted) verdict is shown by
+    # the expander label colour + the Weighted-verdict tally line, not by comparing to one other vote.
+    color = _DET_BADGE.get(verdict, _DET_BADGE["uncertain"])[1]
+    st.markdown(f"**:{color}[{src} model: {verdict}]** ·×{_COMPAT_WEIGHTS[src]} "
+                f"(confidence {res.get('confidence')})")
     if res.get("rationale"):
         st.markdown(f"_{res['rationale']}_")
 

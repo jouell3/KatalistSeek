@@ -261,6 +261,41 @@ def test_model_incompatible_opinion_hides_pocket_on_compatible_reaction():
     assert not any("Assess pocket fit" in str(b.label) for b in at.button)   # model overrides the deterministic gate
 
 
+def test_cloud_opinion_outweighs_deterministic_and_local():
+    # Weighted resolution: deterministic compatible (×1) + local compatible (×2) + cloud
+    # INcompatible (×4) -> incompatible wins (4 > 3) -> reaction reads incompatible, pocket hidden.
+    def script():
+        import types
+        import streamlit as st
+        from katalistseek import ui_jobs
+        st.session_state["dossier_raw"] = {"smiles": types.SimpleNamespace(value="Oc1ccc(cc1)C1CC(=O)c2c(O)cc(O)cc2O1")}
+        card = st.session_state["_card"]; sid = ui_jobs.session_id()
+        ui_jobs._JOBS[(sid, "discovery_survey")] = {"status": "done", "target": "t",
+            "result": {"target": "t", "section1": [card], "section2": [], "refused": False, "message": "x"},
+            "progress": {"done": 1, "total": 1}, "error": None}
+        rhea = card["product_reactions"][0]["rhea_id"]; analog = card["analog_smiles"]
+        ui_jobs._JOBS[(sid, f"discovery_opinion::{analog}::{rhea}")] = {"status": "done", "target": "t",
+            "progress": {"done": 1, "total": 1}, "error": None,
+            "result": {"ok": True, "backend": "ollama", "model": "qwen", "compatible": "compatible",
+                       "confidence": "high", "rationale": "local says ok", "reasoning": ""}}
+        ui_jobs._JOBS[(sid, f"discovery_opinion_cloud::{analog}::{rhea}")] = {"status": "done", "target": "t",
+            "progress": {"done": 1, "total": 1}, "error": None,
+            "result": {"ok": True, "backend": "anthropic", "model": "opus", "compatible": "incompatible",
+                       "confidence": "high", "rationale": "cloud says no", "reasoning": ""}}
+        from katalistseek.views import discovery
+        discovery.render()
+    from tests.test_discovery_ui import _survey_card
+    at = AppTest.from_function(script)
+    at.session_state["_card"] = _survey_card()
+    at = at.run()
+    assert not at.exception
+    assert not any("Assess pocket fit" in str(b.label) for b in at.button)   # cloud(4) > det(1)+local(2)
+    labels = [str(e.label) for e in at.expander]
+    assert any("RHEA:10" in l and ":orange[" in l for l in labels)           # reaction now resolves incompatible
+    text = " ".join(el.value for el in at.markdown)
+    assert "Weighted verdict:" in text                                       # tally shown so the colour is explained
+
+
 # --- Fix E: product reactions ordered compatible-first with colour-coded labels (dynamic) ---
 def test_reactions_ordered_compatible_first_with_colored_labels():
     card = _survey_card()
