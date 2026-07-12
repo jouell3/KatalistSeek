@@ -116,6 +116,26 @@ def catalytic_reactions(accession: str, *, client: httpx.Client | None = None) -
     return out
 
 
+def literature_refs(accession: str, *, client: httpx.Client | None = None) -> list[dict]:
+    """The enzyme's UniProt-CURATED literature: entry `references` carrying a PubMed cross-reference
+    -> [{pmid, title, journal, year}] (grounded — the papers UniProt used to annotate the entry).
+    [] on blank accession or an entry with no PubMed-backed reference. Transport/HTTP errors propagate."""
+    accession = (accession or "").strip()
+    if not accession:
+        return []
+    data = get_json(_ENTRY_JSON.format(acc=accession), params={"format": "json"}, client=client)
+    out: list[dict] = []
+    for ref in data.get("references", []):
+        cit = ref.get("citation") or {}
+        pmid = next((x.get("id") for x in (cit.get("citationCrossReferences") or [])
+                     if x.get("database") == "PubMed"), None)
+        if not pmid:
+            continue
+        out.append({"pmid": pmid, "title": cit.get("title"),
+                    "journal": cit.get("journal"), "year": cit.get("publicationDate")})
+    return out
+
+
 def entry_summary(accession: str, *, client: httpx.Client | None = None) -> dict | None:
     """One grounded dossier record for an accession, or None when it does not resolve."""
     accession = (accession or "").strip()
