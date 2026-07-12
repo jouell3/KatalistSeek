@@ -69,6 +69,11 @@ def test_selected_enzyme_renders_family_when_blast_done():
                                  "reviewed": True, "identity": 88.0, "evalue": 1e-40,
                                  "protein_name": "CHI", "organism": "X"}], "err": None},
             "progress": {"done": 1, "total": 1}, "error": None}
+        # Hermeticity: hits non-empty + err None means render_seed_family also starts the new
+        # substrate-scope job — seed it done-empty so no real network call fires in this test.
+        ui_jobs._JOBS[(sid, "substrate::enzyme:P41088")] = {"status": "done", "target": "P41088",
+            "progress": {"done": 1, "total": 1}, "error": None,
+            "result": {"rows": [], "seed_rhea": [], "skipped": [], "err": None}}
         enzyme.render()
     at = AppTest.from_function(script).run()
     assert not at.exception
