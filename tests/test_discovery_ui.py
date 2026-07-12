@@ -296,6 +296,51 @@ def test_cloud_opinion_outweighs_deterministic_and_local():
     assert "Weighted verdict:" in text                                       # tally shown so the colour is explained
 
 
+def test_cloud_compatible_overturns_incompatible_votes():
+    # The reverse direction: det incompatible (×1) + local incompatible (×2) + cloud COMPATIBLE (×4)
+    # -> compatible wins (4 > 3) -> reaction reads compatible, pocket button re-appears.
+    def script():
+        import types
+        import streamlit as st
+        from katalistseek import ui_jobs
+        st.session_state["dossier_raw"] = {"smiles": types.SimpleNamespace(value="Oc1ccc(cc1)C1CC(=O)c2c(O)cc(O)cc2O1")}
+        card = st.session_state["_card"]; sid = ui_jobs.session_id()
+        card["product_reactions"][0]["signal_verdict"] = "incompatible"
+        ui_jobs._JOBS[(sid, "discovery_survey")] = {"status": "done", "target": "t",
+            "result": {"target": "t", "section1": [card], "section2": [], "refused": False, "message": "x"},
+            "progress": {"done": 1, "total": 1}, "error": None}
+        rhea = card["product_reactions"][0]["rhea_id"]; analog = card["analog_smiles"]
+        ui_jobs._JOBS[(sid, f"discovery_opinion::{analog}::{rhea}")] = {"status": "done", "target": "t",
+            "progress": {"done": 1, "total": 1}, "error": None,
+            "result": {"ok": True, "backend": "ollama", "model": "qwen", "compatible": "incompatible",
+                       "confidence": "high", "rationale": "local no", "reasoning": ""}}
+        ui_jobs._JOBS[(sid, f"discovery_opinion_cloud::{analog}::{rhea}")] = {"status": "done", "target": "t",
+            "progress": {"done": 1, "total": 1}, "error": None,
+            "result": {"ok": True, "backend": "anthropic", "model": "opus", "compatible": "compatible",
+                       "confidence": "high", "rationale": "cloud yes", "reasoning": ""}}
+        from katalistseek.views import discovery
+        discovery.render()
+    from tests.test_discovery_ui import _survey_card
+    at = AppTest.from_function(script)
+    at.session_state["_card"] = _survey_card()
+    at = at.run()
+    assert not at.exception
+    assert any("Assess pocket fit" in str(b.label) for b in at.button)       # cloud(4) > det(1)+local(2)
+    labels = [str(e.label) for e in at.expander]
+    assert any("RHEA:10" in l and ":green[" in l for l in labels)            # resolves compatible
+
+
+def test_all_uncertain_votes_resolve_uncertain():
+    card = _survey_card()
+    card["product_reactions"][0]["signal_verdict"] = "uncertain"             # deterministic abstains, no opinions
+    at = _seeded_survey_app({"target": "t", "section1": [card], "section2": [],
+                             "refused": False, "message": "x"})
+    assert not at.exception
+    labels = [str(e.label) for e in at.expander]
+    assert any("RHEA:10" in l and ":gray[" in l for l in labels)             # uncertain -> gray
+    assert any("Assess pocket fit" in str(b.label) for b in at.button)       # uncertain is pocket-eligible
+
+
 # --- Fix E: product reactions ordered compatible-first with colour-coded labels (dynamic) ---
 def test_reactions_ordered_compatible_first_with_colored_labels():
     card = _survey_card()

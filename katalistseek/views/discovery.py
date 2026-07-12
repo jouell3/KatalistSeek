@@ -107,7 +107,14 @@ def _compat_votes(pr, analog):
     """All reaction-compatibility votes available for this reaction now, each as
     (source, verdict, weight): the deterministic signal (always) plus the local/cloud model opinions
     the user requested that landed ok. Drives the weighted resolution and the on-screen tally.
-    'uncertain' verdicts are shown but abstain from the resolution."""
+    'uncertain' verdicts are shown but abstain from the resolution.
+
+    INVARIANT (load-bearing for the powers-of-two no-tie guarantee): each weight class contributes
+    at most once. The primary opinion is one job (keyed by reaction, not backend, and never
+    overwritten — ui_jobs.start_job's anti-restart guard), and the cloud second-opinion button is
+    offered ONLY when the primary was local (_product_reaction_row), so a cloud primary and a cloud
+    second opinion can never both exist for one reaction. Don't add a code path that lets the same
+    class vote twice, or ties become possible."""
     rhea = pr.get("rhea_id")
     votes = [("deterministic", pr.get("signal_verdict") or "uncertain", _COMPAT_WEIGHTS["deterministic"])]
     primary = (ui_jobs.get_job(_opinion_job_key(analog, rhea)) or {}).get("result") or {}

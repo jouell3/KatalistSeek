@@ -110,9 +110,11 @@ def discovery_pocket_fit_worker(handle, analog_smiles, target_smiles, reaction, 
 
 
 def discovery_second_opinion_worker(handle, substrate_smiles, analog_smiles, target_smiles) -> None:
-    """On-demand cloud second opinion for ONE class. Advisory only — it never touches the gate
-    or any stored verdict; it just returns a fresh cloud reading for the UI to display. Wrapped so
-    a missing/invalid ANTHROPIC_API_KEY is a friendly message, not a daemon-thread crash."""
+    """On-demand cloud second opinion for ONE reaction. It stores a fresh cloud reading; it never
+    mutates a stored verdict itself, but the discovery view WEIGHTS this cloud read at ×4 in the
+    reaction-compatibility resolution (it is the biggest model), so it can outrun the deterministic
+    + local votes. Wrapped so a missing/invalid ANTHROPIC_API_KEY is a friendly message, not a
+    daemon-thread crash."""
     handle.set_progress(0, 1)
     try:
         llm = AnthropicLLM()
