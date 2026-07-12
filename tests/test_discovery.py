@@ -810,3 +810,27 @@ def test_classify_and_reason_emits_after_relevance_before_slow_reasoning(monkeyp
     monkeypatch.setattr(_D, "transfer_feasibility", _tf)
     _D.classify_and_reason([route], [], [], "T", llm=object(), on_progress=lambda partial: order.append("emit"))
     assert order[0] == "emit" and "transfer" in order   # gate previews emitted BEFORE the slow reasoning
+
+
+def test_survey_one_analog_splits_sides_and_scores_product_reactions(monkeypatch):
+    idx = {"provenance": {"source": "Rhea", "record_id": "r", "url": "u", "retrieved_at": "t"},
+           "chebi_smiles": {"CHEBI:S": "O=C(C=Cc1ccc(O)cc1)c1c(O)cc(O)cc1O"}}
+    matches = [
+        {"rhea_id": "RHEA:10", "rhea_url": "u/10", "equation": "S = A", "direction": "produces",
+         "ec": None, "enzymes": [_enz("E1")],
+         "left_chebis": ["CHEBI:S"], "right_chebis": ["CHEBI:A"]},
+        {"rhea_id": "RHEA:11", "rhea_url": "u/11", "equation": "A = X", "direction": "consumes",
+         "ec": None, "enzymes": [_enz("E2")], "left_chebis": ["CHEBI:A"], "right_chebis": ["CHEBI:X"]},
+    ]
+    monkeypatch.setattr(D, "rhea_reactions_for_chebis", lambda ids, client=None: {"molecule_chebi": ids[0], "matches": matches})
+    entry = {"analog": _analog("A", "c1ccccc1")["analogue"], "analog_smiles": "Oc1ccc(cc1)/C=C/C(=O)c1c(O)cc(O)cc1O",
+             "analog_name": "naringenin chalcone", "core_fraction": 0.9, "delta": {"summary": "s"},
+             "oligomer": {"drop": False}, "chebi_ids": ["CHEBI:A"]}
+    out = D.survey_one_analog(entry, "Oc1ccc(cc1)C1CC(=O)c2c(O)cc(O)cc2O1", index=idx)
+    assert len(out["product_reactions"]) == 1 and len(out["substrate_reactions"]) == 1
+    pr = out["product_reactions"][0]
+    assert pr["rhea_id"] == "RHEA:10"
+    assert pr["substrate_smiles"] == "O=C(C=Cc1ccc(O)cc1)c1c(O)cc(O)cc1O"   # resolved native substrate
+    assert pr["signal_verdict"] in ("compatible", "incompatible", "uncertain")
+    assert out["substrate_reactions"][0]["rhea_id"] == "RHEA:11"
+    assert "signal_verdict" not in out["substrate_reactions"][0]            # substrate-side is inert

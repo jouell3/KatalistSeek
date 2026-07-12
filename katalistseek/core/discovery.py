@@ -49,6 +49,32 @@ def run_one_route(entry, target_smiles, *, chebi_ids=None, client=None) -> dict 
     return {**base, "producing": [], "candidates": [], "retrieval_errors": []}
 
 
+def survey_one_analog(entry, target_smiles, *, index, client=None) -> dict:
+    """Retrieve ONE grounded analog's Rhea reactions and split them by side (NO LLM). Product-side
+    reactions (the analog is the reaction's product — Route A) get the native substrate resolved and
+    a deterministic reaction-compatibility verdict. Substrate-side reactions (analog consumed — Route
+    B) are surfaced inert (no verdict this iteration). Reviewed enzymes come with the Rhea fetch, so
+    there is no separate enzyme retrieval. Returns `entry` augmented with product_reactions +
+    substrate_reactions; THE ONE RULE holds (all ids from the live Rhea fetch)."""
+    res = rhea_reactions_for_chebis(entry["chebi_ids"], client=client)
+    product_reactions, substrate_reactions = [], []
+    for m in res["matches"]:
+        base = {"rhea_id": m["rhea_id"], "rhea_url": m["rhea_url"], "equation": m.get("equation"),
+                "direction": m["direction"], "ec": m.get("ec"), "enzymes": m.get("enzymes") or []}
+        if m["direction"] == "produces" or m["direction"] == "both":
+            sub = resolve_native_substrate(m, entry["analog_smiles"], index)
+            sv, signals = (_signals_for(sub["smiles"], entry["analog_smiles"], target_smiles)
+                           if sub else ("uncertain", {}))
+            product_reactions.append({**base,
+                "substrate_smiles": sub["smiles"] if sub else None,
+                "substrate_provenance": sub["provenance"] if sub else None,
+                "signal_verdict": sv, "signals": signals,
+                "note": _signal_demotion_note(signals) if sv == "incompatible" else None})
+        if m["direction"] == "consumes" or m["direction"] == "both":
+            substrate_reactions.append(base)
+    return {**entry, "product_reactions": product_reactions, "substrate_reactions": substrate_reactions}
+
+
 def discover_routes(target_smiles, *, client=None, max_analogues=None, tau=0.5, index=None) -> dict:
     """FETCH: list ALL COCONUT analogs instantly (structural_delta + oligomer_verdict +
     local resolve_local — no per-analog network), auto-process the grounded, non-oligomer
