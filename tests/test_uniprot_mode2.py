@@ -13,7 +13,9 @@ _SEARCH_JSON = {"results": [
 
 _ENTRY_JSON_CATALYTIC = {
     "comments": [
-        {"commentType": "CATALYTIC_ACTIVITY",
+        # NOTE: the live UniProt REST API returns commentType with a SPACE ("CATALYTIC ACTIVITY"),
+        # not an underscore. Fixtures must mirror the real API or they validate a bug into place.
+        {"commentType": "CATALYTIC ACTIVITY",
          "reaction": {"name": "a chalcone = a flavanone",
                       "reactionCrossReferences": [{"database": "Rhea", "id": "RHEA:11148"},
                                                   {"database": "ChEBI", "id": "CHEBI:23086"}],
@@ -57,6 +59,16 @@ def test_catalytic_reactions_parses_rhea_equation():
 def test_catalytic_reactions_empty_when_none():
     out = uniprot.catalytic_reactions("P00000", client=_client(lambda r: httpx.Response(200, json={"comments": []})))
     assert out == []
+
+def test_catalytic_reactions_accepts_underscore_comment_type():
+    # Regression guard: the live API uses "CATALYTIC ACTIVITY" (space); we normalise underscores
+    # too, so an underscore variant must still parse (never silently return []).
+    entry = {"comments": [{"commentType": "CATALYTIC_ACTIVITY",
+                           "reaction": {"name": "a = b",
+                                        "reactionCrossReferences": [{"database": "Rhea", "id": "RHEA:1"}],
+                                        "ecNumber": "1.1.1.1"}}]}
+    out = uniprot.catalytic_reactions("P0", client=_client(lambda r: httpx.Response(200, json=entry)))
+    assert out == [{"rhea_id": "RHEA:1", "equation": "a = b", "ec": "1.1.1.1"}]
 
 def test_entry_summary_grounded_record():
     s = uniprot.entry_summary("P41088", client=_client(lambda r: httpx.Response(200, json=_ENTRY_JSON_SUMMARY)))

@@ -98,8 +98,11 @@ def resolve_accession(text: str) -> str | None:
 
 
 def catalytic_reactions(accession: str, *, client: httpx.Client | None = None) -> list[dict]:
-    """The enzyme's OWN annotated reactions: entry CATALYTIC_ACTIVITY comments ->
-    [{rhea_id, equation, ec}] (grounded). [] when the entry has no catalytic-activity comment."""
+    """The enzyme's OWN annotated reactions: entry catalytic-activity comments ->
+    [{rhea_id, equation, ec}] (grounded). [] when the entry has no catalytic-activity comment.
+
+    NOTE: the live UniProt REST API returns the comment type as "CATALYTIC ACTIVITY" (a space),
+    NOT "CATALYTIC_ACTIVITY". We normalise underscores to spaces so both forms match."""
     accession = (accession or "").strip()
     if not accession:
         return []
@@ -107,7 +110,7 @@ def catalytic_reactions(accession: str, *, client: httpx.Client | None = None) -
                     params={"fields": "cc_catalytic_activity", "format": "json"}, client=client)
     out: list[dict] = []
     for c in data.get("comments", []):
-        if c.get("commentType") != "CATALYTIC_ACTIVITY":
+        if (c.get("commentType") or "").replace("_", " ") != "CATALYTIC ACTIVITY":
             continue
         rxn = c.get("reaction") or {}
         rhea = next((x.get("id") for x in (rxn.get("reactionCrossReferences") or [])
