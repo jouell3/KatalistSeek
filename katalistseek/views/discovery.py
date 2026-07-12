@@ -250,6 +250,12 @@ def render():
         n = st.session_state.get("max_analogues", 25)
         ui_jobs.start_job("discovery_survey", target, lambda h: workers.discovery_survey_worker(h, target, n))
         st.rerun()
+    if survey["status"] == "error":
+        # Job-level failure (the worker raised past its own try/except, or start_job's wrapper
+        # caught it): result is None here, so the graceful "error" in res branch below never fires.
+        # Surface it loud instead of silently rendering a blank page (fail-loud, per project rule).
+        st.error(f"Discovery survey failed — {survey.get('error')}")
+        return
     res = survey.get("result") or {}
     if "error" in res:
         st.error(res["error"]); return

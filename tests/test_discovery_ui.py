@@ -29,6 +29,25 @@ def _seeded_survey_app(survey_result):
     return at.run()
 
 
+def _seeded_error_survey_app(error_msg):
+    # Mirrors _seeded_survey_app's job-seed shape but for the job-level failure case: the worker
+    # raised, so start_job's wrapper set status="error", result=None (no "result" key survey_analogs
+    # would have returned on a graceful failure — this is the raw crash path).
+    def script():
+        import types
+        import streamlit as st
+        from katalistseek import ui_jobs
+        st.session_state["dossier_raw"] = {"smiles": types.SimpleNamespace(value="Oc1ccc(cc1)C1CC(=O)c2c(O)cc(O)cc2O1")}
+        ui_jobs._JOBS[(ui_jobs.session_id(), "discovery_survey")] = {
+            "status": "error", "target": "Oc1ccc(cc1)C1CC(=O)c2c(O)cc(O)cc2O1",
+            "result": None, "progress": {"done": 0, "total": 0}, "error": st.session_state["_err"]}
+        from katalistseek.views import discovery
+        discovery.render()
+    at = AppTest.from_function(script)
+    at.session_state["_err"] = error_msg
+    return at.run()
+
+
 def _survey_card(name="naringenin chalcone"):
     return {"analog": {"value": name, "label": "grounded", "provenance": {"url": "u"}},
             "analog_smiles": "Oc1ccc(cc1)/C=C/C(=O)c1c(O)cc(O)cc1O", "analog_name": name,
@@ -63,6 +82,17 @@ def test_survey_view_has_no_auto_reason_trigger():
                              "refused": False, "message": "x"})
     labels = [str(b.label) for b in at.button]
     assert not any("Reason about routes" in l for l in labels)
+
+
+def test_survey_job_error_status_surfaces_error_not_blank_page():
+    # Fail-quiet regression: a worker-level raise (status="error", result=None) used to fall
+    # through render() silently — res = survey.get("result") or {} -> {}, "error" in res is False,
+    # both sections empty -> only the intro caption renders, no indication anything failed. Since
+    # Phase-1 auto-starts on page load, a survey crash meant a silent blank Discovery page.
+    at = _seeded_error_survey_app("boom")
+    assert not at.exception
+    assert len(at.error) >= 1
+    assert "failed" in at.error[0].value.lower()
 
 
 def test_positive_control_badge():

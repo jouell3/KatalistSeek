@@ -151,9 +151,15 @@ def pocket_summary_second_opinion_worker(handle, table_rows, context) -> None:
 
 
 def discovery_survey_worker(handle, target, max_analogues) -> None:
-    """Phase-1 SURVEY job (free, no LLM): exhaustive two-section analog survey. Stores plain dicts."""
+    """Phase-1 SURVEY job (free, no LLM): exhaustive two-section analog survey. Stores plain dicts.
+    Failure-safe: any error becomes {"error": ...} in the result (never a raise) so the job lands
+    status="done" with an honest result the view can render, instead of status="error"/result=None
+    (fail-quiet — the view had nothing to show and rendered a silent blank page)."""
     handle.set_progress(0, 1)
-    handle.set_result(discovery_to_dict(survey_analogs(target, max_analogues=max_analogues)))
+    try:
+        handle.set_result(discovery_to_dict(survey_analogs(target, max_analogues=max_analogues)))
+    except Exception as e:
+        handle.set_result({"error": f"survey failed ({type(e).__name__}): {e}"})
     handle.set_progress(1, 1)
 
 

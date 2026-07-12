@@ -17,6 +17,19 @@ def test_discovery_survey_worker_serializes_two_sections(monkeypatch):
     assert h.result["refused"] is False and h.progress == (1, 1)
 
 
+def test_discovery_survey_worker_raise_becomes_honest_error(monkeypatch):
+    # Unlike the Phase-2/3 workers, discovery_survey_worker had NO try/except: a raise from
+    # survey_analogs propagated out of the worker entirely, so start_job's wrapper marked the
+    # job status="error" with result=None (fail-quiet — nothing in `result` for the view to show).
+    monkeypatch.setattr(W, "survey_analogs", lambda target, max_analogues=None: (_ for _ in ()).throw(
+        RuntimeError("rhea down")))
+    h = _Handle()
+    W.discovery_survey_worker(h, "CCO", 25)
+    assert h.result is not None and "error" in h.result
+    assert "rhea down" in h.result["error"]
+    assert h.progress == (1, 1)
+
+
 def test_reaction_opinion_worker_runs_on_default_backend(monkeypatch):
     class _LLM:
         backend = "ollama"; model = "qwen"

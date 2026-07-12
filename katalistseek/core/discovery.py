@@ -627,18 +627,37 @@ def _reason_one_survivor(r, target_smiles, *, llm, client, index, resolve, compa
     r["classes"] = classes
 
 
+def _rehydrate_claim(x):
+    """Reconstruct a Claim from its serialized {"value","label","provenance"} form (the survey job
+    serializes Claims to dicts via discovery_to_dict before the pocket worker gets the reaction).
+    Pass through an actual Claim or None unchanged, so the engine's direct callers still work."""
+    if x is None or isinstance(x, Claim):
+        return x
+    if isinstance(x, dict) and "value" in x and "label" in x:
+        prov = x.get("provenance")
+        return Claim(x["value"], x["label"], Provenance(**prov) if isinstance(prov, dict) else prov)
+    return x
+
+
 def assess_pocket_fit_one(analog_smiles, target_smiles, reaction, *, llm, client=None, index=None,
                           resolver=None) -> dict:
     """Phase-3: scoped pocket-fit for ONE product-side reaction. Build the reaction's candidates,
     resolve the representative EC-class pocket + measured geometry, resolve the native substrate, and
     reason (transfer verdict + native-substrate positive control) in substrate space. Reuses the same
     helpers as the retired auto pass, scoped to a single reaction. Honest {"ok": False} when no
-    candidate/pocket/substrate resolves — never a guessed verdict. THE ONE RULE: ids from the reaction."""
+    candidate/pocket/substrate resolves — never a guessed verdict. THE ONE RULE: ids from the reaction.
+
+    `reaction` may carry Claim-typed fields either as real Claim objects (engine callers) or as
+    serialized {"value","label","provenance"} dicts (the production path: discovery_survey_worker
+    serializes the reaction via discovery_to_dict before discovery_pocket_fit_worker calls in). Both
+    shapes are rehydrated to real Claims here so build_candidates() (which needs .value) works either way."""
     if index is None:
         index = load_index() or {}
+    enzymes = [{**e, "accession": _rehydrate_claim(e.get("accession")), "ec": _rehydrate_claim(e.get("ec"))}
+               for e in (reaction.get("enzymes") or [])]
     producing = [{"rhea_id": reaction["rhea_id"], "rhea_url": reaction["rhea_url"],
-                  "equation": reaction.get("equation"), "ec": reaction.get("ec"),
-                  "enzymes": reaction.get("enzymes") or [], "direction": "produces"}]
+                  "equation": reaction.get("equation"), "ec": _rehydrate_claim(reaction.get("ec")),
+                  "enzymes": enzymes, "direction": "produces"}]
     candidates, _ = build_candidates(producing, client=client)
     if not candidates:
         return {"ok": False, "message": "no grounded enzyme resolved for this reaction"}

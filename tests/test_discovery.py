@@ -905,3 +905,31 @@ def test_assess_pocket_fit_one_no_candidate_is_honest(monkeypatch):
                 "ec": None, "enzymes": [_enz("E9", ec="1.1.1.1")], "substrate_smiles": "CCO"}
     out = D.assess_pocket_fit_one("c1ccccc1", "CCN", reaction, llm=_LLM(), index={})
     assert out["ok"] is False and "pocket" in out["message"].lower()
+
+
+def test_assess_pocket_fit_one_accepts_serialized_reaction(monkeypatch):
+    # Reproduces the PRODUCTION path: discovery_survey_worker serializes the reaction dict via
+    # discovery_to_dict (Claims -> plain {"value","label","provenance"} dicts) before
+    # discovery_pocket_fit_worker hands it to assess_pocket_fit_one. Without rehydration,
+    # build_candidates() does e["accession"].value on a plain dict -> AttributeError.
+    from katalistseek.serialize import discovery_to_dict
+
+    class _Pocket:
+        tier = "grounded"; residues = []; structure = None; accession = "E1"
+
+    class _LLM: backend = "ollama"; model = "q"
+
+    monkeypatch.setattr(D, "resolve_representative_pockets", lambda c, client=None, resolver=None: [
+        {"ec": "1.1.1.1", "representative": "E1", "protein_name": "X",
+         "members": [{"accession": "E1", "protein_name": "X", "reviewed": True}],
+         "pocket": _Pocket()}])
+    monkeypatch.setattr(D, "_transfer_classes", lambda llm, ds, classes: {0: {
+        "feasible": "plausible", "confidence": "high", "rationale": "r", "pocket_features": "f"}})
+    monkeypatch.setattr(D, "_positive_control_one", lambda llm, s, p: None)
+
+    reaction = {"rhea_id": "RHEA:10", "rhea_url": "u/10", "equation": "S = A", "direction": "produces",
+                "ec": None, "enzymes": [_enz("E1", ec="1.1.1.1")], "substrate_smiles": "CCO"}
+    serialized = discovery_to_dict(reaction)   # Claims -> {"value",...} dicts (the production shape)
+
+    out = D.assess_pocket_fit_one("c1ccccc1", "CCN", serialized, llm=_LLM(), index={})
+    assert out["ok"] is True
