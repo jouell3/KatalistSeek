@@ -130,6 +130,37 @@ def test_volume_batch_seed_fetch_failure_degrades_to_skip_not_batch_error(monkey
     assert "af down" in h.result["rows"][0]["descriptors"]["skipped"]
 
 
+def test_pocket_summary_worker_ok(monkeypatch):
+    class _LLM: model = "local-1"
+    monkeypatch.setattr(workers, "make_llm", lambda backend=None: _LLM())
+    monkeypatch.setattr(workers, "summarize_pocket_family",
+        lambda llm, tr, cx: {"ok": True, "model": llm.model,
+                             "metrics_meaning": "m", "family_reading": "f", "where_to_look": "w"})
+    h = _Handle()
+    workers.pocket_summary_worker(h, "local", [{"accession": "SEED"}], {"target": "x"})
+    assert h.result["ok"] is True and h.result["model"] == "local-1"
+    assert h.result["where_to_look"] == "w"
+
+
+def test_pocket_summary_worker_failure_is_message_not_raise(monkeypatch):
+    class _LLM: model = "local-1"
+    monkeypatch.setattr(workers, "make_llm", lambda backend=None: _LLM())
+    def boom(*a, **k): raise ValueError("no usable call")
+    monkeypatch.setattr(workers, "summarize_pocket_family", boom)
+    h = _Handle()
+    workers.pocket_summary_worker(h, "local", [], {})   # must not raise
+    assert h.result["ok"] is False and "message" in h.result
+
+
+def test_pocket_summary_second_opinion_no_key_is_friendly(monkeypatch):
+    def boom(*a, **k): raise RuntimeError("no api key")
+    monkeypatch.setattr(workers, "AnthropicLLM", boom)
+    h = _Handle()
+    workers.pocket_summary_second_opinion_worker(h, [{"accession": "SEED"}], {"target": "x"})
+    assert h.result["ok"] is False
+    assert "ANTHROPIC_API_KEY" in h.result["message"]
+
+
 def test_volume_batch_one_member_raises_others_survive(monkeypatch):
     """A single member's fetch_structure raising must degrade to a skipped row for THAT
     member only — the seed row and the other member's row must still be present, and

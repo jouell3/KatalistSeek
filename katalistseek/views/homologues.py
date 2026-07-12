@@ -133,6 +133,75 @@ def _descriptor_row(entry):
     return row
 
 
+def _render_one_interpretation(res):
+    """Render one advisory interpretation result (or its friendly failure caption)."""
+    if not res:
+        return
+    if not res.get("ok"):
+        st.caption(res.get("message", "interpretation unavailable"))
+        return
+    st.markdown(f"### Interpretation by {res.get('model')}")
+    st.markdown(f"**What these numbers mean** — {res.get('metrics_meaning', '')}")
+    st.markdown(f"**What your family shows** — {res.get('family_reading', '')}")
+    st.markdown(f"**Where to look first** — {res.get('where_to_look', '')}")
+
+
+def _render_summary_popover(b, rows):
+    """Advisory LLM reading of the descriptor table, behind a popover. Buttons start background
+    jobs (no auto-rerun); the user reopens the popover to read results. Primary runs on the default
+    backend; a cloud second opinion is offered only when the primary was local."""
+    rhea = b["rhea_id"]
+    # The header stores the backend as a UI label ("local"/"cloud"); make_llm expects the engine
+    # name ("ollama"/"anthropic"). Translate before handing it to the worker — mirroring mode1.py /
+    # discovery.py — else make_llm raises ValueError. Keep the UI label as the job `target` so the
+    # caption and the cloud-second-opinion gate (target == "local") stay correct.
+    ui_backend = st.session_state.get("backend", "local")
+    engine = "ollama" if ui_backend == "local" else "anthropic"
+    context = {"target": st.session_state.get("target_name"),
+               "ec": b.get("ec"), "seed_name": b.get("protein_name")}
+    table_rows = [{"accession": r.get("accession"), "organism": r.get("organism"),
+                   "descriptors": r.get("descriptors")} for r in rows]
+    skey, ckey = f"pocket_summary::{rhea}", f"pocket_summary_cloud::{rhea}"
+    with st.popover("Interpretation of this information"):
+        job = ui_jobs.get_job(skey)
+        if job is None:
+            st.caption(f"Generate a plain-language reading of this table (uses the {ui_backend} model).")
+            if st.button("Generate", key=f"gen_sum_{rhea}"):
+                ui_jobs.start_job(skey, ui_backend,
+                    lambda h, e=engine, tr=table_rows, cx=context: workers.pocket_summary_worker(h, e, tr, cx))
+        elif job.get("status") == "running":
+            st.caption("⏳ Generating… reopen this popover in a moment.")
+        else:
+            res = job.get("result") or {}
+            _render_one_interpretation(res)
+            # cloud second opinion only when the PRIMARY was local (job target = the backend used)
+            if res.get("ok") and job.get("target") == "local":
+                cjob = ui_jobs.get_job(ckey)
+                if cjob is None:
+                    if st.button("Second opinion (cloud)", key=f"so_sum_{rhea}"):
+                        ui_jobs.start_job(ckey, "cloud",
+                            lambda h, tr=table_rows, cx=context: workers.pocket_summary_second_opinion_worker(h, tr, cx))
+                elif cjob.get("status") == "running":
+                    st.caption("⏳ Cloud second opinion… reopen this popover in a moment.")
+                else:
+                    _render_one_interpretation(cjob.get("result") or {})
+        st.caption("⚠️ Model reading of the measured numbers — a starting point, not a result. "
+                   "Nothing here has been experimentally validated. Every suggestion is a "
+                   "hypothesis to test, not evidence of activity.")
+
+    # Outside the popover: the popover can't surface live progress or an auto-arriving result
+    # (Streamlit closes it on the rerun that would carry them). So show a spinner here while a
+    # summary job runs — the poll also forces the rerun that renders the finished result INTO the
+    # popover body — then, once done, nudge the user to reopen the popover to read it.
+    summary_running = any((ui_jobs.get_job(k) or {}).get("status") == "running" for k in (skey, ckey))
+    if summary_running:
+        with st.spinner("Generating interpretation… (reopen the popover when this finishes)"):
+            time.sleep(1.5)
+        st.rerun()
+    elif (ui_jobs.get_job(skey) or {}).get("status") == "done":
+        st.caption("✅ Interpretation ready — reopen “Interpretation of this information” above to read it.")
+
+
 def _render_volume_section(b, msa, fam):
     rhea = b["rhea_id"]
     seed = b["seed_accession"]
@@ -165,6 +234,8 @@ def _render_volume_section(b, msa, fam):
     st.caption("Measured fpocket descriptors at the conserved pocket across orthologs "
                "(seed row = reference). Compare, but don't over-read — bigger or different "
                "may or may not change substrate scope.")
+    if any("skipped" not in (r.get("descriptors") or {}) for r in rows):
+        _render_summary_popover(b, rows)
 
 
 def _render_branch(b):

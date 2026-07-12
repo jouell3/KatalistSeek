@@ -8,6 +8,7 @@ from .clients import blast, clustalo
 from .core.analogues import fetch_analogues, classify_analogues
 from .core.discovery import discover_routes, run_one_route, classify_and_reason, reaction_compatibility
 from .core.pocket import resolve_representative_pockets, resolve_pocket
+from .core.pocket_summary import summarize_pocket_family
 from .core.relevance import rank_candidates
 from .core.msa import columns_for_positions, residues_at_columns
 from .core.pocket_volume import anchored_descriptors
@@ -94,6 +95,32 @@ def discovery_second_opinion_worker(handle, substrate_smiles, analog_smiles, tar
     except Exception as e:
         handle.set_result({"ok": False,
             "message": f"Cloud second opinion unavailable — set ANTHROPIC_API_KEY to enable. ({type(e).__name__})"})
+    handle.set_progress(1, 1)
+
+
+def pocket_summary_worker(handle, backend, table_rows, context) -> None:
+    """On-demand advisory interpretation of a branch's pocket-descriptor table on the default
+    backend. Failure-safe: any error becomes {"ok": False, "message": ...}, status 'done'."""
+    handle.set_progress(0, 1)
+    try:
+        llm = make_llm(backend=backend)
+        handle.set_result(summarize_pocket_family(llm, table_rows, context))
+    except Exception as e:
+        handle.set_result({"ok": False,
+                           "message": f"Interpretation unavailable ({type(e).__name__})."})
+    handle.set_progress(1, 1)
+
+
+def pocket_summary_second_opinion_worker(handle, table_rows, context) -> None:
+    """On-demand CLOUD second opinion for the pocket-descriptor interpretation. Advisory only.
+    A missing/invalid ANTHROPIC_API_KEY is a friendly message, not a daemon-thread crash."""
+    handle.set_progress(0, 1)
+    try:
+        llm = AnthropicLLM()
+        handle.set_result(summarize_pocket_family(llm, table_rows, context))
+    except Exception:
+        handle.set_result({"ok": False,
+            "message": "Cloud second opinion unavailable — set ANTHROPIC_API_KEY to enable."})
     handle.set_progress(1, 1)
 
 
