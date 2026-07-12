@@ -34,6 +34,11 @@ def test_selected_enzyme_shows_dossier_and_reactions():
         sid = ui_jobs.session_id()
         ui_jobs._JOBS[(sid, "blast::enzyme:P41088")] = {"status": "done", "target": "P41088",
             "result": {"hits": [], "err": None}, "progress": {"done": 1, "total": 1}, "error": None}
+        # Hermeticity: _render_literature_search would otherwise start a real Europe PMC job keyed
+        # on the pre-filled protein-name term — seed it done-empty (mirrors the blast:: pattern).
+        ui_jobs._JOBS[(sid, "litsearch::P41088::Chalcone isomerase||")] = {
+            "status": "done", "target": "Chalcone isomerase||", "progress": {"done": 1, "total": 1},
+            "error": None, "result": {"payload": {"hit_count": 0, "results": [], "next_cursor": None}, "err": None}}
         # stub the entry/reaction lookups so no network is hit
         from katalistseek.views import enzyme
         enzyme.uniprot.entry_summary = lambda a, **k: {"accession": "P41088",
@@ -74,6 +79,11 @@ def test_selected_enzyme_renders_family_when_blast_done():
         ui_jobs._JOBS[(sid, "substrate::enzyme:P41088")] = {"status": "done", "target": "P41088",
             "progress": {"done": 1, "total": 1}, "error": None,
             "result": {"rows": [], "seed_rhea": [], "skipped": [], "err": None}}
+        # Hermeticity: _render_literature_search would otherwise start a real Europe PMC job keyed
+        # on the pre-filled protein-name term — seed it done-empty (mirrors the blast::/substrate:: pattern).
+        ui_jobs._JOBS[(sid, "litsearch::P41088::Chalcone isomerase||")] = {
+            "status": "done", "target": "Chalcone isomerase||", "progress": {"done": 1, "total": 1},
+            "error": None, "result": {"payload": {"hit_count": 0, "results": [], "next_cursor": None}, "err": None}}
         enzyme.render()
     at = AppTest.from_function(script).run()
     assert not at.exception
@@ -115,6 +125,11 @@ def test_running_blast_polls_so_results_refresh():
         sid = ui_jobs.session_id()
         ui_jobs._JOBS[(sid, "blast::enzyme:P41088")] = {"status": "running", "target": "P41088",
             "result": None, "progress": {"done": 0, "total": 1}, "error": None}
+        # Hermeticity: _render_literature_search would otherwise start a real Europe PMC job keyed
+        # on the pre-filled protein-name term — seed it done-empty (mirrors the blast:: pattern).
+        ui_jobs._JOBS[(sid, "litsearch::P41088::CHI||")] = {
+            "status": "done", "target": "CHI||", "progress": {"done": 1, "total": 1},
+            "error": None, "result": {"payload": {"hit_count": 0, "results": [], "next_cursor": None}, "err": None}}
         enzyme.render()
     at = AppTest.from_function(script).run()
     assert not at.exception
