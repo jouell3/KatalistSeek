@@ -6,8 +6,7 @@ import dataclasses
 import time
 from .clients import blast, clustalo
 from .core.analogues import fetch_analogues, classify_analogues
-from .core.discovery import (discover_routes, run_one_route, classify_and_reason, reaction_compatibility,
-                              survey_analogs, assess_pocket_fit_one)
+from .core.discovery import reaction_compatibility, survey_analogs, assess_pocket_fit_one
 from .core.pocket import resolve_representative_pockets, resolve_pocket
 from .core.pocket_summary import summarize_pocket_family
 from .core.relevance import rank_candidates
@@ -151,80 +150,11 @@ def pocket_summary_second_opinion_worker(handle, table_rows, context) -> None:
     handle.set_progress(1, 1)
 
 
-def discovery_run_one_worker(handle, target, backend, entry) -> None:
-    """On-demand: fetch + reason ONE grid candidate and sort it into a processed bucket
-    (product_homologue / substrate_homologue), or leave it in the grid if the analog is
-    ungroundable or has neither role. `entry` is a serialized grid entry; its
-    chebi_ids (empty -> None) drive run_one_route's local-first / live-fallback resolution.
-    Fails loud into the handle; never calls st.*."""
-    handle.set_progress(0, 2)
-    empty = {"product_homologue": [], "substrate_homologue": []}
-    try:
-        llm = make_llm(backend=backend)
-        route = run_one_route(entry, target, chebi_ids=(entry.get("chebi_ids") or None))
-        if route is None:                                   # ungroundable — stays in the grid
-            handle.set_result(discovery_to_dict({**empty, "grid": [entry],
-                                                 "reasoning_error": None, "message": "ungroundable — no reaction found"}))
-            handle.set_progress(2, 2)
-            return
-        handle.set_progress(1, 2)
-        routes = [route] if route.get("producing") else []
-        substrate_only = [] if route.get("producing") else [route]
-        r = classify_and_reason(routes, substrate_only, [], target, llm=llm)
-        handle.set_result(discovery_to_dict({**r, "reasoning_error": None}))
-        handle.set_progress(2, 2)
-    except Exception as e:
-        handle.set_result(discovery_to_dict({**empty, "grid": [entry],
-                                             "reasoning_error": str(e), "message": "run failed — retry"}))
-        handle.set_progress(2, 2)
-
-
-def discovery_fetch_worker(handle, target, max_analogues) -> None:
-    """FETCH job (free): analog bridge, no reasoning. Stores serialized routes."""
-    handle.set_progress(0, 1)
-    fetched = discover_routes(target, max_analogues=max_analogues)
-    handle.set_result(discovery_to_dict(fetched))
-    handle.set_progress(1, 1)
-
-
 def discovery_survey_worker(handle, target, max_analogues) -> None:
     """Phase-1 SURVEY job (free, no LLM): exhaustive two-section analog survey. Stores plain dicts."""
     handle.set_progress(0, 1)
     handle.set_result(discovery_to_dict(survey_analogs(target, max_analogues=max_analogues)))
     handle.set_progress(1, 1)
-
-
-def discovery_reason_worker(handle, target, backend, max_analogues) -> None:
-    """REASON job (gated): re-derive raw routes (no Claim objects cross session_state), then
-    deterministically route ALL auto analogs into product_homologue (Route A, relevance-ranked
-    + structural transfer) / substrate_homologue (Route B, deferred), routing analogs with
-    neither role into the grid. Fails loud into reasoning_error; never raises out of the thread."""
-    handle.set_progress(0, 2)
-    fetched, base = None, None
-    empty = {"product_homologue": [], "substrate_homologue": []}
-    try:
-        llm = make_llm(backend=backend)
-        fetched = discover_routes(target, max_analogues=max_analogues)
-        base = {"target": target, "refused": fetched.get("refused", False),
-                "message": fetched.get("message", "")}
-        if fetched.get("refused"):
-            handle.set_result(discovery_to_dict({**base, **empty, "grid": fetched.get("grid", []),
-                                                 "reasoning_error": None, "relevance_error": None}))
-        else:
-            handle.set_progress(1, 2)
-            def _emit(partial):   # stream: publish partial results as each analogue is reasoned
-                handle.set_result(discovery_to_dict({**base, **partial, "reasoning_error": None}))
-            r = classify_and_reason(fetched.get("routes", []), fetched.get("substrate_only", []),
-                                    fetched.get("grid", []), target, llm=llm, on_progress=_emit)
-            handle.set_result(discovery_to_dict({**base, **r, "reasoning_error": None}))
-        handle.set_progress(2, 2)
-    except Exception as e:
-        f = fetched or {}
-        base = base or {"target": target, "refused": False, "message": ""}
-        grid = list(f.get("grid", [])) + list(f.get("routes", [])) + list(f.get("substrate_only", []))
-        handle.set_result(discovery_to_dict({**base, **empty, "grid": grid, "reasoning_error": str(e)}))
-        handle.set_progress(2, 2)
-        handle.set_progress(3, 3)
 
 
 def msa_worker(handle, seed: str, members: list) -> None:
