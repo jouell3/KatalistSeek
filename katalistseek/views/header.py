@@ -1,5 +1,6 @@
 """Shared main-body header: target · Run · backend · per-LLM auto/manual toggle.
-On Run: run_mode1 (sync) -> reset jobs -> start fetch jobs (BLAST + discovery fetch)."""
+On Run: run_mode1 (sync) -> reset jobs -> start the pocket job. Discovery's Phase-1 survey
+job is self-started by the Discovery view on page load, not here."""
 import streamlit as st
 from ..core.modes import run_mode1
 from ..serialize import dossier_to_dict
@@ -27,19 +28,13 @@ def render():
     # local -> auto by default; cloud -> manual by default (cost-aware), user-overridable.
     # Only reset the toggle when the backend selection actually changes; let manual overrides stick.
     if st.session_state.get("_last_backend") != backend:
-        st.session_state["discovery_auto"] = (backend == "local")
         st.session_state["rank_auto"] = (backend == "local")
         st.session_state["_last_backend"] = backend
-    st.toggle("Auto-run discovery reasoning on Run", key="discovery_auto",
-              help="Reason over discovery analogs automatically on Run. Off = fetch only, "
-                   "then reason on demand per candidate (saves paid calls on cloud).")
     st.toggle("Auto-rank candidates by relevance on Run", key="rank_auto",
               help="Rank Mode 1 producing reactions by relevance to making the target. "
                    "This ranking is advisory and never changes the grounded identifiers.")
-    # Discovery auto-processes the top-10 grounded analogs and grids the rest, so the old
-    # "max analogues" slider is gone. This fixed listing breadth is the total pulled from
-    # COCONUT (≈10 auto-processed + the remainder in the "Other candidates" grid); bump it
-    # for a richer grid.
+    # Discovery's Phase-1 survey (Section 1 + Section 2) covers every COCONUT analog up to this
+    # count in one pass, so there's no separate breadth slider; bump this to widen the survey.
     st.session_state["max_analogues"] = 25
 
     if run and name.strip():
@@ -54,11 +49,5 @@ def render():
         if target and raw.get("candidates"):
             cands = raw["candidates"]                     # capture on script thread
             ui_jobs.start_job("pocket", target, lambda h: workers.pocket_worker(h, cands))
-        if target:
-            # Capture all values on the script thread — worker lambdas run in daemon
-            # threads with no Streamlit context, so session_state reads inside them
-            # always return defaults rather than the current widget values.
-            n = st.session_state.get("max_analogues", 15)
-            ui_jobs.start_job("discovery_fetch", f"{target}|{n}",
-                              lambda h: workers.discovery_fetch_worker(h, target, n))
+        # discovery_survey is self-started by the Discovery view on page load (Phase 1, free/no-LLM).
     st.divider()
