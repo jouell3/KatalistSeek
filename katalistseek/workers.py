@@ -4,11 +4,14 @@ handle so the UI can poll and render progressively."""
 from __future__ import annotations
 import dataclasses
 import time
-from .clients import blast
+from .clients import blast, clustalo
 from .core.analogues import fetch_analogues, classify_analogues
 from .core.discovery import discover_routes, run_one_route, classify_and_reason, reaction_compatibility
-from .core.pocket import resolve_representative_pockets
+from .core.pocket import resolve_representative_pockets, resolve_pocket
 from .core.relevance import rank_candidates
+from .core.msa import columns_for_positions, residues_at_columns
+from .core.pocket_volume import anchored_descriptors
+from .clients.alphafold import fetch_prediction, fetch_structure
 from .model import make_llm, AnthropicLLM
 from .serialize import pocket_to_dict, ranked_to_dict, discovery_to_dict
 
@@ -161,3 +164,110 @@ def discovery_reason_worker(handle, target, backend, max_analogues) -> None:
         handle.set_result(discovery_to_dict({**base, **empty, "grid": grid, "reasoning_error": str(e)}))
         handle.set_progress(2, 2)
         handle.set_progress(3, 3)
+
+
+def msa_worker(handle, seed: str, members: list) -> None:
+    """Build one Clustal-Omega MSA of seed + family members, and resolve the seed's
+    grounded pocket residues (for the focused popover + volume anchoring). FASTA uses
+    safe ids s0..sK to dodge Clustal name truncation, remapped back to accessions.
+    Every failure lands in result['err'] with status 'done' (never raised) — an errored
+    job would be re-submitted by start_job on every rerun."""
+    empty = {"alignment": {}, "order": [], "organisms": {}, "pocket_residues": [],
+             "raw": "", "provenance": None, "err": None}
+    try:
+        accs = [seed] + [m["accession"] for m in members]
+        organisms = {seed: "(seed)", **{m["accession"]: m.get("organism") for m in members}}
+        ids = {f"s{i}": a for i, a in enumerate(accs)}                 # id -> accession
+        fasta = "".join(f">s{i}\n{blast.seq_from_accession(a)}\n" for i, a in enumerate(accs))
+
+        job = clustalo.submit_msa(fasta)
+        started = time.time()
+        while True:
+            status = clustalo.msa_status(job)
+            if status == "FINISHED":
+                break
+            if status in ("ERROR", "FAILURE", "NOT_FOUND"):
+                handle.set_result({**empty, "err": f"Clustal-Omega {status}"})
+                handle.set_progress(1, 1); return
+            if time.time() - started > clustalo._MAX_WAIT:
+                handle.set_result({**empty, "err": f"Clustal-Omega timed out after "
+                                                   f"{int(clustalo._MAX_WAIT)}s (last: {status})"})
+                handle.set_progress(1, 1); return
+            time.sleep(clustalo._POLL_INTERVAL)
+
+        raw = clustalo.fetch_alignment(job)
+        by_id = clustalo.parse_clustal(raw)
+        alignment = {ids[i]: seq for i, seq in by_id.items() if i in ids}
+
+        pocket = resolve_pocket(seed)
+        pocket_residues = [{"position": r.position, "amino_acid": r.amino_acid, "role": r.role}
+                           for r in pocket.residues]
+
+        handle.set_result({"alignment": alignment, "order": accs, "organisms": organisms,
+                           "pocket_residues": pocket_residues, "raw": raw,
+                           "provenance": clustalo.job_provenance(job).to_dict(), "err": None})
+        handle.set_progress(1, 1)
+    except Exception as e:
+        handle.set_result({**empty, "err": f"MSA error: {type(e).__name__}: {str(e)[:200]}"})
+        handle.set_progress(1, 1)
+
+
+def _descriptors_for(accession, positions):
+    """Fetch the AlphaFold PDB for `accession` and measure the anchored pocket, or an
+    honest skip. `positions` are this accession's residue numbers (seed = grounded,
+    member = MSA-transferred). Attaches the AlphaFold model id + entry URL for UI
+    provenance on the success path. The try/except also means a raising fetch_structure /
+    anchored_descriptors degrades to THIS member's skip instead of sinking the batch."""
+    try:
+        pred = fetch_prediction(accession)
+        if "error" in pred:
+            return {"skipped": f"no AlphaFold model ({pred['error']})"}
+        pdb = fetch_structure(pred["pdb_url"])
+        desc = anchored_descriptors(pdb, positions, accession=accession)
+        if "skipped" not in desc:
+            model = pred.get("structure")
+            desc = {**desc,
+                    "model": (model.value if model else None),
+                    "model_url": (model.provenance.url if model and model.provenance else None)}
+        return desc
+    except Exception as e:
+        return {"skipped": f"measurement error: {type(e).__name__}: {str(e)[:120]}"}
+
+
+def volume_batch_worker(handle, seed: str, members: list, msa: dict) -> None:
+    """Measure the pocket of each family member at the seed's binding site transferred
+    through the shared MSA. Streams rows as they finish. Whole-batch failure -> err;
+    a single member's failure -> that row's skip reason. Never raises."""
+    try:
+        seed_positions = [r["position"] for r in msa.get("pocket_residues", [])]
+        if not seed_positions:
+            handle.set_result({"seed_row": None, "rows": [],
+                               "err": "seed pocket not grounded — cannot anchor volumes"})
+            handle.set_progress(1, 1); return
+
+        alignment = msa.get("alignment", {})
+        organisms = msa.get("organisms", {})
+        total = 1 + len(members)
+        handle.set_progress(0, total)
+
+        seed_row = {"accession": seed, "organism": organisms.get(seed, "(seed)"),
+                    "descriptors": _descriptors_for(seed, seed_positions)}
+        rows: list = []
+        handle.set_result({"seed_row": seed_row, "rows": list(rows), "err": None})
+        handle.set_progress(1, total)
+
+        seed_aligned = alignment.get(seed, "")
+        cols = columns_for_positions(seed_aligned, seed_positions)   # {pos: col}
+        for i, m in enumerate(members, start=1):
+            acc = m["accession"]
+            member_aligned = alignment.get(acc, "")
+            mapped = residues_at_columns(member_aligned, list(cols.values()))
+            transferred = [pos for (pos, _aa) in mapped.values() if pos]
+            rows.append({"accession": acc, "organism": organisms.get(acc, m.get("organism")),
+                         "descriptors": _descriptors_for(acc, transferred)})
+            handle.set_result({"seed_row": seed_row, "rows": list(rows), "err": None})
+            handle.set_progress(1 + i, total)
+    except Exception as e:
+        handle.set_result({"seed_row": None, "rows": [],
+                           "err": f"volume batch error: {type(e).__name__}: {str(e)[:200]}"})
+        handle.set_progress(1, 1)
