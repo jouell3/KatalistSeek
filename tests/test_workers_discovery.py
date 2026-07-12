@@ -15,3 +15,23 @@ def test_discovery_survey_worker_serializes_two_sections(monkeypatch):
     W.discovery_survey_worker(h, "CCO", 25)
     assert h.result["section1"][0]["analog_smiles"] == "c1ccccc1"
     assert h.result["refused"] is False and h.progress == (1, 1)
+
+
+def test_reaction_opinion_worker_runs_on_default_backend(monkeypatch):
+    class _LLM:
+        backend = "ollama"; model = "qwen"
+    monkeypatch.setattr(W, "make_llm", lambda backend=None: _LLM())
+    monkeypatch.setattr(W, "reaction_compatibility", lambda llm, s, a, t: {
+        "compatible": "incompatible", "confidence": "high", "rationale": "feature on the reaction centre",
+        "reasoning": "", "backend": "ollama", "model": "qwen"})
+    h = _Handle()
+    W.discovery_reaction_opinion_worker(h, "CCO", "c1ccccc1", "CCN", "ollama")
+    assert h.result["ok"] is True and h.result["compatible"] == "incompatible"
+    assert h.result["backend"] == "ollama" and h.result["model"] == "qwen"
+
+
+def test_reaction_opinion_worker_failure_is_friendly(monkeypatch):
+    monkeypatch.setattr(W, "make_llm", lambda backend=None: (_ for _ in ()).throw(RuntimeError("ollama down")))
+    h = _Handle()
+    W.discovery_reaction_opinion_worker(h, "CCO", "c1ccccc1", "CCN", "ollama")
+    assert h.result["ok"] is False and "unavailable" in h.result["message"]

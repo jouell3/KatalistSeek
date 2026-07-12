@@ -83,6 +83,20 @@ def rank_worker(handle, result, backend) -> None:
     handle.set_progress(1, 1)
 
 
+def discovery_reaction_opinion_worker(handle, substrate_smiles, analog_smiles, target_smiles, backend) -> None:
+    """Phase-2 primary: reaction-compatibility opinion for ONE product-side reaction on the default
+    backend (local unless the user switched to cloud). Advisory — never mutates any stored verdict.
+    Failure-safe: any error becomes {"ok": False, "message": ...}, never a daemon-thread crash."""
+    handle.set_progress(0, 1)
+    try:
+        llm = make_llm(backend=backend)
+        out = reaction_compatibility(llm, substrate_smiles, analog_smiles, target_smiles)
+        handle.set_result({"ok": True, **out})
+    except Exception as e:
+        handle.set_result({"ok": False, "message": f"Opinion unavailable ({type(e).__name__})."})
+    handle.set_progress(1, 1)
+
+
 def discovery_second_opinion_worker(handle, substrate_smiles, analog_smiles, target_smiles) -> None:
     """On-demand cloud second opinion for ONE class. Advisory only — it never touches the gate
     or any stored verdict; it just returns a fresh cloud reading for the UI to display. Wrapped so
