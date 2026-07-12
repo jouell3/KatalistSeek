@@ -1,6 +1,7 @@
 """UniProt client: enzyme records as grounded Claims."""
 from __future__ import annotations
 import httpx
+import re
 from ..http import get_json
 from ..provenance import Provenance, Claim, now_iso
 
@@ -70,3 +71,69 @@ def binding_residues(accession: str, client: httpx.Client | None = None) -> list
             out.append({"position": pos, "role": role, "ligand": ligand,
                         "residue": Claim(pos, "grounded", prov)})
     return out
+
+
+# UniProt accession pattern (official): fast-path a typed accession to a direct entry fetch.
+_ACCESSION_RE = re.compile(
+    r"^([OPQ][0-9][A-Z0-9]{3}[0-9]|[A-NR-Z][0-9]([A-Z][A-Z0-9]{2}[0-9]){1,2})$")
+
+
+def search_enzymes(query: str, *, size: int = 10, client: httpx.Client | None = None) -> list[dict]:
+    """Free-text / accession search -> reviewed-first grounded candidates (the _parse_enzymes shape).
+    Empty query -> []. Transport/HTTP errors propagate (fail loud)."""
+    query = (query or "").strip()
+    if not query:
+        return []
+    data = get_json(_SEARCH, params={
+        "query": f"({query}) AND (reviewed:true)",
+        "fields": "accession,protein_name,organism_name,ec",
+        "format": "json", "size": size}, client=client)
+    return _parse_enzymes(data.get("results", []))
+
+
+def resolve_accession(text: str) -> str | None:
+    """Return the accession (trimmed, upper-cased) if `text` is a UniProt accession, else None."""
+    t = (text or "").strip().upper()
+    return t if _ACCESSION_RE.match(t) else None
+
+
+def catalytic_reactions(accession: str, *, client: httpx.Client | None = None) -> list[dict]:
+    """The enzyme's OWN annotated reactions: entry CATALYTIC_ACTIVITY comments ->
+    [{rhea_id, equation, ec}] (grounded). [] when the entry has no catalytic-activity comment."""
+    accession = (accession or "").strip()
+    if not accession:
+        return []
+    data = get_json(_ENTRY_JSON.format(acc=accession),
+                    params={"fields": "cc_catalytic_activity", "format": "json"}, client=client)
+    out: list[dict] = []
+    for c in data.get("comments", []):
+        if c.get("commentType") != "CATALYTIC_ACTIVITY":
+            continue
+        rxn = c.get("reaction") or {}
+        rhea = next((x.get("id") for x in (rxn.get("reactionCrossReferences") or [])
+                     if x.get("database") == "Rhea"), None)
+        out.append({"rhea_id": rhea, "equation": rxn.get("name"), "ec": rxn.get("ecNumber")})
+    return out
+
+
+def entry_summary(accession: str, *, client: httpx.Client | None = None) -> dict | None:
+    """One grounded dossier record for an accession, or None when it does not resolve."""
+    accession = (accession or "").strip()
+    if not accession:
+        return None
+    try:
+        data = get_json(_ENTRY_JSON.format(acc=accession),
+                        params={"fields": "accession,protein_name,organism_name,ec,sequence",
+                                "format": "json"}, client=client)
+    except httpx.HTTPStatusError:
+        return None
+    if not data or not data.get("primaryAccession"):
+        return None
+    rn = (data.get("proteinDescription") or {}).get("recommendedName") or {}
+    ecs = rn.get("ecNumbers") or []
+    return {"accession": data["primaryAccession"],
+            "protein_name": (rn.get("fullName") or {}).get("value"),
+            "ec": ecs[0].get("value") if ecs else None,
+            "organism": (data.get("organism") or {}).get("scientificName"),
+            "reviewed": str(data.get("entryType", "")).startswith("UniProtKB reviewed"),
+            "sequence_length": (data.get("sequence") or {}).get("length")}
