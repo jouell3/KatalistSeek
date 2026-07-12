@@ -4,7 +4,7 @@ job is self-started by the Discovery view on page load, not here."""
 import streamlit as st
 from ..core.modes import run_mode1
 from ..serialize import dossier_to_dict
-from .. import ui_jobs, workers
+from .. import ui_jobs, workers, http
 
 
 def render():
@@ -51,3 +51,17 @@ def render():
             ui_jobs.start_job("pocket", target, lambda h: workers.pocket_worker(h, cands))
         # discovery_survey is self-started by the Discovery view on page load (Phase 1, free/no-LLM).
     st.divider()
+    render_cache_control()
+
+
+def render_cache_control():
+    """Compact 'Clear cache' control: current entry count + size, and a button that wipes the
+    persistent HTTP cache (API responses only; model calls are never cached). Reads the live
+    stats each render so the count updates after a clear."""
+    stats = http.cache_status()
+    mb = stats["bytes"] / (1024 * 1024)
+    st.caption(f"Cached API responses: {stats['entries']} ({mb:.1f} MB)")
+    if st.button("Clear cache", key="clear_http_cache_btn"):
+        removed = http.clear_http_cache()
+        st.caption(f"Cleared {removed} cached response(s).")
+        st.rerun()
