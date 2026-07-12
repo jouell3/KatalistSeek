@@ -470,3 +470,75 @@ def test_summary_popover_suppressed_when_all_rows_skipped():
     assert "Interpretation of this information" not in text
     popover_labels = [p.proto.popover.label for p in at.get("popover")]
     assert "Interpretation of this information" not in popover_labels
+
+
+def test_generate_translates_ui_backend_to_engine_for_make_llm(monkeypatch):
+    # REGRESSION: the header stores backend as "local"/"cloud", but make_llm only accepts
+    # "ollama"/"anthropic" (else ValueError). The popover must translate the UI label to the
+    # engine name before handing it to the worker — like mode1.py/discovery.py do — otherwise
+    # clicking Generate raises "Interpretation unavailable (ValueError)". Here backend="cloud"
+    # must reach the worker as "anthropic".
+    from katalistseek import workers as _w, ui_jobs as _uij
+    cap = {}
+
+    def _rec(handle, backend, table_rows, context):
+        cap["backend"] = backend
+
+    def _sync_start(name, target, worker, **k):
+        class _H:
+            def set_result(self, *a, **k): pass
+            def set_progress(self, *a, **k): pass
+        worker(_H())
+
+    monkeypatch.setattr(_w, "pocket_summary_worker", _rec)
+    monkeypatch.setattr(_uij, "start_job", _sync_start)
+
+    def script():
+        import streamlit as st
+        from katalistseek import ui_jobs
+
+        def _msa_done_job(sid, ui_jobs):
+            ui_jobs._JOBS[(sid, "msa::RHEA:9")] = {"status": "done", "target": "SEED",
+                "result": {"alignment": {"SEED": "MK-TAY", "M0": "MKQTAY"}, "order": ["SEED", "M0"],
+                           "organisms": {"SEED": "(seed)", "M0": "org 0"},
+                           "pocket_residues": [{"position": 2, "amino_acid": "K", "role": "binding"}],
+                           "raw": "CLUSTAL...", "provenance": {"source": "EBI Clustal Omega"}, "err": None},
+                "progress": {"done": 1, "total": 1}, "error": None}
+
+        def _volume_done_job(sid, ui_jobs):
+            ui_jobs._JOBS[(sid, "volume::RHEA:9")] = {"status": "done", "target": "SEED",
+                "result": {"seed_row": {"accession": "SEED", "organism": "(seed)",
+                                        "descriptors": {"volume": 1400.0, "hydrophobicity": 18.0,
+                                                        "polarity": 19.0, "druggability": 0.67,
+                                                        "polar_sasa": 150.0, "apolar_sasa": 260.0,
+                                                        "residue_overlap": 1, "n_anchor": 1}},
+                           "rows": [{"accession": "M0", "organism": "org 0",
+                                     "descriptors": {"volume": 1600.0, "hydrophobicity": 16.0,
+                                                     "polarity": 20.0, "druggability": 0.55,
+                                                     "polar_sasa": 170.0, "apolar_sasa": 280.0,
+                                                     "residue_overlap": 1, "n_anchor": 1}}],
+                           "err": None},
+                "progress": {"done": 2, "total": 2}, "error": None}
+
+        st.session_state["backend"] = "cloud"
+        st.session_state["dossier_raw"] = {"smiles": "x"}
+        st.session_state["target_name"] = "vanillin"
+        sid = ui_jobs.session_id()
+        ui_jobs._JOBS[(sid, "rank")] = {"status": "done", "target": "T",
+            "result": st.session_state["_rank"], "progress": {"done": 1, "total": 1}, "error": None}
+        ui_jobs._JOBS[(sid, "blast::RHEA:9")] = {"status": "done", "target": "SEED",
+            "result": {"hits": st.session_state["_hits"], "err": None},
+            "progress": {"done": 1, "total": 1}, "error": None}
+        _msa_done_job(sid, ui_jobs); _volume_done_job(sid, ui_jobs)
+        from katalistseek.views import homologues
+        homologues.render()
+
+    at = AppTest.from_function(script)
+    at.session_state["_rank"] = _rank_result_family()
+    at.session_state["_hits"] = _seed_branch_blast_hits()
+    at = at.run()
+    assert not at.exception
+    gen = [b for b in at.button if (b.key or "").startswith("gen_sum")]
+    assert gen, "Generate button not found"
+    gen[0].click().run()
+    assert cap.get("backend") == "anthropic"   # engine name make_llm accepts, NOT the UI label "cloud"

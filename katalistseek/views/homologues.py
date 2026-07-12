@@ -151,7 +151,12 @@ def _render_summary_popover(b, rows):
     jobs (no auto-rerun); the user reopens the popover to read results. Primary runs on the default
     backend; a cloud second opinion is offered only when the primary was local."""
     rhea = b["rhea_id"]
-    backend = st.session_state.get("backend", "local")
+    # The header stores the backend as a UI label ("local"/"cloud"); make_llm expects the engine
+    # name ("ollama"/"anthropic"). Translate before handing it to the worker — mirroring mode1.py /
+    # discovery.py — else make_llm raises ValueError. Keep the UI label as the job `target` so the
+    # caption and the cloud-second-opinion gate (target == "local") stay correct.
+    ui_backend = st.session_state.get("backend", "local")
+    engine = "ollama" if ui_backend == "local" else "anthropic"
     context = {"target": st.session_state.get("target_name"),
                "ec": b.get("ec"), "seed_name": b.get("protein_name")}
     table_rows = [{"accession": r.get("accession"), "organism": r.get("organism"),
@@ -160,10 +165,10 @@ def _render_summary_popover(b, rows):
     with st.popover("Interpretation of this information"):
         job = ui_jobs.get_job(skey)
         if job is None:
-            st.caption(f"Generate a plain-language reading of this table (uses the {backend} model).")
+            st.caption(f"Generate a plain-language reading of this table (uses the {ui_backend} model).")
             if st.button("Generate", key=f"gen_sum_{rhea}"):
-                ui_jobs.start_job(skey, backend,
-                    lambda h, bk=backend, tr=table_rows, cx=context: workers.pocket_summary_worker(h, bk, tr, cx))
+                ui_jobs.start_job(skey, ui_backend,
+                    lambda h, e=engine, tr=table_rows, cx=context: workers.pocket_summary_worker(h, e, tr, cx))
         elif job.get("status") == "running":
             st.caption("⏳ Generating… reopen this popover in a moment.")
         else:
