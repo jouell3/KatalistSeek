@@ -810,3 +810,126 @@ def test_classify_and_reason_emits_after_relevance_before_slow_reasoning(monkeyp
     monkeypatch.setattr(_D, "transfer_feasibility", _tf)
     _D.classify_and_reason([route], [], [], "T", llm=object(), on_progress=lambda partial: order.append("emit"))
     assert order[0] == "emit" and "transfer" in order   # gate previews emitted BEFORE the slow reasoning
+
+
+def test_survey_one_analog_splits_sides_and_scores_product_reactions(monkeypatch):
+    idx = {"provenance": {"source": "Rhea", "record_id": "r", "url": "u", "retrieved_at": "t"},
+           "chebi_smiles": {"CHEBI:S": "O=C(C=Cc1ccc(O)cc1)c1c(O)cc(O)cc1O"}}
+    matches = [
+        {"rhea_id": "RHEA:10", "rhea_url": "u/10", "equation": "S = A", "direction": "produces",
+         "ec": None, "enzymes": [_enz("E1")],
+         "left_chebis": ["CHEBI:S"], "right_chebis": ["CHEBI:A"]},
+        {"rhea_id": "RHEA:11", "rhea_url": "u/11", "equation": "A = X", "direction": "consumes",
+         "ec": None, "enzymes": [_enz("E2")], "left_chebis": ["CHEBI:A"], "right_chebis": ["CHEBI:X"]},
+    ]
+    monkeypatch.setattr(D, "rhea_reactions_for_chebis", lambda ids, client=None: {"molecule_chebi": ids[0], "matches": matches})
+    entry = {"analog": _analog("A", "c1ccccc1")["analogue"], "analog_smiles": "Oc1ccc(cc1)/C=C/C(=O)c1c(O)cc(O)cc1O",
+             "analog_name": "naringenin chalcone", "core_fraction": 0.9, "delta": {"summary": "s"},
+             "oligomer": {"drop": False}, "chebi_ids": ["CHEBI:A"]}
+    out = D.survey_one_analog(entry, "Oc1ccc(cc1)C1CC(=O)c2c(O)cc(O)cc2O1", index=idx)
+    assert len(out["product_reactions"]) == 1 and len(out["substrate_reactions"]) == 1
+    pr = out["product_reactions"][0]
+    assert pr["rhea_id"] == "RHEA:10"
+    assert pr["substrate_smiles"] == "O=C(C=Cc1ccc(O)cc1)c1c(O)cc(O)cc1O"   # resolved native substrate
+    assert pr["signal_verdict"] in ("compatible", "incompatible", "uncertain")
+    assert out["substrate_reactions"][0]["rhea_id"] == "RHEA:11"
+
+
+def test_survey_analogs_sorts_into_two_sections(monkeypatch):
+    idx = {"provenance": {"source": "Rhea", "id": "r", "url": "u", "at": "t"}, "chebi_smiles": {}}
+    monkeypatch.setattr(D, "load_index", lambda: idx)
+    monkeypatch.setattr(D, "similar_molecules", lambda s, **k: {"analogues": [
+        _analog("G", "c1ccccc1", "grounded-one"), _analog("N", "CCO", "natural-no-rxn")]})
+    monkeypatch.setattr(D, "structural_delta", lambda t, s: {"core_fraction": 0.8, "summary": "d",
+                                                             "mcs_smarts": "", "analogue_only": [], "target_only": []})
+    monkeypatch.setattr(D, "oligomer_verdict", lambda t, s: {"drop": False})
+    # G resolves locally (grounded), N does not
+    monkeypatch.setattr(D, "resolve_local", lambda s, index: (
+        {"chebi_ids": ["CHEBI:1"], "grounded": True, "provenance": None} if s == "c1ccccc1"
+        else {"chebi_ids": [], "grounded": False, "provenance": None}))
+    monkeypatch.setattr(D, "survey_one_analog", lambda e, t, index, client=None: {**e,
+        "product_reactions": [{"rhea_id": "RHEA:1"}], "substrate_reactions": []})
+    out = D.survey_analogs("Oc1ccc(cc1)C1CC(=O)c2c(O)cc(O)cc2O1")
+    assert [c["analog_name"] for c in out["section1"]] == ["grounded-one"]
+    assert [c["analog_name"] for c in out["section2"]] == ["natural-no-rxn"]
+    assert out["refused"] is False
+
+
+def test_survey_analogs_grounded_with_no_reaction_falls_to_section2(monkeypatch):
+    idx = {"provenance": {"source": "Rhea", "id": "r", "url": "u", "at": "t"}, "chebi_smiles": {}}
+    monkeypatch.setattr(D, "load_index", lambda: idx)
+    monkeypatch.setattr(D, "similar_molecules", lambda s, **k: {"analogues": [_analog("G", "c1ccccc1", "g")]})
+    monkeypatch.setattr(D, "structural_delta", lambda t, s: {"core_fraction": 0.8, "summary": "d",
+                                                             "mcs_smarts": "", "analogue_only": [], "target_only": []})
+    monkeypatch.setattr(D, "oligomer_verdict", lambda t, s: {"drop": False})
+    monkeypatch.setattr(D, "resolve_local", lambda s, index: {"chebi_ids": ["CHEBI:1"], "grounded": True, "provenance": None})
+    monkeypatch.setattr(D, "survey_one_analog", lambda e, t, index, client=None: {**e,
+        "product_reactions": [], "substrate_reactions": []})   # grounded but Rhea returned nothing
+    out = D.survey_analogs("Oc1ccc(cc1)C1CC(=O)c2c(O)cc(O)cc2O1")
+    assert out["section1"] == [] and len(out["section2"]) == 1
+
+
+def test_assess_pocket_fit_one_returns_scoped_verdict(monkeypatch):
+    # a representative pocket with no geometry (geometry pass is best-effort and skipped when absent)
+    class _Pocket:
+        tier = "grounded"; residues = []; structure = None; accession = "P1"
+    def _resolver(candidates, client=None, resolver=None):
+        return [{"ec": "5.5.1.6", "representative": "E1", "protein_name": "CHI",
+                 "reaction_equation": "S = A",
+                 "members": [{"accession": "E1", "protein_name": "CHI", "reviewed": True}],
+                 "pocket": _Pocket()}]
+    monkeypatch.setattr(D, "resolve_representative_pockets", _resolver)
+    monkeypatch.setattr(D, "_transfer_classes", lambda llm, ds, classes: {0: {
+        "feasible": "plausible", "confidence": "high", "rationale": "room", "pocket_features": "cleft"}})
+    monkeypatch.setattr(D, "_positive_control_one", lambda llm, s, p: {"fits": True, "rationale": "ok"})
+
+    class _LLM: backend = "ollama"; model = "qwen"
+    reaction = {"rhea_id": "RHEA:10", "rhea_url": "u/10", "equation": "S = A", "direction": "produces",
+                "ec": None, "enzymes": [_enz("E1", ec="5.5.1.6")],
+                "substrate_smiles": "O=C(C=Cc1ccc(O)cc1)c1c(O)cc(O)cc1O"}
+    out = D.assess_pocket_fit_one("Oc1ccc(cc1)/C=C/C(=O)c1c(O)cc(O)cc1O",
+                                  "Oc1ccc(cc1)C1CC(=O)c2c(O)cc(O)cc2O1", reaction, llm=_LLM(), index={})
+    assert out["ok"] is True and out["feasible"] == "plausible"
+    assert out["substrate_smiles"] == "O=C(C=Cc1ccc(O)cc1)c1c(O)cc(O)cc1O"
+    assert out["positive_control"]["fits"] is True and out["protein_name"] == "CHI"
+
+
+def test_assess_pocket_fit_one_no_candidate_is_honest(monkeypatch):
+    # NB: named "no_candidate" but exercises the no-pocket honest-failure branch — the reaction
+    # carries a real enzyme so build_candidates() yields a candidate and flow reaches the stubbed
+    # resolver (an empty enzymes list would short-circuit at build_candidates() before the resolver
+    # is ever called, producing an "enzyme" message instead of the "pocket" one asserted below).
+    monkeypatch.setattr(D, "resolve_representative_pockets", lambda c, client=None, resolver=None: [])
+    class _LLM: backend = "ollama"; model = "qwen"
+    reaction = {"rhea_id": "RHEA:9", "rhea_url": "u", "equation": "S = A", "direction": "produces",
+                "ec": None, "enzymes": [_enz("E9", ec="1.1.1.1")], "substrate_smiles": "CCO"}
+    out = D.assess_pocket_fit_one("c1ccccc1", "CCN", reaction, llm=_LLM(), index={})
+    assert out["ok"] is False and "pocket" in out["message"].lower()
+
+
+def test_assess_pocket_fit_one_accepts_serialized_reaction(monkeypatch):
+    # Reproduces the PRODUCTION path: discovery_survey_worker serializes the reaction dict via
+    # discovery_to_dict (Claims -> plain {"value","label","provenance"} dicts) before
+    # discovery_pocket_fit_worker hands it to assess_pocket_fit_one. Without rehydration,
+    # build_candidates() does e["accession"].value on a plain dict -> AttributeError.
+    from katalistseek.serialize import discovery_to_dict
+
+    class _Pocket:
+        tier = "grounded"; residues = []; structure = None; accession = "E1"
+
+    class _LLM: backend = "ollama"; model = "q"
+
+    monkeypatch.setattr(D, "resolve_representative_pockets", lambda c, client=None, resolver=None: [
+        {"ec": "1.1.1.1", "representative": "E1", "protein_name": "X",
+         "members": [{"accession": "E1", "protein_name": "X", "reviewed": True}],
+         "pocket": _Pocket()}])
+    monkeypatch.setattr(D, "_transfer_classes", lambda llm, ds, classes: {0: {
+        "feasible": "plausible", "confidence": "high", "rationale": "r", "pocket_features": "f"}})
+    monkeypatch.setattr(D, "_positive_control_one", lambda llm, s, p: None)
+
+    reaction = {"rhea_id": "RHEA:10", "rhea_url": "u/10", "equation": "S = A", "direction": "produces",
+                "ec": None, "enzymes": [_enz("E1", ec="1.1.1.1")], "substrate_smiles": "CCO"}
+    serialized = discovery_to_dict(reaction)   # Claims -> {"value",...} dicts (the production shape)
+
+    out = D.assess_pocket_fit_one("c1ccccc1", "CCN", serialized, llm=_LLM(), index={})
+    assert out["ok"] is True

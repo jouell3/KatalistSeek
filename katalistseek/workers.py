@@ -6,7 +6,7 @@ import dataclasses
 import time
 from .clients import blast, clustalo
 from .core.analogues import fetch_analogues, classify_analogues
-from .core.discovery import discover_routes, run_one_route, classify_and_reason, reaction_compatibility
+from .core.discovery import reaction_compatibility, survey_analogs, assess_pocket_fit_one
 from .core.pocket import resolve_representative_pockets, resolve_pocket
 from .core.pocket_summary import summarize_pocket_family
 from .core.relevance import rank_candidates
@@ -83,10 +83,38 @@ def rank_worker(handle, result, backend) -> None:
     handle.set_progress(1, 1)
 
 
+def discovery_reaction_opinion_worker(handle, substrate_smiles, analog_smiles, target_smiles, backend) -> None:
+    """Phase-2 primary: reaction-compatibility opinion for ONE product-side reaction on the default
+    backend (local unless the user switched to cloud). Advisory — never mutates any stored verdict.
+    Failure-safe: any error becomes {"ok": False, "message": ...}, never a daemon-thread crash."""
+    handle.set_progress(0, 1)
+    try:
+        llm = make_llm(backend=backend)
+        out = reaction_compatibility(llm, substrate_smiles, analog_smiles, target_smiles)
+        handle.set_result({"ok": True, **out})
+    except Exception as e:
+        handle.set_result({"ok": False, "message": f"Opinion unavailable ({type(e).__name__})."})
+    handle.set_progress(1, 1)
+
+
+def discovery_pocket_fit_worker(handle, analog_smiles, target_smiles, reaction, backend) -> None:
+    """Phase-3 on-demand: scoped pocket-fit dossier for ONE reaction on the default backend.
+    Failure-safe: any error becomes {"ok": False, "message": ...}."""
+    handle.set_progress(0, 1)
+    try:
+        llm = make_llm(backend=backend)
+        handle.set_result(assess_pocket_fit_one(analog_smiles, target_smiles, reaction, llm=llm))
+    except Exception as e:
+        handle.set_result({"ok": False, "message": f"Pocket assessment unavailable ({type(e).__name__})."})
+    handle.set_progress(1, 1)
+
+
 def discovery_second_opinion_worker(handle, substrate_smiles, analog_smiles, target_smiles) -> None:
-    """On-demand cloud second opinion for ONE class. Advisory only — it never touches the gate
-    or any stored verdict; it just returns a fresh cloud reading for the UI to display. Wrapped so
-    a missing/invalid ANTHROPIC_API_KEY is a friendly message, not a daemon-thread crash."""
+    """On-demand cloud second opinion for ONE reaction. It stores a fresh cloud reading; it never
+    mutates a stored verdict itself, but the discovery view WEIGHTS this cloud read at ×4 in the
+    reaction-compatibility resolution (it is the biggest model), so it can outrun the deterministic
+    + local votes. Wrapped so a missing/invalid ANTHROPIC_API_KEY is a friendly message, not a
+    daemon-thread crash."""
     handle.set_progress(0, 1)
     try:
         llm = AnthropicLLM()
@@ -124,73 +152,17 @@ def pocket_summary_second_opinion_worker(handle, table_rows, context) -> None:
     handle.set_progress(1, 1)
 
 
-def discovery_run_one_worker(handle, target, backend, entry) -> None:
-    """On-demand: fetch + reason ONE grid candidate and sort it into a processed bucket
-    (product_homologue / substrate_homologue), or leave it in the grid if the analog is
-    ungroundable or has neither role. `entry` is a serialized grid entry; its
-    chebi_ids (empty -> None) drive run_one_route's local-first / live-fallback resolution.
-    Fails loud into the handle; never calls st.*."""
-    handle.set_progress(0, 2)
-    empty = {"product_homologue": [], "substrate_homologue": []}
-    try:
-        llm = make_llm(backend=backend)
-        route = run_one_route(entry, target, chebi_ids=(entry.get("chebi_ids") or None))
-        if route is None:                                   # ungroundable — stays in the grid
-            handle.set_result(discovery_to_dict({**empty, "grid": [entry],
-                                                 "reasoning_error": None, "message": "ungroundable — no reaction found"}))
-            handle.set_progress(2, 2)
-            return
-        handle.set_progress(1, 2)
-        routes = [route] if route.get("producing") else []
-        substrate_only = [] if route.get("producing") else [route]
-        r = classify_and_reason(routes, substrate_only, [], target, llm=llm)
-        handle.set_result(discovery_to_dict({**r, "reasoning_error": None}))
-        handle.set_progress(2, 2)
-    except Exception as e:
-        handle.set_result(discovery_to_dict({**empty, "grid": [entry],
-                                             "reasoning_error": str(e), "message": "run failed — retry"}))
-        handle.set_progress(2, 2)
-
-
-def discovery_fetch_worker(handle, target, max_analogues) -> None:
-    """FETCH job (free): analog bridge, no reasoning. Stores serialized routes."""
+def discovery_survey_worker(handle, target, max_analogues) -> None:
+    """Phase-1 SURVEY job (free, no LLM): exhaustive two-section analog survey. Stores plain dicts.
+    Failure-safe: any error becomes {"error": ...} in the result (never a raise) so the job lands
+    status="done" with an honest result the view can render, instead of status="error"/result=None
+    (fail-quiet — the view had nothing to show and rendered a silent blank page)."""
     handle.set_progress(0, 1)
-    fetched = discover_routes(target, max_analogues=max_analogues)
-    handle.set_result(discovery_to_dict(fetched))
-    handle.set_progress(1, 1)
-
-
-def discovery_reason_worker(handle, target, backend, max_analogues) -> None:
-    """REASON job (gated): re-derive raw routes (no Claim objects cross session_state), then
-    deterministically route ALL auto analogs into product_homologue (Route A, relevance-ranked
-    + structural transfer) / substrate_homologue (Route B, deferred), routing analogs with
-    neither role into the grid. Fails loud into reasoning_error; never raises out of the thread."""
-    handle.set_progress(0, 2)
-    fetched, base = None, None
-    empty = {"product_homologue": [], "substrate_homologue": []}
     try:
-        llm = make_llm(backend=backend)
-        fetched = discover_routes(target, max_analogues=max_analogues)
-        base = {"target": target, "refused": fetched.get("refused", False),
-                "message": fetched.get("message", "")}
-        if fetched.get("refused"):
-            handle.set_result(discovery_to_dict({**base, **empty, "grid": fetched.get("grid", []),
-                                                 "reasoning_error": None, "relevance_error": None}))
-        else:
-            handle.set_progress(1, 2)
-            def _emit(partial):   # stream: publish partial results as each analogue is reasoned
-                handle.set_result(discovery_to_dict({**base, **partial, "reasoning_error": None}))
-            r = classify_and_reason(fetched.get("routes", []), fetched.get("substrate_only", []),
-                                    fetched.get("grid", []), target, llm=llm, on_progress=_emit)
-            handle.set_result(discovery_to_dict({**base, **r, "reasoning_error": None}))
-        handle.set_progress(2, 2)
+        handle.set_result(discovery_to_dict(survey_analogs(target, max_analogues=max_analogues)))
     except Exception as e:
-        f = fetched or {}
-        base = base or {"target": target, "refused": False, "message": ""}
-        grid = list(f.get("grid", [])) + list(f.get("routes", [])) + list(f.get("substrate_only", []))
-        handle.set_result(discovery_to_dict({**base, **empty, "grid": grid, "reasoning_error": str(e)}))
-        handle.set_progress(2, 2)
-        handle.set_progress(3, 3)
+        handle.set_result({"error": f"survey failed ({type(e).__name__}): {e}"})
+    handle.set_progress(1, 1)
 
 
 def msa_worker(handle, seed: str, members: list) -> None:

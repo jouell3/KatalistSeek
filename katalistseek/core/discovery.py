@@ -49,6 +49,72 @@ def run_one_route(entry, target_smiles, *, chebi_ids=None, client=None) -> dict 
     return {**base, "producing": [], "candidates": [], "retrieval_errors": []}
 
 
+def survey_one_analog(entry, target_smiles, *, index, client=None) -> dict:
+    """Retrieve ONE grounded analog's Rhea reactions and split them by side (NO LLM). Product-side
+    reactions (the analog is the reaction's product — Route A) get the native substrate resolved and
+    a deterministic reaction-compatibility verdict. Substrate-side reactions (analog consumed — Route
+    B) are surfaced inert (no verdict this iteration). Reviewed enzymes come with the Rhea fetch, so
+    there is no separate enzyme retrieval. Returns `entry` augmented with product_reactions +
+    substrate_reactions; THE ONE RULE holds (all ids from the live Rhea fetch)."""
+    res = rhea_reactions_for_chebis(entry["chebi_ids"], client=client)
+    product_reactions, substrate_reactions = [], []
+    for m in res["matches"]:
+        base = {"rhea_id": m["rhea_id"], "rhea_url": m["rhea_url"], "equation": m.get("equation"),
+                "direction": m["direction"], "ec": m.get("ec"), "enzymes": m.get("enzymes") or []}
+        if m["direction"] == "produces" or m["direction"] == "both":
+            sub = resolve_native_substrate(m, entry["analog_smiles"], index)
+            sv, signals = (_signals_for(sub["smiles"], entry["analog_smiles"], target_smiles)
+                           if sub else ("uncertain", {}))
+            product_reactions.append({**base,
+                "substrate_smiles": sub["smiles"] if sub else None,
+                "substrate_provenance": sub["provenance"] if sub else None,
+                "signal_verdict": sv, "signals": signals,
+                "note": _signal_demotion_note(signals) if sv == "incompatible" else None})
+        if m["direction"] == "consumes" or m["direction"] == "both":
+            substrate_reactions.append(base)
+    return {**entry, "product_reactions": product_reactions, "substrate_reactions": substrate_reactions}
+
+
+def survey_analogs(target_smiles, *, client=None, max_analogues=None, index=None) -> dict:
+    """FETCH (free, no LLM): survey EVERY analog. Instant local split (grounded vs not), then for
+    each grounded analog retrieve its Rhea reactions (survey_one_analog). Section 1 = grounded analogs
+    that have >=1 reaction; Section 2 = everyone else (grounded-but-no-reaction, or natural-but-not-a-
+    Rhea-participant) — display-only. Drop-nothing. Refused only when both sections are empty."""
+    sim = similar_molecules(target_smiles, max_analogues=max_analogues, client=client)
+    if "error" in sim:
+        return sim
+    if index is None:
+        index = load_index() or {}
+    section1, section2 = [], []
+    for a in sim.get("analogues", []):
+        try:
+            delta = structural_delta(target_smiles, a["smiles"])
+        except Exception:
+            continue                                    # unparseable analog — skip, never guess
+        res = resolve_local(a["smiles"], index)
+        entry = {"analog": a["analogue"], "analog_smiles": a["smiles"], "analog_name": a.get("name"),
+                 "core_fraction": delta["core_fraction"], "delta": delta,
+                 "oligomer": oligomer_verdict(target_smiles, a["smiles"]),
+                 "grounded": res["grounded"], "chebi_ids": res["chebi_ids"]}
+        if not res["grounded"]:
+            section2.append(entry); continue
+        try:
+            surveyed = survey_one_analog(entry, target_smiles, index=index, client=client)
+        except Exception:
+            section2.append(entry); continue            # transient Rhea failure -> show as no-reaction
+        if surveyed["product_reactions"] or surveyed["substrate_reactions"]:
+            section1.append(surveyed)
+        else:
+            section2.append(entry)
+    section1.sort(key=lambda c: c["core_fraction"], reverse=True)
+    section2.sort(key=lambda c: c["core_fraction"], reverse=True)
+    refused = not section1 and not section2
+    msg = (_REFUSAL.format(tau=0.5) if refused
+           else f"{len(section1)} analog(s) with Rhea reactions; {len(section2)} natural without a documented reaction.")
+    return {"target": target_smiles, "section1": section1, "section2": section2,
+            "refused": refused, "message": msg}
+
+
 def discover_routes(target_smiles, *, client=None, max_analogues=None, tau=0.5, index=None) -> dict:
     """FETCH: list ALL COCONUT analogs instantly (structural_delta + oligomer_verdict +
     local resolve_local — no per-analog network), auto-process the grounded, non-oligomer
@@ -559,6 +625,80 @@ def _reason_one_survivor(r, target_smiles, *, llm, client, index, resolve, compa
             c["note"] = ("substrate-space fit check unavailable "
                          "(native substrate not resolvable to a concrete structure)")
     r["classes"] = classes
+
+
+def _rehydrate_claim(x):
+    """Reconstruct a Claim from its serialized {"value","label","provenance"} form (the survey job
+    serializes Claims to dicts via discovery_to_dict before the pocket worker gets the reaction).
+    Pass through an actual Claim or None unchanged, so the engine's direct callers still work."""
+    if x is None or isinstance(x, Claim):
+        return x
+    if isinstance(x, dict) and "value" in x and "label" in x:
+        prov = x.get("provenance")
+        return Claim(x["value"], x["label"], Provenance(**prov) if isinstance(prov, dict) else prov)
+    return x
+
+
+def assess_pocket_fit_one(analog_smiles, target_smiles, reaction, *, llm, client=None, index=None,
+                          resolver=None) -> dict:
+    """Phase-3: scoped pocket-fit for ONE product-side reaction. Build the reaction's candidates,
+    resolve the representative EC-class pocket + measured geometry, resolve the native substrate, and
+    reason (transfer verdict + native-substrate positive control) in substrate space. Reuses the same
+    helpers as the retired auto pass, scoped to a single reaction. Honest {"ok": False} when no
+    candidate/pocket/substrate resolves — never a guessed verdict. THE ONE RULE: ids from the reaction.
+
+    `reaction` may carry Claim-typed fields either as real Claim objects (engine callers) or as
+    serialized {"value","label","provenance"} dicts (the production path: discovery_survey_worker
+    serializes the reaction via discovery_to_dict before discovery_pocket_fit_worker calls in). Both
+    shapes are rehydrated to real Claims here so build_candidates() (which needs .value) works either way."""
+    if index is None:
+        index = load_index() or {}
+    enzymes = [{**e, "accession": _rehydrate_claim(e.get("accession")), "ec": _rehydrate_claim(e.get("ec"))}
+               for e in (reaction.get("enzymes") or [])]
+    producing = [{"rhea_id": reaction["rhea_id"], "rhea_url": reaction["rhea_url"],
+                  "equation": reaction.get("equation"), "ec": _rehydrate_claim(reaction.get("ec")),
+                  "enzymes": enzymes, "direction": "produces"}]
+    candidates, _ = build_candidates(producing, client=client)
+    if not candidates:
+        return {"ok": False, "message": "no grounded enzyme resolved for this reaction"}
+    classes = (resolver or resolve_representative_pockets)(candidates, client=client)
+    cls = next((c for c in classes if getattr(c.get("pocket"), "tier", None) not in (None, "none")), None) or (classes[0] if classes else None)
+    if cls is None:
+        return {"ok": False, "message": "no pocket resolved for this reaction"}
+    sub_smiles = reaction.get("substrate_smiles")
+    if not sub_smiles:
+        return {"ok": False, "message": "native substrate not resolvable to a concrete structure"}
+    # geometry pass (best-effort): re-resolve the PDB by accession and attach fpocket descriptors
+    pk = cls.get("pocket")
+    if pk is not None and getattr(pk, "residues", None) and getattr(pk, "structure", None):
+        try:
+            pred = fetch_prediction(pk.accession, client=client)
+            pdb_url = pred.get("pdb_url") if not pred.get("error") else None
+            if pdb_url:
+                cls["pocket"] = resolve_pocket_geometry(pk, fetch_structure(pdb_url, client=client))
+        except Exception:
+            pass
+    delta_dir = net_atom_change(analog_smiles, target_smiles)
+    delta_desc = f"Relative to the native substrate S, the new substrate {delta_dir}."
+    verdicts = _transfer_classes(llm, delta_desc, [cls])
+    v = verdicts.get(0)
+    if v is None:
+        return {"ok": False, "message": "transfer reasoning returned no usable verdict"}
+    confidence, features = v["confidence"], v.get("pocket_features", "")
+    if getattr(cls.get("pocket"), "tier", None) == "none":
+        confidence = "low"
+        features = (features + " — structural reasoning unavailable (no pocket resolved).").strip()
+    control = _positive_control_one(llm, sub_smiles, cls.get("pocket"))
+    if control is not None and control.get("fits") is False:
+        confidence = "low"
+        features += " — positive control failed: the native substrate could not be fit, so this fit is not solid."
+    geom = getattr(cls.get("pocket"), "geometry", None)
+    return {"ok": True, "feasible": v["feasible"], "confidence": confidence,
+            "rationale": v.get("rationale", ""), "pocket_features": features,
+            "substrate_smiles": sub_smiles, "positive_control": control,
+            "geometry": geom.to_dict() if geom is not None and hasattr(geom, "to_dict") else None,
+            "members": cls.get("members") or [], "protein_name": cls.get("protein_name"),
+            "model": getattr(llm, "model", None)}
 
 
 _FEASIBLE_RANK = {"plausible": 0, "uncertain": 1, "unlikely": 2}
