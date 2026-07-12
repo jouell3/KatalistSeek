@@ -289,6 +289,16 @@ def _product_reaction_row(pr, card, target_smiles):
     ckey = _cloud_opinion_job_key(analog, rhea)
     ojob = ui_jobs.get_job(okey)
     backend = "ollama" if st.session_state.get("backend", "local") == "local" else "anthropic"
+    # Grounded primary: what precursor would this reaction need, and does it exist? (retro check)
+    prkey = f"discovery_precursor::{analog}::{rhea}"
+    prjob = ui_jobs.get_job(prkey)
+    if prjob is None:
+        if st.button("Find required precursor", key=f"pr_{prkey}"):
+            ui_jobs.start_job(prkey, rhea, lambda h, s=sub, a=analog, t=target_smiles, b=backend:
+                              workers.discovery_precursor_worker(h, s, a, t, b))
+            st.rerun()
+    else:
+        _render_precursor(prjob.get("result") or {}, prjob.get("status"))
     if ojob is None:
         if st.button("Get the model's opinion", key=f"op_{okey}"):
             ui_jobs.start_job(okey, rhea, lambda h, s=sub, a=analog, t=target_smiles, b=backend:
@@ -358,6 +368,36 @@ def _render_pocket_fit(res, status):
     links = _enzyme_links([{"accession": {"value": (m.get('accession'))}} for m in (res.get("members") or [])])
     if links:
         st.markdown(f"<span style='color:gray;font-size:0.85em'>orthologs: {links}</span>", unsafe_allow_html=True)
+
+
+def _render_precursor(res, status):
+    if status == "running":
+        st.caption("deriving + grounding the required precursor…"); return
+    if not res:
+        return
+    if not res.get("ok"):
+        st.caption(res.get("message", "precursor check unavailable")); return
+    st.markdown("**Required precursor** — what this reaction would consume to make the target:")
+    img = draw_molecule(res["s_prime"])
+    if img is not None:
+        st.image(img, caption="proposed precursor S′ (inferred)", width="content")
+    ex = res.get("existence") or {}
+    if ex.get("natural"):
+        cid = ex.get("coconut_id"); name = ex.get("name") or ""
+        orgs = ", ".join(ex.get("organisms") or [])
+        url = (ex.get("provenance") or {}).get("url")
+        link = f"[{cid}]({url})" if url else (cid or "")
+        st.markdown(f":green[**Biosynthesizable** — documented natural product {link}]"
+                    + (f" · {html.escape(name, quote=False)}" if name else "")
+                    + (f" · made by {html.escape(orgs, quote=False)}" if orgs else ""))
+    else:
+        st.markdown(":orange[**Not documented in COCONUT** — this route would need to retro the precursor itself.]")
+    if not res.get("consistent", True):
+        st.caption("⚠ the proposed precursor may not match this reaction's net atom change — treat as low-confidence.")
+    if res.get("rationale"):
+        st.markdown(f"_{res['rationale']}_")
+    if res.get("model"):
+        st.caption(f"precursor proposed by {res['model']}")
 
 
 def _render_opinion(res, status, pr, which):
@@ -442,7 +482,8 @@ def render():
         _section2_grid(section2)
     # keep polling while any on-demand opinion/pocket job runs (wired in Tasks 7-8)
     if any(j.get("status") == "running"
-           for pref in ("discovery_opinion::", "discovery_opinion_cloud::", "discovery_pocket::")
+           for pref in ("discovery_opinion::", "discovery_opinion_cloud::", "discovery_pocket::",
+                        "discovery_precursor::")
            for j in ui_jobs.jobs_by_prefix(pref).values()):
         with st.spinner("Model reasoning…"):
             time.sleep(1.0)

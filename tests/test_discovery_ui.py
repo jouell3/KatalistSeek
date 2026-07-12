@@ -159,6 +159,40 @@ def test_product_row_shows_pocket_button_and_renders_dossier():
     assert "plausible" in text and "room for the substituent" in text
 
 
+def test_product_row_shows_precursor_verdict():
+    def script():
+        import types
+        import streamlit as st
+        from katalistseek import ui_jobs
+        st.session_state["dossier_raw"] = {"smiles": types.SimpleNamespace(value="Oc1ccc(cc1)C1CC(=O)c2c(O)cc(O)cc2O1")}
+        card = st.session_state["_card"]; sid = ui_jobs.session_id()
+        ui_jobs._JOBS[(sid, "discovery_survey")] = {"status": "done", "target": "t",
+            "result": {"target": "t", "section1": [card], "section2": [], "refused": False, "message": "x"},
+            "progress": {"done": 1, "total": 1}, "error": None}
+        rhea = card["product_reactions"][0]["rhea_id"]
+        pkey = f"discovery_precursor::{card['analog_smiles']}::{rhea}"
+        ui_jobs._JOBS[(sid, pkey)] = {"status": "done", "target": "t", "progress": {"done": 1, "total": 1},
+            "error": None, "result": {"ok": True, "s_prime": "CCCO", "rationale": "extra OH off-site",
+            "consistent": True, "model": "q",
+            "existence": {"natural": True, "coconut_id": "CNP0001", "name": "some-precursor",
+                          "organisms": ["Vitis vinifera"], "provenance": {"url": "u/CNP0001"}}}}
+        from katalistseek.views import discovery
+        discovery.render()
+    from tests.test_discovery_ui import _survey_card
+    at = AppTest.from_function(script)
+    at.session_state["_card"] = _survey_card()
+    at = at.run()
+    assert not at.exception
+    text = " ".join(el.value for el in at.markdown)
+    assert "Biosynthesizable" in text and "CNP0001" in text and "Vitis vinifera" in text
+
+
+def test_product_row_shows_precursor_button_when_absent():
+    at = _seeded_survey_app({"target": "t", "section1": [_survey_card()], "section2": [],
+                             "refused": False, "message": "x"})
+    assert any("find required precursor" in str(b.label).lower() for b in at.button)
+
+
 # --- Fix A: EC falls back to the grounded enzyme EC when Rhea has no reaction-level EC ---
 def test_ec_falls_back_to_enzyme_ec_labeled():
     card = _survey_card()
