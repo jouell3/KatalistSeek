@@ -6,7 +6,7 @@ import dataclasses
 import time
 from .clients import blast, clustalo
 from .core.analogues import fetch_analogues, classify_analogues
-from .core.discovery import discover_routes, run_one_route, classify_and_reason, reaction_compatibility
+from .core.discovery import discover_routes, run_one_route, classify_and_reason, reaction_compatibility, survey_analogs
 from .core.pocket import resolve_representative_pockets, resolve_pocket
 from .core.pocket_summary import summarize_pocket_family
 from .core.relevance import rank_candidates
@@ -157,6 +157,13 @@ def discovery_fetch_worker(handle, target, max_analogues) -> None:
     handle.set_progress(0, 1)
     fetched = discover_routes(target, max_analogues=max_analogues)
     handle.set_result(discovery_to_dict(fetched))
+    handle.set_progress(1, 1)
+
+
+def discovery_survey_worker(handle, target, max_analogues) -> None:
+    """Phase-1 SURVEY job (free, no LLM): exhaustive two-section analog survey. Stores plain dicts."""
+    handle.set_progress(0, 1)
+    handle.set_result(discovery_to_dict(survey_analogs(target, max_analogues=max_analogues)))
     handle.set_progress(1, 1)
 
 
