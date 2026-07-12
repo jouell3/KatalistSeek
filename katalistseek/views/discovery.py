@@ -78,11 +78,18 @@ def _reaction_deterministic_badge(pr):
 _COMPAT_ORDER = {"compatible": 0, "uncertain": 1, "incompatible": 2}
 
 
+def _opinion_job_key(analog, rhea):
+    """Job key for the PRIMARY reaction-compat opinion of one reaction. Built in one place so the
+    verdict lookup (_primary_opinion_verdict) and the button dispatch (_product_reaction_row) can
+    never drift apart — a mismatch would silently fall back to the deterministic verdict."""
+    return f"discovery_opinion::{analog}::{rhea}"
+
+
 def _primary_opinion_verdict(analog, rhea):
     """The PRIMARY model opinion's reaction-compat verdict for this reaction, if the user has
     requested one and it completed successfully; else None. The cloud 'second opinion' stays
     advisory and does NOT re-gate. Returns 'compatible'|'incompatible'|'uncertain'|None."""
-    res = (ui_jobs.get_job(f"discovery_opinion::{analog}::{rhea}") or {}).get("result") or {}
+    res = (ui_jobs.get_job(_opinion_job_key(analog, rhea)) or {}).get("result") or {}
     return res.get("compatible") if res.get("ok") else None
 
 
@@ -115,12 +122,21 @@ def _reaction_ec_display(reaction):
     ec_val = ec.get("value") if isinstance(ec, dict) else ec
     if ec_val:
         return ec_val, False
-    counts = Counter()
-    for e in reaction.get("enzymes") or []:
-        eec = e.get("ec")
-        v = eec.get("value") if isinstance(eec, dict) else eec
-        if v:
-            counts[v] += 1
+    enzymes = reaction.get("enzymes") or []
+
+    def _tally(pool):
+        c = Counter()
+        for e in pool:
+            eec = e.get("ec")
+            v = eec.get("value") if isinstance(eec, dict) else eec
+            if v:
+                c[v] += 1
+        return c
+
+    # Prefer the consensus among REVIEWED (Swiss-Prot) enzymes — a curated EC should outweigh an
+    # unreviewed auto-annotated outlier — matching the repo's reviewed-first convention
+    # (core/pocket.py, core/relevance.py). Fall back to all enzymes only if none are reviewed.
+    counts = _tally([e for e in enzymes if e.get("reviewed")]) or _tally(enzymes)
     if not counts:
         return None, False
     return counts.most_common(1)[0][0], True
@@ -225,7 +241,7 @@ def _product_reaction_row(pr, card, target_smiles):
         st.caption("native substrate not resolvable — no model opinion available")
         return
     rhea = pr.get("rhea_id")
-    okey = f"discovery_opinion::{analog}::{rhea}"
+    okey = _opinion_job_key(analog, rhea)
     ckey = f"discovery_opinion_cloud::{analog}::{rhea}"
     ojob = ui_jobs.get_job(okey)
     backend = "ollama" if st.session_state.get("backend", "local") == "local" else "anthropic"

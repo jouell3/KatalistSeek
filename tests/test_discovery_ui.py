@@ -185,6 +185,34 @@ def test_ec_no_annotation_anywhere_stays_em_dash():
     assert "EC —" in text and "enzyme-annotated" not in text    # honest gap, no fabricated EC
 
 
+def test_ec_fallback_prefers_reviewed_enzyme():
+    card = _survey_card()
+    pr = card["product_reactions"][0]
+    pr["ec"] = None
+    pr["enzymes"] = [
+        {"accession": {"value": "U1"}, "protein_name": "unrev", "ec": {"value": "9.9.9.9"}, "reviewed": False},
+        {"accession": {"value": "R1"}, "protein_name": "rev", "ec": {"value": "1.14.14.81"}, "reviewed": True},
+    ]
+    at = _seeded_survey_app({"target": "t", "section1": [card], "section2": [],
+                             "refused": False, "message": "x"})
+    text = " ".join(el.value for el in at.markdown)
+    assert "rhea-db.org/rhea?query=ec:1.14.14.81" in text       # reviewed (Swiss-Prot) EC wins the consensus
+    assert "ec:9.9.9.9" not in text                             # unreviewed outlier does not
+
+
+def test_substrate_side_ec_falls_back_to_enzyme_ec():
+    # Fix A is shared via _ec_line for both sides; guard the substrate-side path against regression.
+    card = _survey_card()
+    sr = card["substrate_reactions"][0]
+    sr["ec"] = None
+    sr["enzymes"] = [{"accession": {"value": "P2"}, "protein_name": "X",
+                      "ec": {"value": "3.2.1.108"}, "reviewed": True}]
+    at = _seeded_survey_app({"target": "t", "section1": [card], "section2": [],
+                             "refused": False, "message": "x"})
+    text = " ".join(el.value for el in at.markdown)
+    assert "rhea-db.org/rhea?query=ec:3.2.1.108" in text and "enzyme-annotated" in text
+
+
 # --- Fix D: pocket-fit button gated on the effective reaction-compatibility verdict ---
 def test_pocket_button_hidden_when_deterministic_incompatible():
     card = _survey_card()
