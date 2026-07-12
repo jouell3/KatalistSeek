@@ -47,3 +47,38 @@ def test_substrate_scope_empty_hits_renders_nothing():
     at = AppTest.from_function(script).run()
     assert not at.exception
     assert not at.markdown        # no section header when there are no hits
+
+
+def test_substrate_scope_mode1_button_gated_no_auto_fetch():
+    """Mode 1 (auto=False, no job yet): header renders, a 'Show substrate scope' button is
+    offered, and the fetch itself is deferred — no dataframe rendered."""
+    def script():
+        from katalistseek.views import homologues
+        b = {"rhea_id": "RHEA:1", "seed_accession": "P0", "ec": "5.5.1.6", "protein_name": "CHI"}
+        hits = [{"accession": {"value": "P0"}, "organism": "Org S"}]
+        homologues._render_substrate_scope(b, hits, auto=False)
+    at = AppTest.from_function(script).run()
+    assert not at.exception
+    assert "Substrate scope across the family" in " ".join(m.value for m in at.markdown)
+    labels = [b.label.lower() for b in at.button]
+    assert any("show substrate scope" in lbl for lbl in labels)
+    assert not at.dataframe        # fetch deferred, nothing to show yet
+
+
+def test_substrate_scope_mode2_auto_starts_job(monkeypatch):
+    """Mode 2 (auto=True, no job yet): the fan-out starts immediately without a button click."""
+    import katalistseek.workers as workers_mod
+    monkeypatch.setattr(workers_mod, "substrate_scope_worker", lambda handle, members, seed: None)
+
+    def script():
+        import streamlit as st
+        from katalistseek import ui_jobs
+        from katalistseek.views import homologues
+        b = {"rhea_id": "enzyme:P0", "seed_accession": "P0", "ec": "5.5.1.6",
+             "protein_name": "CHI"}
+        hits = [{"accession": {"value": "P0"}, "organism": "Org S"}]
+        homologues._render_substrate_scope(b, hits, auto=True)
+        st.session_state["_job_started"] = ui_jobs.get_job("substrate::enzyme:P0") is not None
+    at = AppTest.from_function(script).run()
+    assert not at.exception
+    assert at.session_state["_job_started"]

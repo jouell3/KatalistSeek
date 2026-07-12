@@ -288,19 +288,25 @@ def _render_ortholog_literature(r):
             st.markdown(f"- [{title}](https://europepmc.org/abstract/MED/{pmid}) — {meta} · PMID {pmid}")
 
 
-def _render_substrate_scope(b, hits):
+def _render_substrate_scope(b, hits, *, auto=False):
     """Grounded 'substrate scope across the family': each homologue's own annotated reaction with a
     drift-vs-seed flag, + on-demand curated literature. Shown whenever hits exist — NOT gated on
-    pocket-family coherence. Shared by both modes via render_seed_family."""
+    pocket-family coherence. Shared by both modes via render_seed_family. The section header is
+    always rendered; the ~16-call UniProt fan-out itself is deferred behind a button unless `auto`
+    (Mode 2, single branch) or the job already exists (already started once)."""
     if not hits:
         return
     seed, rhea = b["seed_accession"], b["rhea_id"]
     st.markdown("**Substrate scope across the family**")
+    key = f"substrate::{rhea}"
+    if ui_jobs.get_job(key) is None and not auto:
+        st.caption("Each homologue's own annotated reaction, from UniProt.")
+        if not st.button("Show substrate scope", key=f"substrate_btn_{rhea}"):
+            return
     members = [{"accession": (h["accession"]["value"] if isinstance(h["accession"], dict)
                               else h["accession"].value),
                 "organism": h.get("organism"), "protein_name": h.get("protein_name")}
                for h in hits[:15]]
-    key = f"substrate::{rhea}"
     ui_jobs.start_job(key, seed,
                       lambda hd, m=members, s=seed: workers.substrate_scope_worker(hd, m, s))
     job = ui_jobs.get_job(key) or {}
@@ -325,10 +331,12 @@ def _render_substrate_scope(b, hits):
         _render_ortholog_literature(r)
 
 
-def render_seed_family(b):
+def render_seed_family(b, *, auto_substrate=False):
     """Start/read the seed's Swiss-Prot BLAST and render its hits + the family analysis (gate ->
     conservation popover -> descriptor table -> interpretation). Shared by Mode 1 (inside a reaction
-    expander) and Mode 2 (the enzyme page, no expander). No framing of its own."""
+    expander) and Mode 2 (the enzyme page, no expander). No framing of its own. `auto_substrate`
+    controls whether the substrate-scope fan-out auto-fires (Mode 2, single branch) or waits for a
+    button click (Mode 1, many branches rendered at once)."""
     key = f"blast::{b['rhea_id']}"
     ui_jobs.start_job(key, b["seed_accession"],
                       lambda h, s=b["seed_accession"]: workers.blast_branch_worker(h, s))
@@ -346,7 +354,7 @@ def render_seed_family(b):
         st.caption("Swiss-Prot BLAST in progress…")
     if hits and not err:
         _render_family_section(b, hits)
-        _render_substrate_scope(b, hits)   # NEW — independent of the coherence gate
+        _render_substrate_scope(b, hits, auto=auto_substrate)   # independent of the coherence gate
 
 
 def _render_branch(b):
