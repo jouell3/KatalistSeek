@@ -238,6 +238,29 @@ def _render_volume_section(b, msa, fam):
         _render_summary_popover(b, rows)
 
 
+def render_seed_family(b):
+    """Start/read the seed's Swiss-Prot BLAST and render its hits + the family analysis (gate ->
+    conservation popover -> descriptor table -> interpretation). Shared by Mode 1 (inside a reaction
+    expander) and Mode 2 (the enzyme page, no expander). No framing of its own."""
+    key = f"blast::{b['rhea_id']}"
+    ui_jobs.start_job(key, b["seed_accession"],
+                      lambda h, s=b["seed_accession"]: workers.blast_branch_worker(h, s))
+    job = ui_jobs.get_job(key) or {}
+    res = job.get("result") or {}
+    hits = res.get("hits") or []
+    # A BLAST-level failure lands in res["err"]; an ESCAPED exception is caught by the ui_jobs runner
+    # and lands in job["error"] with status "error". Surface BOTH so a failure never reads as "0".
+    err = res.get("err") or (job.get("error") if job.get("status") == "error" else None)
+    if hits:
+        _hits_table(hits)
+    if err:
+        st.warning(err)
+    if job.get("status") == "running":
+        st.caption("Swiss-Prot BLAST in progress…")
+    if hits and not err:
+        _render_family_section(b, hits)
+
+
 def _render_branch(b):
     name = b.get("protein_name") or "(unnamed)"
     ec = b.get("ec") or "—"
@@ -252,9 +275,6 @@ def _render_branch(b):
     job = ui_jobs.get_job(key) or {}
     res = job.get("result") or {}
     hits = res.get("hits") or []
-    # A BLAST-level failure lands in res["err"]; an ESCAPED exception (e.g. seq_from_accession /
-    # submit_blast network error) is caught by the ui_jobs runner and lands in job["error"] with
-    # status "error". Surface BOTH so a failed branch never silently reads as "0 homologues".
     err = res.get("err") or (job.get("error") if job.get("status") == "error" else None)
     if job.get("status") == "running":
         head = "⏳ searching…"
@@ -263,14 +283,7 @@ def _render_branch(b):
     else:
         head = f"{len(hits)} homologue(s)"
     with st.expander(f"{name} · EC {ec} · {label} · {head}"):
-        if hits:
-            _hits_table(hits)
-        if err:
-            st.warning(err)
-        if job.get("status") == "running":
-            st.caption("Swiss-Prot BLAST in progress…")
-        if hits and not err:
-            _render_family_section(b, hits)
+        render_seed_family(b)
 
 
 def render():
