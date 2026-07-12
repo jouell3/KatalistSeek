@@ -146,7 +146,49 @@ def _product_reaction_row(pr, card, target_smiles):
         st.markdown(f"<span style='color:gray;font-size:0.85em'>enzymes: {links}</span>", unsafe_allow_html=True)
     if pr.get("note"):
         st.caption(pr["note"])
-    # Phase-2 opinion + Phase-3 pocket buttons are added in Tasks 7 and 8.
+    sub = pr.get("substrate_smiles")
+    if not sub:
+        st.caption("native substrate not resolvable — no model opinion available")
+        return
+    analog = card["analog_smiles"]; rhea = pr.get("rhea_id")
+    okey = f"discovery_opinion::{analog}::{rhea}"
+    ckey = f"discovery_opinion_cloud::{analog}::{rhea}"
+    ojob = ui_jobs.get_job(okey)
+    backend = "ollama" if st.session_state.get("backend", "local") == "local" else "anthropic"
+    if ojob is None:
+        if st.button("Get the model's opinion", key=f"op_{okey}"):
+            ui_jobs.start_job(okey, rhea, lambda h, s=sub, a=analog, t=target_smiles, b=backend:
+                              workers.discovery_reaction_opinion_worker(h, s, a, t, b))
+            st.rerun()
+    else:
+        _render_opinion(ojob.get("result") or {}, ojob.get("status"), pr, "primary")
+        primary = ojob.get("result") or {}
+        if primary.get("ok") and primary.get("backend") != "anthropic":
+            cjob = ui_jobs.get_job(ckey)
+            if cjob is None:
+                if st.button("Second opinion (cloud)", key=f"so_{ckey}"):
+                    ui_jobs.start_job(ckey, rhea, lambda h, s=sub, a=analog, t=target_smiles:
+                                      workers.discovery_second_opinion_worker(h, s, a, t))
+                    st.rerun()
+            else:
+                _render_opinion(cjob.get("result") or {}, cjob.get("status"), pr, "cloud")
+
+
+def _render_opinion(res, status, pr, which):
+    if status == "running":
+        st.caption("model reasoning…"); return
+    if not res:
+        return
+    if not res.get("ok"):
+        st.caption(res.get("message", "opinion unavailable")); return
+    who = ("cloud" if which == "cloud" or res.get("backend") == "anthropic" else "local") + " model"
+    verdict = res.get("compatible")
+    agrees = verdict == pr.get("signal_verdict")
+    color = "green" if agrees else "orange"
+    tag = "agrees with the deterministic gate" if agrees else "disagrees with the deterministic gate"
+    st.markdown(f"**:{color}[{who}: {verdict} — {tag}]** (confidence {res.get('confidence')})")
+    if res.get("rationale"):
+        st.markdown(f"_{res['rationale']}_")
 
 
 def _section2_card(card):

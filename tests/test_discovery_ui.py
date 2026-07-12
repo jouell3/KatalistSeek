@@ -69,3 +69,33 @@ def test_positive_control_badge():
     assert positive_control_badge({"fits": True, "rationale": "x"})[0].startswith("native substrate fits")
     assert "not solid" in positive_control_badge({"fits": False, "rationale": "x"})[0]
     assert positive_control_badge(None)[0] == ""
+
+
+def test_product_row_shows_opinion_button_and_renders_result():
+    # seed a completed opinion job so the result renders on the same run
+    def script():
+        import types
+        import streamlit as st
+        from katalistseek import ui_jobs
+        st.session_state["dossier_raw"] = {"smiles": types.SimpleNamespace(value="Oc1ccc(cc1)C1CC(=O)c2c(O)cc(O)cc2O1")}
+        card = st.session_state["_card"]
+        sid = ui_jobs.session_id()
+        ui_jobs._JOBS[(sid, "discovery_survey")] = {"status": "done", "target": "t",
+            "result": {"target": "t", "section1": [card], "section2": [], "refused": False, "message": "x"},
+            "progress": {"done": 1, "total": 1}, "error": None}
+        rhea = card["product_reactions"][0]["rhea_id"]
+        key = f"discovery_opinion::{card['analog_smiles']}::{rhea}"
+        ui_jobs._JOBS[(sid, key)] = {"status": "done", "target": "t", "progress": {"done": 1, "total": 1},
+            "error": None, "result": {"ok": True, "backend": "ollama", "model": "qwen",
+            "compatible": "incompatible", "confidence": "high", "rationale": "feature on the reaction centre",
+            "reasoning": ""}}
+        from katalistseek.views import discovery
+        discovery.render()
+    from tests.test_discovery_ui import _survey_card  # local helper
+    at = AppTest.from_function(script)
+    at.session_state["_card"] = _survey_card()
+    at = at.run()
+    assert not at.exception
+    text = " ".join(el.value for el in at.markdown)
+    assert "incompatible" in text and "reaction centre" in text
+    assert any("second opinion" in str(b.label).lower() for b in at.button)   # local primary -> cloud offered
