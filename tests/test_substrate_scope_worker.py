@@ -55,15 +55,3 @@ def test_substrate_worker_top_level_failure_into_result(monkeypatch):
     h = _Handle()
     workers.substrate_scope_worker(h, [{"accession": "SEED"}], "SEED")
     assert h.result["rows"] == [] and "seed fetch down" in h.result["err"]
-
-
-def test_literature_worker_ok_and_failure(monkeypatch):
-    monkeypatch.setattr(uniprot, "literature_refs",
-                        lambda acc, **k: [{"pmid": "1", "title": "t", "journal": "j", "year": "2020"}])
-    h = _Handle(); workers.literature_worker(h, "P0")
-    assert h.result["refs"][0]["pmid"] == "1" and h.result["err"] is None
-
-    def boom(acc, **k): raise RuntimeError("lit down")
-    monkeypatch.setattr(uniprot, "literature_refs", boom)
-    h2 = _Handle(); workers.literature_worker(h2, "P0")
-    assert h2.result["refs"] == [] and "lit down" in h2.result["err"]

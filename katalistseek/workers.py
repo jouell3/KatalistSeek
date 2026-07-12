@@ -320,13 +320,3 @@ def substrate_scope_worker(handle, members: list[dict], seed_accession: str) -> 
     except Exception as e:
         handle.set_result({"rows": [], "seed_rhea": [], "skipped": [], "err": str(e)})
         handle.set_progress(1, 1)
-
-
-def literature_worker(handle, accession: str) -> None:
-    """Curated literature for one accession (worker-failure contract)."""
-    try:
-        handle.set_result({"refs": uniprot.literature_refs(accession), "err": None})
-        handle.set_progress(1, 1)
-    except Exception as e:
-        handle.set_result({"refs": [], "err": str(e)})
-        handle.set_progress(1, 1)

@@ -260,40 +260,12 @@ def _substrate_rows_table(rows):
     st.dataframe(table, hide_index=True, use_container_width=True)
 
 
-def _render_ortholog_literature(r):
-    acc = r["accession"]
-    with st.expander(f"Literature · {r.get('organism') or acc} ({acc})"):
-        key = f"lit::{acc}"
-        job = ui_jobs.get_job(key)
-        if job is None:
-            if st.button("Fetch literature", key=f"lit_btn_{acc}"):
-                ui_jobs.start_job(key, acc, lambda h, a=acc: workers.literature_worker(h, a))
-                st.rerun()
-            return
-        if job.get("status") == "running":
-            with st.spinner("Fetching curated references…"):
-                time.sleep(1.0)
-            st.rerun()
-            return
-        res = job.get("result") or {}
-        if res.get("err"):
-            st.warning(res["err"]); return
-        refs = res.get("refs") or []
-        if not refs:
-            st.caption("No curated literature references for this entry."); return
-        for ref in refs:
-            pmid = ref.get("pmid")
-            title = ref.get("title") or "(untitled)"
-            meta = " ".join(str(x) for x in (ref.get("journal"), ref.get("year")) if x)
-            st.markdown(f"- [{title}](https://europepmc.org/abstract/MED/{pmid}) — {meta} · PMID {pmid}")
-
-
 def _render_substrate_scope(b, hits, *, auto=False):
     """Grounded 'substrate scope across the family': each homologue's own annotated reaction with a
-    drift-vs-seed flag, + on-demand curated literature. Shown whenever hits exist — NOT gated on
-    pocket-family coherence. Shared by both modes via render_seed_family. The section header is
-    always rendered; the ~16-call UniProt fan-out itself is deferred behind a button unless `auto`
-    (Mode 2, single branch) or the job already exists (already started once)."""
+    drift-vs-seed flag. Shown whenever hits exist — NOT gated on pocket-family coherence. Shared by
+    both modes via render_seed_family. The section header is always rendered; the ~16-call UniProt
+    fan-out itself is deferred behind a button unless `auto` (Mode 2, single branch) or the job
+    already exists (already started once)."""
     if not hits:
         return
     seed, rhea = b["seed_accession"], b["rhea_id"]
@@ -326,9 +298,6 @@ def _render_substrate_scope(b, hits, *, auto=False):
     _substrate_rows_table(rows)
     if res.get("skipped"):
         st.caption(f"{len(res['skipped'])} homologue(s) skipped (annotation fetch failed).")
-    st.caption("Curated literature per homologue:")
-    for r in rows:
-        _render_ortholog_literature(r)
 
 
 def render_seed_family(b, *, auto_substrate=False):
