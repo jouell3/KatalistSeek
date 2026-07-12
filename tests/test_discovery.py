@@ -933,3 +933,54 @@ def test_assess_pocket_fit_one_accepts_serialized_reaction(monkeypatch):
 
     out = D.assess_pocket_fit_one("c1ccccc1", "CCN", serialized, llm=_LLM(), index={})
     assert out["ok"] is True
+
+
+class _PrecLLM:
+    backend = "ollama"; model = "q"
+    def __init__(self, s_prime, rationale="places the extra OH away from the reaction site"):
+        self._sp = s_prime; self._rat = rationale; self.calls = 0
+    def respond(self, system, messages, tools, **k):
+        self.calls += 1
+        return {"content": [{"type": "tool_use",
+                             "input": {"reasoning": "r", "s_prime": self._sp, "rationale": self._rat}}]}
+
+
+def _natural(coconut_id="CNP0001", name="ethanol", organisms=("Saccharomyces cerevisiae",)):
+    def _g(smi, client=None):
+        return {"natural": True, "label": "natural", "coconut_id": coconut_id, "name": name,
+                "organisms": list(organisms), "provenance": None}
+    return _g
+
+
+def test_derive_precursor_natural_and_consistent(monkeypatch):
+    # S=CCO -> A=CC is "removes 1 O"; model's S'=CCCO -> T=CCC is also "removes 1 O" -> consistent.
+    out = D.derive_and_ground_precursor("CCO", "CC", "CCC", llm=_PrecLLM("CCCO"), grounder=_natural())
+    assert out["ok"] is True
+    assert out["consistent"] is True
+    assert out["existence"]["natural"] is True and out["existence"]["coconut_id"] == "CNP0001"
+    assert out["s_prime"] == "CCCO"          # canonical
+
+
+def test_derive_precursor_inconsistent_still_ok(monkeypatch):
+    # model's S'=CCCC -> T=CCC is "removes 1 C" != "removes 1 O" -> consistent False, still ok.
+    out = D.derive_and_ground_precursor("CCO", "CC", "CCC", llm=_PrecLLM("CCCC"), grounder=_natural())
+    assert out["ok"] is True and out["consistent"] is False
+
+
+def test_derive_precursor_not_natural(monkeypatch):
+    ground = lambda smi, client=None: {"natural": False, "label": "not-natural", "provenance": None}
+    out = D.derive_and_ground_precursor("CCO", "CC", "CCC", llm=_PrecLLM("CCCO"), grounder=ground)
+    assert out["ok"] is True and out["existence"]["natural"] is False
+
+
+def test_derive_precursor_coconut_error_is_honest(monkeypatch):
+    ground = lambda smi, client=None: {"error": "COCONUT unavailable: boom"}
+    out = D.derive_and_ground_precursor("CCO", "CC", "CCC", llm=_PrecLLM("CCCO"), grounder=ground)
+    assert out["ok"] is False and "unavailable" in out["message"]
+
+
+def test_derive_precursor_unparseable_smiles_fails_honestly(monkeypatch):
+    llm = _PrecLLM("not-a-smiles!!!")
+    out = D.derive_and_ground_precursor("CCO", "CC", "CCC", llm=llm, grounder=_natural())
+    assert out["ok"] is False and "couldn't propose" in out["message"]
+    assert llm.calls == 4                    # retried _PRECURSOR_MAX_ATTEMPTS times
