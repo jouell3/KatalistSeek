@@ -4,7 +4,7 @@ handle so the UI can poll and render progressively."""
 from __future__ import annotations
 import dataclasses
 import time
-from .clients import blast, clustalo, uniprot
+from .clients import blast, clustalo, uniprot, europepmc
 from .core.analogues import fetch_analogues, classify_analogues
 from .core.discovery import reaction_compatibility, survey_analogs, assess_pocket_fit_one
 from .core.pocket import resolve_representative_pockets, resolve_pocket
@@ -319,4 +319,16 @@ def substrate_scope_worker(handle, members: list[dict], seed_accession: str) -> 
         handle.set_progress(1, 1)
     except Exception as e:
         handle.set_result({"rows": [], "seed_rhea": [], "skipped": [], "err": str(e)})
+        handle.set_progress(1, 1)
+
+
+def literature_search_worker(handle, term, *, narrow: str = "", patents: bool = False,
+                             cursor: str = "*") -> None:
+    """Europe PMC literature/patent search (worker-failure contract: failure -> result['err'])."""
+    try:
+        payload = europepmc.search(term, narrow=narrow, patents=patents, cursor=cursor)
+        handle.set_result({"payload": payload, "err": None})
+        handle.set_progress(1, 1)
+    except Exception as e:
+        handle.set_result({"payload": None, "err": str(e)})
         handle.set_progress(1, 1)
