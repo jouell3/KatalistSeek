@@ -67,3 +67,23 @@ def test_per_call_timeout_survives_the_shared_client(tmp_path):
     http.enable_http_cache(tmp_path, upstream=httpx.MockTransport(handler))
     http.post_json("https://example.org/slow", {"a": 1}, timeout=120.0)
     assert seen["timeout"]["read"] == 120.0             # per-call bound, not the shared default
+
+
+def test_enable_is_idempotent_and_keeps_live_client(tmp_path):
+    # app.py calls enable_http_cache() on EVERY Streamlit rerun. Rebuilding the shared client each
+    # time would close it out from under an in-flight background worker (MSA/BLAST poll spanning many
+    # reruns) -> "Cannot send a request, as the client has been closed." A repeat enable for the same
+    # dir must keep the SAME live client.
+    http.enable_http_cache(tmp_path)
+    c1 = http._CACHE_CLIENT
+    http.enable_http_cache(tmp_path)          # simulate a later Streamlit rerun
+    assert http._CACHE_CLIENT is c1           # not closed + rebuilt
+    assert not c1.is_closed                    # still usable by a mid-job worker
+
+
+def test_enable_rebuilds_when_cache_dir_changes(tmp_path):
+    http.enable_http_cache(tmp_path / "a")
+    c1 = http._CACHE_CLIENT
+    http.enable_http_cache(tmp_path / "b")    # different dir -> legitimately rebuild
+    assert http._CACHE_CLIENT is not c1
+    assert c1.is_closed                        # old client cleaned up

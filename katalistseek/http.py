@@ -19,11 +19,20 @@ _SHARED_TIMEOUT = 600.0
 
 def enable_http_cache(cache_dir=DEFAULT_CACHE_DIR, *, upstream=None) -> None:
     """Turn on the persistent HTTP cache: subsequent client=None fetches route through a shared
-    cached client. The app calls this once at startup. `upstream` is for tests (a MockTransport)."""
+    cached client. `upstream` is for tests (a MockTransport).
+
+    IDEMPOTENT: the app calls this from app.py, which Streamlit re-executes on EVERY rerun. Rebuilding
+    (close + new) the shared client each time would close it out from under an in-flight background
+    worker mid-request (e.g. a Clustal Omega MSA / BLAST poll that spans many reruns) -> "Cannot send
+    a request, as the client has been closed." So when already enabled for the same dir, keep the
+    live client. Tests pass `upstream` and always rebuild (they disable_http_cache between)."""
     global _CACHE_CLIENT, _CACHE_DIR
+    cache_dir = Path(cache_dir)
+    if _CACHE_CLIENT is not None and _CACHE_DIR == cache_dir and upstream is None:
+        return   # already enabled for this dir -> keep the live client (background workers use it)
     if _CACHE_CLIENT is not None:
         _CACHE_CLIENT.close()
-    _CACHE_DIR = Path(cache_dir)
+    _CACHE_DIR = cache_dir
     _CACHE_CLIENT = httpx.Client(transport=CachingTransport(_CACHE_DIR, upstream=upstream),
                                  timeout=_SHARED_TIMEOUT, follow_redirects=True)
 
