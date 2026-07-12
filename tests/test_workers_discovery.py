@@ -56,3 +56,22 @@ def test_pocket_fit_worker_wraps_engine(monkeypatch):
     h = _Handle()
     W.discovery_pocket_fit_worker(h, "c1ccccc1", "CCN", {"rhea_id": "RHEA:1"}, "ollama")
     assert h.result["ok"] is True and h.result["feasible"] == "plausible"
+
+
+def test_precursor_worker_serializes_result(monkeypatch):
+    monkeypatch.setattr(W, "make_llm", lambda backend=None: type("L", (), {"backend": "ollama", "model": "q"})())
+    monkeypatch.setattr(W, "derive_and_ground_precursor",
+                        lambda s, a, t, llm=None: {"ok": True, "s_prime": "CCCO", "rationale": "r",
+                                                   "consistent": True,
+                                                   "existence": {"natural": True, "coconut_id": "CNP1"},
+                                                   "model": "q"})
+    h = _Handle()
+    W.discovery_precursor_worker(h, "CCO", "CC", "CCC", "ollama")
+    assert h.result["ok"] is True and h.result["existence"]["coconut_id"] == "CNP1"
+
+
+def test_precursor_worker_failure_is_friendly(monkeypatch):
+    monkeypatch.setattr(W, "make_llm", lambda backend=None: (_ for _ in ()).throw(RuntimeError("boom")))
+    h = _Handle()
+    W.discovery_precursor_worker(h, "CCO", "CC", "CCC", "ollama")
+    assert h.result["ok"] is False and "unavailable" in h.result["message"]
