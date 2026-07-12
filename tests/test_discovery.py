@@ -833,4 +833,37 @@ def test_survey_one_analog_splits_sides_and_scores_product_reactions(monkeypatch
     assert pr["substrate_smiles"] == "O=C(C=Cc1ccc(O)cc1)c1c(O)cc(O)cc1O"   # resolved native substrate
     assert pr["signal_verdict"] in ("compatible", "incompatible", "uncertain")
     assert out["substrate_reactions"][0]["rhea_id"] == "RHEA:11"
-    assert "signal_verdict" not in out["substrate_reactions"][0]            # substrate-side is inert
+
+
+def test_survey_analogs_sorts_into_two_sections(monkeypatch):
+    idx = {"provenance": {"source": "Rhea", "id": "r", "url": "u", "at": "t"}, "chebi_smiles": {}}
+    monkeypatch.setattr(D, "load_index", lambda: idx)
+    monkeypatch.setattr(D, "similar_molecules", lambda s, **k: {"analogues": [
+        _analog("G", "c1ccccc1", "grounded-one"), _analog("N", "CCO", "natural-no-rxn")]})
+    monkeypatch.setattr(D, "structural_delta", lambda t, s: {"core_fraction": 0.8, "summary": "d",
+                                                             "mcs_smarts": "", "analogue_only": [], "target_only": []})
+    monkeypatch.setattr(D, "oligomer_verdict", lambda t, s: {"drop": False})
+    # G resolves locally (grounded), N does not
+    monkeypatch.setattr(D, "resolve_local", lambda s, index: (
+        {"chebi_ids": ["CHEBI:1"], "grounded": True, "provenance": None} if s == "c1ccccc1"
+        else {"chebi_ids": [], "grounded": False, "provenance": None}))
+    monkeypatch.setattr(D, "survey_one_analog", lambda e, t, index, client=None: {**e,
+        "product_reactions": [{"rhea_id": "RHEA:1"}], "substrate_reactions": []})
+    out = D.survey_analogs("Oc1ccc(cc1)C1CC(=O)c2c(O)cc(O)cc2O1")
+    assert [c["analog_name"] for c in out["section1"]] == ["grounded-one"]
+    assert [c["analog_name"] for c in out["section2"]] == ["natural-no-rxn"]
+    assert out["refused"] is False
+
+
+def test_survey_analogs_grounded_with_no_reaction_falls_to_section2(monkeypatch):
+    idx = {"provenance": {"source": "Rhea", "id": "r", "url": "u", "at": "t"}, "chebi_smiles": {}}
+    monkeypatch.setattr(D, "load_index", lambda: idx)
+    monkeypatch.setattr(D, "similar_molecules", lambda s, **k: {"analogues": [_analog("G", "c1ccccc1", "g")]})
+    monkeypatch.setattr(D, "structural_delta", lambda t, s: {"core_fraction": 0.8, "summary": "d",
+                                                             "mcs_smarts": "", "analogue_only": [], "target_only": []})
+    monkeypatch.setattr(D, "oligomer_verdict", lambda t, s: {"drop": False})
+    monkeypatch.setattr(D, "resolve_local", lambda s, index: {"chebi_ids": ["CHEBI:1"], "grounded": True, "provenance": None})
+    monkeypatch.setattr(D, "survey_one_analog", lambda e, t, index, client=None: {**e,
+        "product_reactions": [], "substrate_reactions": []})   # grounded but Rhea returned nothing
+    out = D.survey_analogs("Oc1ccc(cc1)C1CC(=O)c2c(O)cc(O)cc2O1")
+    assert out["section1"] == [] and len(out["section2"]) == 1

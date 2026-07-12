@@ -75,6 +75,46 @@ def survey_one_analog(entry, target_smiles, *, index, client=None) -> dict:
     return {**entry, "product_reactions": product_reactions, "substrate_reactions": substrate_reactions}
 
 
+def survey_analogs(target_smiles, *, client=None, max_analogues=None, index=None) -> dict:
+    """FETCH (free, no LLM): survey EVERY analog. Instant local split (grounded vs not), then for
+    each grounded analog retrieve its Rhea reactions (survey_one_analog). Section 1 = grounded analogs
+    that have >=1 reaction; Section 2 = everyone else (grounded-but-no-reaction, or natural-but-not-a-
+    Rhea-participant) — display-only. Drop-nothing. Refused only when both sections are empty."""
+    sim = similar_molecules(target_smiles, max_analogues=max_analogues, client=client)
+    if "error" in sim:
+        return sim
+    if index is None:
+        index = load_index() or {}
+    section1, section2 = [], []
+    for a in sim.get("analogues", []):
+        try:
+            delta = structural_delta(target_smiles, a["smiles"])
+        except Exception:
+            continue                                    # unparseable analog — skip, never guess
+        res = resolve_local(a["smiles"], index)
+        entry = {"analog": a["analogue"], "analog_smiles": a["smiles"], "analog_name": a.get("name"),
+                 "core_fraction": delta["core_fraction"], "delta": delta,
+                 "oligomer": oligomer_verdict(target_smiles, a["smiles"]),
+                 "grounded": res["grounded"], "chebi_ids": res["chebi_ids"]}
+        if not res["grounded"]:
+            section2.append(entry); continue
+        try:
+            surveyed = survey_one_analog(entry, target_smiles, index=index, client=client)
+        except Exception:
+            section2.append(entry); continue            # transient Rhea failure -> show as no-reaction
+        if surveyed["product_reactions"] or surveyed["substrate_reactions"]:
+            section1.append(surveyed)
+        else:
+            section2.append(entry)
+    section1.sort(key=lambda c: c["core_fraction"], reverse=True)
+    section2.sort(key=lambda c: c["core_fraction"], reverse=True)
+    refused = not section1 and not section2
+    msg = (_REFUSAL.format(tau=0.5) if refused
+           else f"{len(section1)} analog(s) with Rhea reactions; {len(section2)} natural without a documented reaction.")
+    return {"target": target_smiles, "section1": section1, "section2": section2,
+            "refused": refused, "message": msg}
+
+
 def discover_routes(target_smiles, *, client=None, max_analogues=None, tau=0.5, index=None) -> dict:
     """FETCH: list ALL COCONUT analogs instantly (structural_delta + oligomer_verdict +
     local resolve_local — no per-analog network), auto-process the grounded, non-oligomer
