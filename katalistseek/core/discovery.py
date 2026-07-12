@@ -354,7 +354,12 @@ def derive_and_ground_precursor(substrate_smiles, analog_smiles, target_smiles, 
         existence = ground(s_prime, client=client)
         if "error" in existence:
             return {"ok": False, "message": f"existence check unavailable ({existence['error'][:120]})"}
-        consistent = net_atom_change(substrate_smiles, analog_smiles) == net_atom_change(s_prime, target_smiles)
+        # Guard: S'->T must be the SAME net atom change as the documented S->A. net_atom_change
+        # returns the sentinel "structure unparseable" when a side won't parse — two unparseable
+        # sides would compare EQUAL and falsely read "consistent", overstating confidence, so treat
+        # any unparseable side as not-consistent (never overclaim; this feature exists to be honest).
+        nac_ref = net_atom_change(substrate_smiles, analog_smiles)
+        consistent = nac_ref == net_atom_change(s_prime, target_smiles) and "unparseable" not in nac_ref
         return {"ok": True, "s_prime": s_prime, "rationale": inp["rationale"],
                 "consistent": consistent, "existence": existence, "model": getattr(llm, "model", None)}
     return {"ok": False, "message": "couldn't propose a required precursor"}

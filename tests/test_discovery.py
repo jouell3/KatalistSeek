@@ -984,3 +984,12 @@ def test_derive_precursor_unparseable_smiles_fails_honestly(monkeypatch):
     out = D.derive_and_ground_precursor("CCO", "CC", "CCC", llm=llm, grounder=_natural())
     assert out["ok"] is False and "couldn't propose" in out["message"]
     assert llm.calls == 4                    # retried _PRECURSOR_MAX_ATTEMPTS times
+
+
+def test_derive_precursor_unparseable_side_is_not_consistent(monkeypatch):
+    # Final-review hardening: if the reference reaction's structures don't parse, net_atom_change
+    # returns "structure unparseable" on both sides -> they'd compare EQUAL; the guard must NOT
+    # report consistent=True (never overstate confidence). S' is RDKit-validated so use a bad analog.
+    out = D.derive_and_ground_precursor("bad-smiles!!", "also-bad!!", "CCC",
+                                        llm=_PrecLLM("CCCO"), grounder=_natural())
+    assert out["ok"] is True and out["consistent"] is False
