@@ -177,7 +177,7 @@ def _render_summary_popover(b, rows):
                         ui_jobs.start_job(ckey, "cloud",
                             lambda h, tr=table_rows, cx=context: workers.pocket_summary_second_opinion_worker(h, tr, cx))
                 elif cjob.get("status") == "running":
-                    st.caption("⏳ Cloud second opinion… reopen shortly.")
+                    st.caption("⏳ Cloud second opinion… reopen this popover in a moment.")
                 else:
                     _render_one_interpretation(cjob.get("result") or {})
         st.caption("⚠️ Model reading of the measured numbers — a starting point, not a result. "
