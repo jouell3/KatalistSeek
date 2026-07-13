@@ -38,38 +38,39 @@ def native_substrate_smiles(rhea_id: str, *, client=None) -> list[dict]:
     out = []
     for c in organic:
         smi = chebi.chebi_smiles(c, client=client)
-        if smi:
+        if smi and "*" not in smi:      # concrete only — skip generic ChEBI classes (wildcard SMILES)
             out.append({"chebi": c, "smiles": smi})
     return out
 
 
-def _first_reaction(acc: str) -> dict | None:
-    for r in uniprot.catalytic_reactions(acc):
-        if r.get("rhea_id"):
-            return r
-    return None
+def _resolve_substrate(seed_acc: str, hits, *, client=None):
+    """Find the first (source, rhea_id, [natives]) that yields a CONCRETE substrate — seed's
+    reactions first, then homologues'. Skips reactions whose substrate is a generic ChEBI class
+    (e.g. DFR's leucoanthocyanidin reaction) in favour of one with a real molecule (flavan-4-ol)."""
+    accs = [(seed_acc, "seed")]
+    for h in hits:
+        acc = h["accession"]["value"] if isinstance(h["accession"], dict) else h["accession"].value
+        if acc != seed_acc:
+            accs.append((acc, f"homologue:{acc}"))
+    for acc, label in accs:
+        for r in uniprot.catalytic_reactions(acc):
+            if not r.get("rhea_id"):
+                continue
+            natives = native_substrate_smiles(r["rhea_id"], client=client)
+            if natives:                                     # concrete substrate resolved
+                return label, r["rhea_id"], natives
+    return None, None, []
 
 
 def candidate_substrates(seed_acc: str, hits, *, index, client=None, max_analogues: int = 25) -> dict:
-    """Enzyme -> native substrate -> COCONUT analogues -> Rhea cross-check. Substrate side only;
-    fallback walks the BLAST hits (their substrate side too). Grounded-first ranking."""
+    """Enzyme -> native substrate -> COCONUT analogues -> Rhea cross-check. Substrate side only,
+    concrete substrate preferred; fallback walks the BLAST hits. Grounded-first ranking."""
     result = {"native": [], "source": None, "rhea_id": None, "analogues": [], "err": None}
     try:
-        rxn, source = _first_reaction(seed_acc), "seed"
-        if not rxn:                                         # fallback: first homologue with a reaction
-            for h in hits:
-                acc = h["accession"]["value"] if isinstance(h["accession"], dict) else h["accession"].value
-                if acc == seed_acc:
-                    continue
-                rxn = _first_reaction(acc)
-                if rxn:
-                    source = f"homologue:{acc}"
-                    break
-        if not rxn:
-            return result                                   # honest: no reaction anywhere
-        result["source"], result["rhea_id"] = source, rxn["rhea_id"]
-        natives = native_substrate_smiles(rxn["rhea_id"], client=client)
-        result["native"] = natives
+        source, rhea_id, natives = _resolve_substrate(seed_acc, hits, client=client)
+        if not source:
+            return result                                   # honest: no concrete substrate anywhere
+        result["source"], result["rhea_id"], result["native"] = source, rhea_id, natives
         analogues = []
         for nat in natives:
             sim = coconut.similar_molecules(nat["smiles"], max_analogues=max_analogues, client=client)

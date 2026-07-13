@@ -58,7 +58,17 @@ def render():
     analogues = payload.get("analogues") or []
     if not analogues:
         st.caption("No similar natural products found in COCONUT for this substrate."); return
-    st.markdown(f"**{len(analogues)} candidate analogue substrate(s)** — grounded-first:")
-    for a in analogues:
-        with st.container(border=True):
-            _candidate_card(a)
+    grounded = [a for a in analogues if a.get("rhea_grounded")]
+    ungrounded = [a for a in analogues if not a.get("rhea_grounded")]
+    # Two sections, mirroring the Mode 1 discovery buckets.
+    if grounded:
+        st.markdown(f"### Analogue substrates with a Rhea reference ({len(grounded)})")
+        for a in grounded:
+            with st.container(border=True):
+                _candidate_card(a)
+    if ungrounded:
+        st.markdown(f"### No enzymatic reaction found for these analogue molecules ({len(ungrounded)})")
+        st.caption("Not documented in Rhea — but they are natural products, worth a look.")
+        for a in ungrounded:
+            with st.container(border=True):
+                _candidate_card(a)

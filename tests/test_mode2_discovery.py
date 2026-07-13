@@ -60,3 +60,23 @@ def test_candidate_substrates_no_reaction_anywhere(monkeypatch):
     monkeypatch.setattr(uniprot, "catalytic_reactions", _reactions({}))
     out = m2.candidate_substrates("P1", [{"accession": {"value": "H2"}}], index=None)
     assert out["analogues"] == [] and out["source"] is None
+
+
+def test_native_substrate_skips_wildcard_generic_class(monkeypatch):
+    # A generic ChEBI class resolves to a wildcard SMILES (e.g. leucoanthocyanidin) — not searchable.
+    monkeypatch.setattr(rhea, "substrate_side_chebis", lambda rid, **k: ["CHEBI:generic", "CHEBI:concrete"])
+    monkeypatch.setattr(chebi, "chebi_smiles",
+                        lambda cid, **k: {"CHEBI:generic": "*c1c(*)cccc1", "CHEBI:concrete": "CCO"}.get(cid))
+    out = m2.native_substrate_smiles("RHEA:x")
+    assert out == [{"chebi": "CHEBI:concrete", "smiles": "CCO"}]      # wildcard/generic dropped
+
+
+def test_candidate_substrates_prefers_concrete_reaction(monkeypatch):
+    # DFR-like: first reaction's substrate is a generic class (no concrete smiles), second is concrete.
+    monkeypatch.setattr(uniprot, "catalytic_reactions",
+                        _reactions({"P1": [{"rhea_id": "RHEA:generic"}, {"rhea_id": "RHEA:concrete"}]}))
+    monkeypatch.setattr(m2, "native_substrate_smiles",
+                        lambda rid, **k: [] if rid == "RHEA:generic" else [{"chebi": "CHEBI:9", "smiles": "CCO"}])
+    monkeypatch.setattr(coconut, "similar_molecules", lambda smi, **k: {"analogues": []})
+    out = m2.candidate_substrates("P1", [], index=None)
+    assert out["source"] == "seed" and out["rhea_id"] == "RHEA:concrete"   # skipped the generic reaction
