@@ -41,12 +41,13 @@ def _interpretation_target(rhea_id, session_target):
 
 
 def _fmt_window(slic, center_idx, conserved):
-    """One ±window slice as HTML: flanks muted, centre residue bold (green if conserved, red if not)."""
+    """One ±window slice as HTML: flanks muted + slightly smaller; centre residue bold, one size
+    bigger, isolated by a small gap on each side (green if conserved, red if not)."""
     c = "#1a7f37" if conserved else "#cf222e"
     left, ctr, right = slic[:center_idx], slic[center_idx:center_idx + 1], slic[center_idx + 1:]
-    return (f"<span style='color:#9aa0aa'>{html.escape(left)}</span>"
-            f"<b style='color:{c}'>{html.escape(ctr)}</b>"
-            f"<span style='color:#9aa0aa'>{html.escape(right)}</span>")
+    return (f"<span style='color:#9aa0aa;font-size:0.8em'>{html.escape(left)}</span>"
+            f"<b style='color:{c};font-size:1.2em;margin:0 4px'>{html.escape(ctr)}</b>"
+            f"<span style='color:#9aa0aa;font-size:0.8em'>{html.escape(right)}</span>")
 
 
 def _render_conservation_popover(msa):

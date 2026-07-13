@@ -803,3 +803,11 @@ def test_conservation_popover_escapes_organism_html():
     md = " ".join(m.value for m in at.markdown)
     assert "<script>x</script>" not in md          # raw tag must NOT appear
     assert "&lt;script&gt;x&lt;/script&gt;" in md   # escaped form appears instead
+
+
+def test_fmt_window_isolates_and_sizes_centre():
+    from katalistseek.views.homologues import _fmt_window
+    out = _fmt_window("ABCDE", 2, True)          # centre index 2 = 'C', conserved -> green
+    assert "font-size:1.2em" in out and "margin:0 4px" in out   # centre bigger + gap
+    assert "font-size:0.8em" in out                              # flanks smaller
+    assert "#1a7f37" in out                                      # still colored (conserved green)
