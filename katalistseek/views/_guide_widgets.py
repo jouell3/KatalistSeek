@@ -19,6 +19,12 @@ def page_help_expander(key: str) -> None:
         st.markdown(f"**What you get:** {p['info']}")
         st.markdown(f"**Sources:** {', '.join(p['sources'])}")
         st.markdown(f"**Where it reasons:** {p['reasoning']}")
+        if p.get("tiers"):
+            st.markdown("**Reaction tiers** — how each producing reaction is classified, most "
+                        "to least relevant to making the target (homologue expansion fans out "
+                        "over the top tiers by default):")
+            for label, color, meaning in p["tiers"]:
+                st.markdown(f"{pill(label, color)} &nbsp; {meaning}", unsafe_allow_html=True)
 
 
 def _one_rule_callout() -> None:
