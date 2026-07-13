@@ -93,6 +93,28 @@ def test_candidate_substrates_prefers_concrete_reaction(monkeypatch):
     assert out["source"] == "seed" and out["rhea_id"] == "RHEA:concrete"   # skipped the generic reaction
 
 
+def test_keeps_all_grounded_and_caps_ungrounded(monkeypatch):
+    # 30 ungrounded + 3 grounded fetched -> keep ALL 3 grounded + top max_analogues ungrounded.
+    monkeypatch.setattr(uniprot, "catalytic_reactions", _reactions({"P1": [{"rhea_id": "RHEA:1", "ec": "1"}]}))
+    monkeypatch.setattr(m2, "native_substrate_smiles", lambda rid, **k: [{"chebi": "CHEBI:1", "smiles": "CCO"}])
+    monkeypatch.setattr(rhea, "reaction_chebis", lambda rid, **k: ([], []))
+    monkeypatch.setattr(m2, "_delta", lambda a, b: {"mcs_smarts": "C", "core_fraction": 0.5})
+    def _c(cid):
+        return Claim(cid, "grounded", Provenance("COCONUT", cid, f"http://x/{cid}", now_iso()))
+    ungr = [{"analogue": _c(f"U{i}"), "smiles": f"U{i}", "name": f"U{i}", "organisms": []} for i in range(30)]
+    gr = [{"analogue": _c(f"G{i}"), "smiles": f"G{i}", "name": f"G{i}", "organisms": []} for i in range(3)]
+    monkeypatch.setattr(coconut, "similar_molecules", lambda smi, **k: {"analogues": gr + ungr})
+    grounded_smiles = {"G0", "G1", "G2"}
+    monkeypatch.setattr(rhea_index, "resolve_local",
+                        lambda smi, idx: {"chebi_ids": ["CHEBI:9"], "grounded": True} if smi in grounded_smiles
+                        else {"chebi_ids": [], "grounded": False})
+    monkeypatch.setattr(rhea, "rhea_reactions_for_chebis", lambda ids, **k: {"molecule_chebi": ids[0], "matches": []})
+    out = m2.candidate_substrates("P1", [], index={"blocks": {}}, max_analogues=24)
+    g = [a for a in out["analogues"] if a["rhea_grounded"]]
+    u = [a for a in out["analogues"] if not a["rhea_grounded"]]
+    assert len(g) == 3 and len(u) == 24                        # all grounded kept; structural capped at 24
+
+
 def test_candidate_substrates_ec_fallback_when_no_rhea_xref(monkeypatch):
     # CHI-like: own reaction has an EC but NO rhea_id; EC -> Rhea yields a concrete substrate.
     monkeypatch.setattr(uniprot, "catalytic_reactions",
