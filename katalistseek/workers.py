@@ -21,7 +21,16 @@ _BRANCH_DB = "uniprotkb_swissprot"
 
 
 def _rhea_index():
-    return rhea_index.load_index()
+    """The local Rhea/ChEBI index for grounding analogues. Self-heal: if the on-disk index is
+    missing (e.g. a fresh checkout — INDEX_PATH is per-checkout), BUILD it once rather than let
+    grounding silently fail (every analogue -> ungrounded). Falls back to None on build failure."""
+    idx = rhea_index.load_index()
+    if idx is None:
+        try:
+            idx = rhea_index.build_index()
+        except Exception:
+            idx = None
+    return idx
 
 
 def candidate_substrates_worker(handle, seed_acc, hits) -> None:
