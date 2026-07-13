@@ -2,7 +2,7 @@
 
 **A grounded, provenance-tagged, interrogable reasoning layer over fragmented enzyme/reaction databases.**
 
-KatalistSeek helps a synthetic biologist answer *"how do I make this molecule, and which enzyme could catalyse the step?"* — collapsing days of manual cross-referencing into minutes. It **retrieves and reasons; it does not predict.** The differentiator is not a new model: generators (RetroRules, RetroBioCat, Selenzyme) and predictors (ESP, SPEPP) already exist and are strong. KatalistSeek **consumes them as tools** and adds the missing layer: **mechanistic reasoning with citations, confidence grading, and honest refusal.**
+KatalistSeek has been developped to help biologists and biochemists answer two questions — *"how do I make this molecule, and which enzyme could catalyse the step?"* and *"what is the substrate scope of this enzyme?"* — collapsing days of manual cross-referencing into minutes. It **retrieves and reasons; it does not predict.** The differentiator is not a new model: generators (RetroRules, RetroBioCat, Selenzyme) and predictors (ESP, SPEPP) already exist and are strong. KatalistSeek **consumes them as tools** and adds the missing layer: **mechanistic reasoning with citations, confidence grading, and honest refusal.**
 
 Every biological claim it surfaces carries a **provenance handle** — the exact tool call and record that produced it — so a claim is only ever as strong as its source.
 
@@ -18,27 +18,49 @@ If retrieval fails, the correct behaviour is to say *"retrieval failed"* and sto
 
 ## What it does
 
-Two modes share one grounded reasoning core:
+Two modes share one grounded reasoning core — *same tool, only the input differs.*
 
-- **Mode 1 — "How do I make [target]?"** (shipped): resolve the molecule → check it's a natural product → find grounded producing reactions (Rhea) → recover candidate enzymes (EC + UniProt) → expand by homology (BLAST) → reason about pocket fit.
-- **Discovery — novel molecules not in any reaction DB** (shipped): bridge a novel target to a documented structural analog (COCONUT + Rhea membership, MCS-gated) → surrogate enzymes → two-stage reasoning (chemistry triage, then binding-pocket structural transfer) → cited, confidence-graded hypotheses. This is the moat: grounded *mechanistic* reasoning about whether an enzyme could accept a **non-native** substrate, exactly where promiscuity predictors go near-random.
+- **Mode 1 — "How do I make [target]?"** Resolve the molecule → check it's a natural product → find grounded producing reactions (Rhea) → recover candidate enzymes (EC + UniProt) → expand by homology (BLAST) → reason about pocket fit.
+- **Mode 2 — "What is the substrate scope of [enzyme]?"** Enter an enzyme (name, gene, EC, or accession) → grounded dossier → the *same* homologue-family analysis on its sequence → how the substrate varies across the family → the enzyme's literature → its 3D binding pocket → **discovery of candidate promiscuous substrates.**
 
-### The five pages
+Each mode also has a **Discovery** surface that breaks past what any single database records:
+
+- **Mode 1 Discovery — novel molecules not in any reaction DB:** bridge a novel target to a documented structural analog (COCONUT + Rhea membership, MCS-gated) → surrogate enzymes → two-stage reasoning (chemistry triage, then binding-pocket structural transfer) → cited, confidence-graded hypotheses.
+- **Mode 2 Discovery — candidate substrate analogues:** from the enzyme's native substrate, find structurally-similar natural products (COCONUT) → cross-check each against Rhea → those already documented as enzyme substrates (with their reactions **drawn** and the enzymes that run them named) are separated from purely structural look-alikes.
+
+This is the moat: grounded *mechanistic* reasoning about whether an enzyme could accept a **non-native** substrate, exactly where promiscuity predictors go near-random.
+
+### The pages
+
+**Mode 1 — from a molecule**
 
 | Page | What it gives you |
 |------|-------------------|
-| **Start here** | Orientation + how to read each page. |
 | **Mode 1 — grounded candidates** | Target → SMILES (PubChem) → natural-product gate (COCONUT) → grounded producing reactions (Rhea) → EC + UniProt enzyme candidates, each provenance-tagged; optional relevance ranking. |
-| **Homologue expansion (BLAST)** | One Swiss-Prot BLAST per relevant reaction. For a coherent ortholog family (≥6 members ≥50% identity), a shared Clustal-Omega alignment powers a **conservation popover** (see where orthologs diverge at the binding residues) and a **per-ortholog measured pocket-descriptor table** (fpocket volume/hydrophobicity/polarity/druggability, anchored at the same pocket across species). |
+| **Homologue expansion (BLAST)** | One Swiss-Prot BLAST per relevant reaction. For a coherent ortholog family (≥6 members ≥50% identity), a shared Clustal-Omega alignment powers a **conservation popover** (where orthologs diverge at the binding residues), a **per-ortholog measured pocket-descriptor table** (fpocket volume/hydrophobicity/polarity/druggability, anchored at the same pocket across species) with an on-demand plain-language reading, a **substrate-scope table** (each ortholog's own annotated reaction, flagged where it drifts from the seed), and a per-branch **literature search**. |
 | **Discovery — novel-molecule routes** | Novel target → analog bridge → grounded/possible/impossible buckets → per-analog reasoned enzyme hypotheses with directional Δ and measured pocket geometry. |
 | **Pocket / fit-discrimination** | AlphaFold pocket residues per EC, tier-labelled (grounded UniProt annotations → homology-transferred), with measured fpocket geometry. |
+
+**Mode 2 — from an enzyme**
+
+| Page | What it gives you |
+|------|-------------------|
+| **Enzyme scope** | Search a UniProt/Swiss-Prot enzyme → grounded candidate picker (never an exact-match guess) → dossier (identity, organism, EC, its own catalysed reactions) → the **same family analysis as Mode 1** on its sequence (BLAST → conservation → pocket descriptors → substrate scope across the family) → a full **Europe PMC literature + patent search** for the enzyme. |
+| **Pocket viewer** | The enzyme's binding pocket rendered in **3D** on its AlphaFold fold (grounded residues), plus on-demand 3D pockets for its top homologues — the ortholog pocket-differential you can actually look at. |
+| **Mode 2 Discovery** | Enzyme → native substrate (from its reaction or, if its own record has no Rhea cross-reference, via its EC → Rhea) → **candidate substrate analogues** (COCONUT), split into *documented in Rhea* (reactions drawn, performing enzymes named) and *structural-only* — cited hypotheses, no model in the loop. |
 
 ### Honesty is a feature
 
 - Every output is labelled **grounded** / **inferred-by-homology** / **unknown**.
-- Substrate-scope claims are **cited hypotheses**, never facts. Any thermodynamic/FBA number is a *ceiling*, not a prediction.
+- Substrate-scope and analogue claims are **cited hypotheses**, never facts. Any thermodynamic/FBA number is a *ceiling*, not a prediction.
 - Predictor scores are treated as **weak, clearly-labelled signals** — they train on skewed data (negatives are rarely published) and are least reliable on truly novel enzymes/substrates, exactly the regime KatalistSeek targets. Structure-first pocket reasoning is the independent evidence.
-- **Refusal is reasoned, never bare.** A xenobiotic with no biosynthetic precursor gets an explained *"not natural → no route"*, not a fabricated answer.
+- **Refusal is reasoned, never bare.** A xenobiotic with no biosynthetic precursor gets an explained *"not natural → no route"*, not a fabricated answer; an enzyme with no derivable substrate is told so plainly.
+
+---
+
+## Fast by default: the response cache
+
+Immutable external lookups (PubChem, COCONUT, Rhea, UniProt, AlphaFold, ChEBI, Europe PMC) are cached to disk the first time they're fetched, so **re-running the same molecule or enzyme is near-instant** and re-hits no database. The cache is a transparent httpx transport wired into the single HTTP choke point — every client benefits with no client-specific code — and it is **always on for the app** (a "clear cache" control lives in the header). Model calls and stateful job endpoints (BLAST/Clustal-Omega submit-and-poll) are deliberately **never cached**, so reasoning stays live and provenance stays faithful: a cached record is a verbatim replay of a real call, never a hand-edited value (THE ONE RULE holds through the cache).
 
 ---
 
@@ -71,7 +93,7 @@ Reasoning layers are advisory and default to a **free local model** (Ollama). To
 uv run streamlit run app.py
 ```
 
-Opens the multipage UI. Options (target molecule, reasoning backend) live in the header; heavy work (BLAST, discovery, alignments, fpocket) runs in background jobs so the UI stays responsive across page switches. The logic core runs without the UI — a UI bug can never block the core.
+Opens the multipage UI, grouped into **Mode 1 — from a molecule** and **Mode 2 — from an enzyme**. The Mode-1 target/Run controls live in the header; each Mode-2 page carries its own input. Heavy work (BLAST, alignments, fpocket, discovery, literature) runs in background jobs so the UI stays responsive across page switches, and results survive navigation. The logic core runs without the UI — a UI bug can never block the core.
 
 ### Command line (Mode 1)
 
@@ -90,7 +112,8 @@ uv run python -m katalistseek.cli "pinocembrin" --discover
 
 ## Demo & evaluation
 
-- **Money shot — naringenin:** recovers chalcone isomerase from a live call, then ranks the CHI-fold family — Type I isomerases high, fold-homologues without the activity flagged low on substrate-fit despite fold conservation. Proves *conservation ≠ activity*.
+- **Money shot — naringenin (Mode 1):** recovers chalcone isomerase from a live call, then ranks the CHI-fold family — Type I isomerases high, fold-homologues without the activity flagged low on substrate-fit despite fold conservation. Proves *conservation ≠ activity*.
+- **Mode 2 on chalcone isomerase:** enter the enzyme → its family, substrate scope, literature, 3D pocket, and Discovery — candidate promiscuous substrates whose native substrate (naringenin chalcone) is recovered through its EC even though its own UniProt record carries no Rhea cross-reference.
 - **Honesty control — ethyl 4-oxocyclohexanecarboxylate** (the molecule that broke an earlier tool): `natural: False` → refuses to invent a precursor.
 - **Discovery — pinocembrin** (novel, no Rhea match): bridges to naringenin as an analog and reasons about CHI pocket acceptance.
 
@@ -101,17 +124,21 @@ uv run python -m katalistseek.cli "pinocembrin" --discover
 ## Architecture
 
 ```
-name → SMILES (PubChem)
-  → natural-product gate (COCONUT)        # xenobiotic → stop and say so
-  → producing reactions (Rhea)            # specific-compound match, not superclass
-  → EC + UniProt enzyme candidates        # every record provenance-tagged
-  → homologue expansion (BLAST, per reaction)
-  → fit-discrimination: AlphaFold pocket + binding residues
-      → reason "would this pocket accept this substrate, and why"
-  → conversational interrogation over the grounded dossier
+Mode 1  name → SMILES (PubChem)
+          → natural-product gate (COCONUT)        # xenobiotic → stop and say so
+          → producing reactions (Rhea)            # specific-compound match, not superclass
+          → EC + UniProt enzyme candidates        # every record provenance-tagged
+          → homologue expansion (BLAST, per reaction)
+              → conservation + measured pocket geometry + substrate scope + literature
+              → fit-discrimination: AlphaFold pocket → "would this pocket accept this substrate, and why"
+
+Mode 2  enzyme (name / gene / EC / accession) → grounded UniProt dossier
+          → the SAME family analysis on its sequence
+          → substrate scope across the family · Europe PMC literature · 3D pocket viewer
+          → discovery: native substrate → COCONUT analogues → Rhea-grounded vs structural-only
 ```
 
-Each external resource is wrapped in one thin, testable client (`katalistseek/clients/`: PubChem, COCONUT, Rhea, UniProt, AlphaFold, BLAST, Clustal-Omega, ChEBI, fpocket). Retrieval always returns **data + a provenance handle**, and fails loudly rather than silently guessing. Reasoning and orchestration live in `katalistseek/core/`; the Streamlit views in `katalistseek/views/`.
+Each external resource is wrapped in one thin, testable client (`katalistseek/clients/`: PubChem, COCONUT, Rhea, UniProt, AlphaFold, BLAST, Clustal-Omega, ChEBI, Europe PMC, fpocket). Every fetch flows through one HTTP layer (`katalistseek/http.py`) that returns **data + a provenance handle**, caches immutable responses, and fails loudly rather than silently guessing. Reasoning and orchestration live in `katalistseek/core/`; background jobs in `katalistseek/ui_jobs.py` + `workers.py`; the Streamlit views in `katalistseek/views/`.
 
 **Repo map:** a [graphify](https://pypi.org/project/graphifyy/) knowledge graph of the codebase lives in `graphify-out/` — start at `graphify-out/GRAPH_REPORT.md` for the module clusters and core loops.
 
@@ -124,7 +151,7 @@ uv run pytest            # fast suite (live-network tests deselected by default)
 uv run pytest -m live    # opt in to tests that hit real external APIs
 ```
 
-The codebase is API-first and test-driven: no hardcoded biological facts, provenance as a first-class field, vertical slices verified end-to-end before breadth.
+The codebase is API-first and test-driven: no hardcoded biological facts, provenance as a first-class field, vertical slices verified end-to-end before breadth. A recurring lesson baked into the tests: **mock shapes must match the real client contracts** — several bugs hid behind fixtures that didn't, caught only by contract-reading review or live smoke.
 
 ---
 
