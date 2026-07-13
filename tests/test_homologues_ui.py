@@ -711,3 +711,61 @@ def test_interpretation_target_is_none_for_enzyme_branch():
     assert _interpretation_target("enzyme:P41088", "naringenin") is None   # Mode 2: no target
     assert _interpretation_target("RHEA:9", "naringenin") == "naringenin"   # Mode 1: keep target
     assert _interpretation_target(None, "x") == "x"
+
+
+def test_mode1_coherent_branch_shows_literature_search_gated():
+    # Coherent family (seed + 6 members >=50%) -> the branch renders the literature search section
+    # with a Search button, and fires NO Europe PMC job until it is clicked.
+    def script():
+        import streamlit as st
+        from katalistseek import ui_jobs
+        st.session_state["dossier_raw"] = {"smiles": "x"}
+        sid = ui_jobs.session_id()
+        ui_jobs._JOBS[(sid, "rank")] = {"status": "done", "target": "T",
+            "result": st.session_state["_rank"], "progress": {"done": 1, "total": 1}, "error": None}
+        ui_jobs._JOBS[(sid, "blast::RHEA:9")] = {"status": "done", "target": "SEED",
+            "result": {"hits": st.session_state["_hits"], "err": None},
+            "progress": {"done": 1, "total": 1}, "error": None}
+        ui_jobs._JOBS[(sid, "substrate::RHEA:9")] = {"status": "done", "target": "SEED",
+            "progress": {"done": 1, "total": 1}, "error": None,
+            "result": {"rows": [], "seed_rhea": [], "skipped": [], "err": None}}
+        from katalistseek.views import homologues
+        homologues.render()
+    at = AppTest.from_function(script)
+    at.session_state["_rank"] = _rank_result_family()
+    at.session_state["_hits"] = _seed_branch_blast_hits()
+    at = at.run()
+    assert not at.exception
+    text = " ".join(m.value for m in at.markdown)
+    assert "Search the literature (Europe PMC)" in text            # section present in the branch
+    assert any((b.key or "") == "litbtn_RHEA:9" for b in at.button)   # button present, gated
+    assert not any("litsearch::RHEA:9" in k[1] for k in _uij._JOBS)   # no search fired on load
+
+
+def test_mode1_incoherent_branch_has_no_literature_search():
+    # Gate SHUT (seed + only a distant <50% relative) -> no literature search section at all.
+    def script():
+        import streamlit as st
+        from katalistseek import ui_jobs
+        st.session_state["dossier_raw"] = {"smiles": "x"}
+        sid = ui_jobs.session_id()
+        ui_jobs._JOBS[(sid, "rank")] = {"status": "done", "target": "T",
+            "result": st.session_state["_rank"], "progress": {"done": 1, "total": 1}, "error": None}
+        hits = [{"accession": {"value": "SEED", "provenance": {"url": "u"}}, "reviewed": True,
+                 "identity": 100.0, "evalue": 0.0, "protein_name": "VAO", "organism": "Penicillium"},
+                {"accession": {"value": "D1", "provenance": {"url": "u"}}, "reviewed": True,
+                 "identity": 33.0, "evalue": 1e-30, "protein_name": "cresol dh", "organism": "Pseudomonas"}]
+        ui_jobs._JOBS[(sid, "blast::RHEA:9")] = {"status": "done", "target": "SEED",
+            "result": {"hits": hits, "err": None}, "progress": {"done": 1, "total": 1}, "error": None}
+        ui_jobs._JOBS[(sid, "substrate::RHEA:9")] = {"status": "done", "target": "SEED",
+            "progress": {"done": 1, "total": 1}, "error": None,
+            "result": {"rows": [], "seed_rhea": [], "skipped": [], "err": None}}
+        from katalistseek.views import homologues
+        homologues.render()
+    at = AppTest.from_function(script)
+    r = _rank_result_family(); r["reactions"][0]["rhea_id"] = "RHEA:9"
+    at.session_state["_rank"] = r
+    at = at.run()
+    assert not at.exception
+    text = " ".join(m.value for m in at.markdown)
+    assert "Search the literature (Europe PMC)" not in text

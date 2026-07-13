@@ -78,6 +78,75 @@ def _render_conservation_popover(msa):
         st.markdown("Pocket columns: " + " · ".join(f"`{p['amino_acid']}{p['position']}`" for p in pockets))
 
 
+def _render_lit_results(heading, payload):
+    results = payload.get("results") or []
+    hit = payload.get("hit_count") or 0
+    st.markdown(f"**{heading}** — {hit} result(s), showing newest {len(results)}")
+    if hit > 40:
+        st.caption("Lots of results — add keywords above to narrow (e.g. an organism, 'structure', 'kinetics').")
+    if not results:
+        st.caption("No results — try a broader term.")
+        return
+    for r in results:
+        title = r.get("title") or "(untitled)"
+        url = r.get("url")
+        link = f"[{title}]({url})" if url else title
+        oa = " · 🟢 open access" if r.get("is_open_access") else ""
+        venue = r.get("journal") or ("Patent" if r.get("source") == "PAT" else (r.get("source") or ""))
+        st.markdown(f"- {link} — {r.get('authors') or ''} · {venue} {r.get('year') or ''}{oa}")
+        if r.get("abstract"):
+            with st.popover("Abstract"):   # popover, not expander -> nests inside the Mode-1 branch expander
+                st.write(r["abstract"])
+
+
+def _render_literature_search(protein_name, acc, *, auto=True, wkey=None):
+    # wkey namespaces the widget + job keys. Mode 2 (a single enzyme) leaves it None -> keyed by acc.
+    # Mode 1 passes the branch's rhea_id, because the SAME seed enzyme can top several reactions
+    # (several branches) and acc alone would collide -> StreamlitDuplicateElementKey crashes the page.
+    k = wkey or acc
+    st.markdown("### Search the literature (Europe PMC)")
+    term = st.text_input("Search term", value=protein_name or "", key=f"litq_{k}")
+    narrow = st.text_input("Narrow with keywords (optional)", key=f"litn_{k}",
+                           placeholder="e.g. structure kinetics")
+    patents = st.checkbox("Include patents", key=f"litp_{k}")
+    if not (term or "").strip():
+        st.caption("Enter a search term to find papers on this enzyme.")
+        return
+    q = f"{term}||{narrow}"
+    key = f"litsearch::{k}::{q}"
+    # Mode 2 (auto) searches as soon as a term is present. Mode 1 (auto=False; many branches
+    # rendered at once) defers the Europe PMC call behind a Search button, then keeps rendering
+    # once the job exists so results persist across reruns.
+    if not (auto or st.button("Search", key=f"litbtn_{k}") or ui_jobs.get_job(key)):
+        return
+    ui_jobs.start_job(key, q, lambda h, t=term, n=narrow: workers.literature_search_worker(h, t, narrow=n))
+    job = ui_jobs.get_job(key) or {}
+    if job.get("status") == "running":
+        with st.spinner("Searching Europe PMC…"):
+            time.sleep(1.0)
+        st.rerun()
+        return
+    res = job.get("result") or {}
+    if res.get("err"):
+        st.warning(f"Literature search failed: {res['err']}")
+        return
+    _render_lit_results("Papers & preprints", res.get("payload") or {})
+    if patents:
+        pkey = f"litsearch_pat::{k}::{q}"
+        ui_jobs.start_job(pkey, q, lambda h, t=term, n=narrow: workers.literature_search_worker(h, t, narrow=n, patents=True))
+        pjob = ui_jobs.get_job(pkey) or {}
+        if pjob.get("status") == "running":
+            with st.spinner("Searching patents…"):
+                time.sleep(1.0)
+            st.rerun()
+            return
+        pres = pjob.get("result") or {}
+        if pres.get("err"):
+            st.warning(pres["err"])
+        else:
+            _render_lit_results("Patents", pres.get("payload") or {})
+
+
 def _render_family_section(b, hits):
     seed = b["seed_accession"]
     norm = _normalize_hits(hits)
@@ -349,6 +418,11 @@ def _render_branch(b):
         head = f"{len(hits)} homologue(s)"
     with st.expander(f"{name} · EC {ec} · {label} · {head}"):
         render_seed_family(b)
+        # One literature search per branch, seeded with the branch's enzyme name. Gated by the SAME
+        # family-coherence condition as the alignment/pocket work (no lit search for a trivial 1-seed
+        # branch), and button-gated (auto=False) so the page doesn't fire many searches on load.
+        if hits and not err and family_is_coherent(_normalize_hits(hits), b["seed_accession"]):
+            _render_literature_search(b.get("protein_name"), b["seed_accession"], auto=False, wkey=b["rhea_id"])
 
 
 def render():
