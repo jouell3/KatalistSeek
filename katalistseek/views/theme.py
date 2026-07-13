@@ -91,6 +91,22 @@ def inject_css() -> None:
     st.markdown(_CSS, unsafe_allow_html=True)
 
 
+# Streamlit's colour-markdown words -> the semantic hexes, so pill()/chip() accept either a hex
+# (ui.grounding_badge etc.) or a word ("green"/"orange"/"gray", as used in discovery.py / the
+# positive-control + deterministic badges). Keeps the meaning; only the rendering changes.
+_WORD_HEX = {
+    "green": "#1a7f37", "orange": "#b35900", "red": "#cf222e",
+    "gray": "#57606a", "grey": "#57606a", "blue": "#2563eb", "violet": "#7c3aed",
+}
+
+
+def _resolve(color: str) -> str:
+    """A hex string passes through; a Streamlit colour word maps to its semantic hex."""
+    if isinstance(color, str) and color.startswith("#"):
+        return color
+    return _WORD_HEX.get(str(color).lower(), "#57606a")
+
+
 def _tint(hex_color: str, alpha_hex: str = "1a") -> str:
     """A hex colour plus an 8-bit alpha suffix -> soft tint (e.g. #1a7f37 -> #1a7f371a)."""
     return f"{hex_color}{alpha_hex}"
@@ -98,19 +114,20 @@ def _tint(hex_color: str, alpha_hex: str = "1a") -> str:
 
 def pill(label: str, color: str) -> str:
     """Inline-HTML pill badge: coloured text + dot on a soft tint of the same colour.
-    Pass the (label, color) pair from ui.grounding_badge / relevance_tier_badge / etc."""
+    `color` may be a hex (#1a7f37) or a Streamlit colour word (green/orange/gray)."""
+    c = _resolve(color)
     return (
         f"<span style='display:inline-flex;align-items:center;gap:6px;"
         f"padding:3px 10px;border-radius:999px;font-size:12px;font-weight:600;"
-        f"background:{_tint(color)};color:{color};vertical-align:middle'>"
-        f"<span style='width:6px;height:6px;border-radius:50%;background:{color}'></span>"
+        f"background:{_tint(c)};color:{c};vertical-align:middle'>"
+        f"<span style='width:6px;height:6px;border-radius:50%;background:{c}'></span>"
         f"{label}</span>"
     )
 
 
 def chip(label: str, color: str | None = None) -> str:
     """Outlined chip for status flags like reviewed / TrEMBL. `color=None` -> neutral."""
-    c = color or "#69707f"
+    c = _resolve(color) if color else "#69707f"
     border = f"{_tint(c, '55')}" if color else "#e7e9ee"
     return (
         f"<span style='display:inline-flex;align-items:center;padding:2px 9px;"
