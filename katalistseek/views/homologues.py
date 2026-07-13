@@ -1,6 +1,7 @@
 """Homologues view: fan out BLAST over the ranked producing reactions — one Swiss-Prot search
 per relevant (tier 1+2) Rhea reaction, each in its own expander. Reads the 'rank' job for the
 reactions and starts one 'blast::<rhea_id>' job per branch (view-orchestrates, like discovery)."""
+import html
 import time
 import streamlit as st
 from .. import ui_jobs, workers
@@ -39,6 +40,16 @@ def _interpretation_target(rhea_id, session_target):
     return None if str(rhea_id or "").startswith("enzyme:") else session_target
 
 
+def _fmt_window(slic, center_idx, conserved):
+    """One ±window slice as HTML: flanks muted + slightly smaller; centre residue bold, one size
+    bigger, isolated by a small gap on each side (green if conserved, red if not)."""
+    c = "#1a7f37" if conserved else "#cf222e"
+    left, ctr, right = slic[:center_idx], slic[center_idx:center_idx + 1], slic[center_idx + 1:]
+    return (f"<span style='color:#9aa0aa;font-size:0.8em'>{html.escape(left)}</span>"
+            f"<b style='color:{c};font-size:1.2em;margin:0 4px'>{html.escape(ctr)}</b>"
+            f"<span style='color:#9aa0aa;font-size:0.8em'>{html.escape(right)}</span>")
+
+
 def _render_conservation_popover(msa):
     """Focused, windowed conservation view: rows = organisms, one column per seed pocket
     residue showing a +/-3 window with the center residue bracketed."""
@@ -55,25 +66,42 @@ def _render_conservation_popover(msa):
     positions = [p["position"] for p in pockets]
     cols = columns_for_positions(seed_aligned, positions)   # {pos: col}
     with st.popover("Conserved pocket residues"):
-        st.caption("Each column is a seed binding residue (±3 neighbours); the centre "
-                   "residue is bracketed. Read down a column to see where orthologs diverge.")
-        rows = []
+        st.caption("Each column is a seed binding residue (±3 neighbours); the centre residue is "
+                   "bold — green if conserved, red if it diverges. Read down a column to see where "
+                   "orthologs diverge; the last row counts conserved orthologs.")
+        # seed's centre residue per pocket column (the conservation reference)
+        seed_center = {}
+        for p in pockets:
+            col = cols.get(p["position"])
+            slic = window(alignment, col, w=POPOVER_WINDOW).get(seed, "") if col is not None else ""
+            ci = min(col, POPOVER_WINDOW) if col is not None else 0
+            seed_center[p["position"]] = slic[ci:ci + 1] if slic else None
+        labels = [f"{p['amino_acid']}{p['position']}" for p in pockets]
+        head = ("<tr><th style='text-align:left'>organism</th><th>accession</th>"
+                + "".join(f"<th>{html.escape(l)}</th>" for l in labels) + "</tr>")
+        counts = {p["position"]: 0 for p in pockets}
+        n_members, body = 0, []
         for acc in order:
-            row = {"organism": organisms.get(acc) or acc, "accession": acc}
+            is_seed = acc == seed
+            n_members += 0 if is_seed else 1
+            cells = []
             for p in pockets:
                 col = cols.get(p["position"])
-                label = f"{p['amino_acid']}{p['position']}"
-                if col is None:
-                    row[label] = "—"
-                    continue
-                slic = window(alignment, col, w=POPOVER_WINDOW).get(acc, "")
-                center = min(col, POPOVER_WINDOW)   # index of the centre residue within the (clamped) slice
-                if slic:
-                    row[label] = slic[:center] + "[" + slic[center:center + 1] + "]" + slic[center + 1:]
-                else:
-                    row[label] = "—"
-            rows.append(row)
-        st.dataframe(rows, hide_index=True)
+                slic = window(alignment, col, w=POPOVER_WINDOW).get(acc, "") if col is not None else ""
+                if col is None or not slic:
+                    cells.append("—"); continue
+                ci = min(col, POPOVER_WINDOW)
+                conserved = slic[ci:ci + 1] == seed_center[p["position"]]
+                if conserved and not is_seed:
+                    counts[p["position"]] += 1
+                cells.append(_fmt_window(slic, ci, conserved))
+            body.append("<tr><td style='text-align:left'>" + html.escape(organisms.get(acc) or acc) + "</td>"
+                        f"<td>{html.escape(acc)}</td>"
+                        + "".join(f"<td style='font-family:monospace'>{c}</td>" for c in cells) + "</tr>")
+        summary = ("<tr><td style='text-align:left'><b>conserved</b></td><td></td>"
+                   + "".join(f"<td>{counts[p['position']]} / {n_members}</td>" for p in pockets) + "</tr>")
+        st.markdown("<div style='overflow-x:auto'><table>"
+                    + head + "".join(body) + summary + "</table></div>", unsafe_allow_html=True)
         # Surface the pocket-residue labels in markdown too (stable for tests + quick scan).
         st.markdown("Pocket columns: " + " · ".join(f"`{p['amino_acid']}{p['position']}`" for p in pockets))
 
@@ -97,6 +125,9 @@ def _render_lit_results(heading, payload):
         if r.get("abstract"):
             with st.popover("Abstract"):   # popover, not expander -> nests inside the Mode-1 branch expander
                 st.write(r["abstract"])
+    web_url = payload.get("web_url")
+    if web_url and hit > len(results):
+        st.markdown(f"[See all {hit} results on Europe PMC ↗]({web_url})")
 
 
 def _render_literature_search(protein_name, acc, *, auto=True, wkey=None):
@@ -161,6 +192,9 @@ def _render_family_section(b, hits):
     msa_key = f"msa::{rhea}"
     msa_job = ui_jobs.get_job(msa_key)
     if msa_job is None:
+        st.caption("Build a multiple-sequence alignment of the up-to-15 closest homologues (≥50% "
+                   "identity to the seed enzyme). Once built, you can see how the grounded pocket "
+                   "residues are conserved across the family, and download the full alignment.")
         if st.button("Build family alignment", key=f"build_msa_{rhea}"):
             ui_jobs.start_job(msa_key, seed, lambda h, s=seed, m=list(fam): workers.msa_worker(h, s, m))
             st.rerun()
@@ -285,6 +319,9 @@ def _render_volume_section(b, msa, fam):
     vol_key = f"volume::{rhea}"
     vol_job = ui_jobs.get_job(vol_key)
     if vol_job is None:
+        st.caption("Measure each family member's binding-pocket geometry with fpocket — volume, "
+                   "hydrophobicity, polarity, SASA, druggability — anchored on the aligned pocket "
+                   "residues, so you can compare how the pocket differs across orthologs.")
         if st.button("Measure pocket descriptors", key=f"build_vol_{rhea}"):
             ui_jobs.start_job(vol_key, seed,
                               lambda h, s=seed, m=list(fam), a=dict(msa): workers.volume_batch_worker(h, s, m, a))

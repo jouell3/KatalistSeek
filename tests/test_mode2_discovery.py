@@ -16,6 +16,41 @@ def _reactions(mapping):
     return lambda acc, **k: mapping.get(acc, [])
 
 
+def test_enzyme_reaction_drawable_prefers_own_rhea_xref(monkeypatch):
+    monkeypatch.setattr(uniprot, "catalytic_reactions",
+                        _reactions({"P1": [{"rhea_id": "RHEA:1", "equation": "x = y", "ec": "1.1.1.1"}]}))
+    monkeypatch.setattr(rhea, "reaction_chebis", lambda rid, **k: (["CHEBI:L"], ["CHEBI:R"]))
+    monkeypatch.setattr(chebi, "chebi_smiles",
+                        lambda cid, **k: {"CHEBI:L": "CCO", "CHEBI:R": "CCC"}.get(cid))
+    er = m2.enzyme_reaction_drawable("P1")
+    assert er["rhea_id"] == "RHEA:1" and er["representative"] is False
+    assert er["reactant_smiles"] == ["CCO"] and er["product_smiles"] == ["CCC"]
+
+
+def test_enzyme_reaction_drawable_falls_back_to_ec_representative(monkeypatch):
+    # Generic-class annotation (no Rhea xref, e.g. chalcone isomerase) -> a concrete EC representative,
+    # flagged representative so the view can label it as one grounded instance of the generic class.
+    monkeypatch.setattr(uniprot, "catalytic_reactions",
+                        _reactions({"P1": [{"rhea_id": None, "equation": "a chalcone = a flavanone", "ec": "5.5.1.6"}]}))
+    monkeypatch.setattr(rhea, "reactions_for_ec", lambda ec, **k: ["RHEA:79891"])
+    monkeypatch.setattr(rhea, "reaction_chebis", lambda rid, **k: (["CHEBI:L"], ["CHEBI:R"]))
+    monkeypatch.setattr(chebi, "chebi_smiles",
+                        lambda cid, **k: {"CHEBI:L": "CCO", "CHEBI:R": "CCC"}.get(cid))
+    er = m2.enzyme_reaction_drawable("P1")
+    assert er["rhea_id"] == "RHEA:79891" and er["ec"] == "5.5.1.6" and er["representative"] is True
+    assert er["reactant_smiles"] == ["CCO"] and er["product_smiles"] == ["CCC"]
+
+
+def test_enzyme_reaction_drawable_none_when_no_concrete(monkeypatch):
+    # Own xref and EC both resolve only to generic wildcard classes -> nothing drawable, text stands alone.
+    monkeypatch.setattr(uniprot, "catalytic_reactions",
+                        _reactions({"P1": [{"rhea_id": "RHEA:9", "equation": "a chalcone = a flavanone", "ec": "5.5.1.6"}]}))
+    monkeypatch.setattr(rhea, "reactions_for_ec", lambda ec, **k: ["RHEA:9"])
+    monkeypatch.setattr(rhea, "reaction_chebis", lambda rid, **k: (["CHEBI:generic"], ["CHEBI:generic"]))
+    monkeypatch.setattr(chebi, "chebi_smiles", lambda cid, **k: "*C=C*")  # wildcard = not concrete
+    assert m2.enzyme_reaction_drawable("P1") is None
+
+
 def test_candidate_substrates_uses_seed_then_ranks_grounded_first(monkeypatch):
     monkeypatch.setattr(uniprot, "catalytic_reactions",
                         _reactions({"P1": [{"rhea_id": "RHEA:1", "equation": "x = y", "ec": "1"}]}))

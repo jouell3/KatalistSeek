@@ -13,6 +13,8 @@ def _all_copy_strings():
     out = [guide.ONE_RULE, guide.TAGLINE]
     for p in guide.PAGES:
         out += [p["title"], p["purpose"], p["info"], p["reasoning"], *p["sources"]]
+        for label, _color, meaning in p.get("tiers", []):
+            out += [label, meaning]
     for s in guide.SOURCES:
         out += [s["name"], s["provides"]]
     for b in guide.BADGES:
@@ -62,6 +64,25 @@ def test_feasibility_legend_colors_match_ui_source_of_truth():
         assert label in by_label, f"{label} missing from BADGES legend"
         _, real_color = ui.transfer_feasibility_badge(label)
         assert by_label[label] == real_color, f"{label}: legend {by_label[label]} != ui {real_color}"
+
+
+def test_mode1_and_homologues_carry_relevance_tiers():
+    # Both pages that show tier badges must explain them, using the SAME four tiers.
+    for key in ("mode1", "homologues"):
+        tiers = guide.page_by_key(key).get("tiers")
+        assert tiers, f"{key} is missing the tier explanation"
+        assert len(tiers) == 4
+        for label, color, meaning in tiers:
+            assert label.strip() and color.startswith("#") and meaning.strip()
+
+
+def test_tier_legend_labels_and_colors_match_ui_source_of_truth():
+    # Each explained tier must decode to what ui.relevance_tier_badge actually renders — the
+    # label and colour, not merely a plausible-looking string.
+    ui_by_label = {lbl: col for lbl, col in ui._TIER_BADGES.values()}
+    for label, color, _meaning in guide.RELEVANCE_TIERS:
+        assert label in ui_by_label, f"{label} not a real tier badge"
+        assert ui_by_label[label] == color, f"{label}: guide {color} != ui {ui_by_label[label]}"
 
 
 def test_no_biological_identifier_in_copy():

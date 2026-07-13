@@ -9,6 +9,7 @@ import streamlit as st
 from ..core.modes import run_mode1
 from ..serialize import dossier_to_dict
 from .. import ui_jobs, workers, http
+from ._examples import MODE1_EXAMPLES
 
 
 def render():
@@ -53,10 +54,21 @@ def render():
         with ccol:
             render_cache_control()
 
-    if run and name.strip():
-        st.session_state["target_name"] = name.strip()
-        with st.spinner(f"Grounding '{name}' across PubChem / COCONUT / Rhea / UniProt…"):
-            raw = run_mode1(name.strip())
+    st.caption("Examples — click to try:")
+    ecols = st.columns(len(MODE1_EXAMPLES))
+    for col, (label, value) in zip(ecols, MODE1_EXAMPLES):
+        with col:
+            if st.button(label, key=f"ex1_{value}", width="stretch"):
+                st.session_state["target_name"] = value
+                st.session_state["_ex1_run"] = value
+                st.rerun()
+
+    ex = st.session_state.pop("_ex1_run", None)
+    if (run and name.strip()) or ex:
+        query = ex or name.strip()
+        st.session_state["target_name"] = query
+        with st.spinner(f"Grounding '{query}' across PubChem / COCONUT / Rhea / UniProt…"):
+            raw = run_mode1(query)
         st.session_state["dossier_raw"] = raw
         st.session_state["dossier"] = dossier_to_dict(raw)
         ui_jobs.reset_jobs()

@@ -66,6 +66,43 @@ def _try_accession(acc: str, label: str, *, client=None):
     return None
 
 
+def enzyme_reaction_drawable(acc: str, *, client=None) -> dict | None:
+    """The enzyme's OWN reaction resolved to CONCRETE, drawable SMILES on both sides, for display
+    in the dossier. Tries the reaction's own Rhea xref first; if that side is a generic ChEBI class
+    (wildcard SMILES, e.g. chalcone isomerase's "a chalcone = a flavanone"), falls back to a concrete
+    representative Rhea reaction for its EC. `representative` is True when the drawing comes from the
+    EC fallback rather than the enzyme's literal annotation — the caller must label it as such so the
+    concrete structure is never misread as THE exact annotation. None when nothing concrete resolves.
+
+    THE ONE RULE holds: every drawn structure is a real grounded Rhea reaction, never invented."""
+    acc = (acc or "").strip()
+    if not acc:
+        return None
+    rxns = uniprot.catalytic_reactions(acc, client=client)
+
+    def _drawable(rid):
+        left, right = rhea.reaction_chebis(rid, client=client)
+        ls, rs = _drawable_smiles(left, client=client), _drawable_smiles(right, client=client)
+        return (ls, rs) if (ls and rs) else None
+
+    for r in rxns:                                          # 1) own reaction with a usable Rhea xref
+        rid = r.get("rhea_id")
+        if rid and (sides := _drawable(rid)):
+            return {"rhea_id": rid, "ec": r.get("ec"), "equation": r.get("equation"),
+                    "reactant_smiles": sides[0], "product_smiles": sides[1], "representative": False}
+    seen_ec = []                                            # 2) EC -> concrete representative reaction
+    for r in rxns:
+        ec = r.get("ec")
+        if not ec or ec in seen_ec:
+            continue
+        seen_ec.append(ec)
+        for rid in rhea.reactions_for_ec(ec, client=client):
+            if sides := _drawable(rid):
+                return {"rhea_id": rid, "ec": ec, "equation": r.get("equation"),
+                        "reactant_smiles": sides[0], "product_smiles": sides[1], "representative": True}
+    return None
+
+
 def _resolve_substrate(seed_acc: str, hits, *, client=None):
     """Find the first (source, rhea_id, [natives]) with a CONCRETE substrate — the seed first
     (own reaction, then its EC -> Rhea), then each homologue the same way."""

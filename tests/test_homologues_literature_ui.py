@@ -54,3 +54,24 @@ def test_auto_false_distinct_wkey_avoids_duplicate_key_crash():
     assert not at.exception                                        # no StreamlitDuplicateElementKey
     assert any((b.key or "") == "litbtn_RHEA:1" for b in at.button)
     assert any((b.key or "") == "litbtn_RHEA:9" for b in at.button)
+
+
+def test_lit_results_shows_europepmc_link_when_more_than_shown():
+    def script():
+        from katalistseek.views import homologues
+        homologues._render_lit_results("Papers & preprints", {
+            "hit_count": 632, "results": [{"title": "t", "url": "u"}],
+            "web_url": "https://europepmc.org/search?query=chalcone"})
+    at = AppTest.from_function(script).run()
+    md = " ".join(m.value for m in at.markdown)
+    assert "See all 632 results on Europe PMC" in md and "europepmc.org/search" in md
+
+
+def test_lit_results_no_link_when_all_shown():
+    def script():
+        from katalistseek.views import homologues
+        homologues._render_lit_results("Papers & preprints", {
+            "hit_count": 1, "results": [{"title": "t", "url": "u"}],
+            "web_url": "https://europepmc.org/search?query=chalcone"})
+    at = AppTest.from_function(script).run()
+    assert "See all" not in " ".join(m.value for m in at.markdown)

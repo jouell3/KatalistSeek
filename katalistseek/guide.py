@@ -20,6 +20,22 @@ ONE_RULE = (
 
 PAGE_KEYS = ("mode1", "homologues", "discovery", "pocket")
 
+# The advisory reaction-relevance tiers (core/relevance.py). Shared by Mode 1 (where the ranker
+# assigns them) and Homologue expansion (whose branches inherit and show the same tier badges).
+# Label + colour mirror the tier badges in ui.py; the meaning mirrors the ranking prompt.
+RELEVANCE_TIERS = [
+    ("on-pathway biosynthesis", "#1a7f37",
+     "the committed step that builds the target's core scaffold — the most direct route to it"),
+    ("peripheral modification", "#9a6700",
+     "a tailoring step on an already-complex relative — decorates a near-final molecule rather "
+     "than building the scaffold"),
+    ("incidental release", "#b35900",
+     "the reaction merely liberates the target from a larger molecule (e.g. a cleavage), "
+     "not a synthesis of it"),
+    ("unclear", "#57606a",
+     "used only when the chemistry is genuinely insufficient to classify"),
+]
+
 PAGES = [
     {
         "key": "mode1",
@@ -33,6 +49,7 @@ PAGES = [
         "reasoning": "Mostly grounded retrieval. One advisory LLM layer ranks each producing "
                      "reaction by how relevant it is to actually making the target "
                      "(name-blind). The ranking is advisory and never invents identifiers.",
+        "tiers": RELEVANCE_TIERS,
     },
     {
         "key": "homologues",
@@ -42,6 +59,7 @@ PAGES = [
                 "reviewed flag — with every row linking back to its live UniProt entry.",
         "sources": ["UniProt / UniProtKB (BLAST)"],
         "reasoning": "Pure retrieval. No LLM is involved — every row is a live BLAST hit.",
+        "tiers": RELEVANCE_TIERS,
     },
     {
         "key": "discovery",
