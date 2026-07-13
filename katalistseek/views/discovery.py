@@ -66,9 +66,13 @@ def _band_label(kind):
     return f":{color}[:material/{icon}: {label}]"
 
 
+# The deterministic gate only ever DEMOTES to incompatible or leaves 'uncertain' — it never claims
+# compatible (a positional check can't confirm compatibility). So 'uncertain' reads as an honest
+# "possible — needs confirmation" (triage it yourself or ask a model); green 'reaction-compatible'
+# appears only once a model opinion confirms it.
 _DET_BADGE = {"compatible": ("reaction-compatible", "green"),
               "incompatible": ("reaction-incompatible", "orange"),
-              "uncertain": ("compatibility unknown", "gray")}
+              "uncertain": ("possible — needs confirmation", "gray")}
 
 
 def _reaction_deterministic_badge(pr):

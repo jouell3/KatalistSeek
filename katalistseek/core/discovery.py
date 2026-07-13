@@ -12,7 +12,7 @@ from ..clients.rhea import chebi_variants, rhea_reactions_for_chebis
 from ..chem import structural_delta, oligomer_verdict, tanimoto, net_atom_change
 from ..clients.rhea_index import load_index, resolve_local, smiles_for_chebi
 from ..core.modes import build_candidates
-from ..chem import reaction_centre_overlap, delta_direction_peak
+from ..chem import reaction_centre_overlap, delta_direction_peak, heteroatom_swap
 from ..core.pocket import resolve_representative_pockets, group_candidates_by_ec
 from .pocket import resolve_pocket_geometry
 from ..clients.alphafold import fetch_prediction, fetch_structure
@@ -518,10 +518,15 @@ def _signals_for(substrate_smiles, analog_smiles, target_smiles):
     try:
         sA = reaction_centre_overlap(substrate_smiles, analog_smiles, target_smiles)["overlap"]
         sB = delta_direction_peak(substrate_smiles, analog_smiles, target_smiles)["peak"]
+        sC = heteroatom_swap(analog_smiles, target_smiles)
     except Exception:
-        sA = sB = None
-    signals = {"reaction_centre_overlap": sA, "delta_direction_peak": sB}
-    signal_verdict = "uncertain" if sA is None else ("incompatible" if (sA or sB) else "compatible")
+        sA = sB = sC = None
+    signals = {"reaction_centre_overlap": sA, "delta_direction_peak": sB, "heteroatom_swap": sC}
+    # The free signals can reliably CATCH an incompatibility (a red flag), but they cannot CONFIRM
+    # compatibility — too many incompatibilities a positional check misses (e.g. a heteroatom change
+    # away from the reaction centre). So the gate only ever DEMOTES to 'incompatible' or stays
+    # 'uncertain' ('possible — needs confirmation'); a strong 'compatible' requires a model opinion.
+    signal_verdict = "uncertain" if sA is None else ("incompatible" if (sA or sB or sC) else "uncertain")
     return signal_verdict, signals
 
 
@@ -562,6 +567,9 @@ def _signal_demotion_note(signals):
         reasons.append("the target's difference lies on the part of the molecule the reaction acts on")
     if signals.get("delta_direction_peak"):
         reasons.append("substrate→analog and analog→target both add mass (size-direction conflict)")
+    if signals.get("heteroatom_swap"):
+        reasons.append("the target swaps a heteroatom for a different element — a transmutation the "
+                       "enzyme's fixed reaction cannot perform")
     why = "; ".join(reasons) or "the deterministic reaction-compatibility signals fired"
     return f"reaction-incompatible (deterministic): {why}"
 

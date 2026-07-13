@@ -271,7 +271,7 @@ def test_run_discovery_reasoning_failure_recovers_per_call(monkeypatch):
     assert "llm down" in r0["transfer_error"]                              # batched transfer failure marked
     rc = r0["classes"][0]["reaction_compat"]
     assert rc["reasoning_error"] == "llm down"                             # compat fell back to signals, marked
-    assert rc["compatible"] in ("compatible", "incompatible")             # verdict from the deterministic signals
+    assert rc["compatible"] in ("uncertain", "incompatible")             # deterministic gate never claims compatible
 
 
 def test_classify_and_reason_routes_product_sibling_to_route_a(monkeypatch):
@@ -679,7 +679,7 @@ def test_transfer_attaches_reaction_compat_signals_to_class(monkeypatch):
     c = out[0]["classes"][0]
     rc = c["reaction_compat"]
     assert rc["compatible"] == "compatible" and rc["confidence"] == "high" and rc["rationale"]
-    assert set(rc["signals"]) == {"reaction_centre_overlap", "delta_direction_peak"}
+    assert set(rc["signals"]) == {"reaction_centre_overlap", "delta_direction_peak", "heteroatom_swap"}
     assert isinstance(rc["signals"]["reaction_centre_overlap"], bool)
     assert isinstance(rc["signals"]["delta_direction_peak"], bool)
 
@@ -717,7 +717,7 @@ def test_compat_for_class_agreement_not_flagged(monkeypatch):
     monkeypatch.setattr(_mod, "delta_direction_peak", lambda s, a, t: {"peak": False})
     llm_compat = lambda llm, s, a, t: {"compatible": "compatible", "confidence": "high", "rationale": "r"}
     rc = _mod._compat_for_class("S", "A", "T", compat=llm_compat, llm=object())
-    assert rc["signal_verdict"] == "compatible" and rc["disagrees"] is False
+    assert rc["signal_verdict"] == "uncertain" and rc["disagrees"] is False   # gate no longer claims compatible
 
 
 def test_compat_for_class_uncertain_signal_never_disagrees(monkeypatch):
@@ -1036,3 +1036,29 @@ def test_survey_one_analog_substrate_not_target_is_false(monkeypatch):
     monkeypatch.setattr(D, "rhea_reactions_for_chebis", lambda ids, client=None: {"molecule_chebi": ids[0], "matches": _match_produces()})
     out = D.survey_one_analog(_entry_A(), "CCO", index=_idx_sub("OC(=O)c1ccccc1"))   # substrate != target
     assert out["product_reactions"][0]["substrate_is_target"] is False
+
+
+def test_heteroatom_swap_detects_element_swap_only():
+    from katalistseek.chem import heteroatom_swap
+    assert heteroatom_swap("CN", "CO") is True      # N -> O swap (methylamine -> methanol)
+    assert heteroatom_swap("CN", "C") is False       # pure loss (not a swap) -> not flagged
+    assert heteroatom_swap("C", "CO") is False       # pure gain -> not flagged
+    assert heteroatom_swap("CCO", "CCO") is False     # identical
+    assert heteroatom_swap("bad!!", "CO") is False    # parse failure -> False, never raises
+
+
+def test_signals_for_never_claims_compatible(monkeypatch):
+    # No red flag from any signal -> 'uncertain' ('possible, needs confirmation'), NEVER 'compatible'.
+    monkeypatch.setattr(D, "reaction_centre_overlap", lambda s, a, t: {"overlap": False})
+    monkeypatch.setattr(D, "delta_direction_peak", lambda s, a, t: {"peak": False})
+    monkeypatch.setattr(D, "heteroatom_swap", lambda a, t: False)
+    sv, sig = D._signals_for("CCO", "CC", "CCC")
+    assert sv == "uncertain"
+
+
+def test_signals_for_flags_heteroatom_swap_incompatible(monkeypatch):
+    monkeypatch.setattr(D, "reaction_centre_overlap", lambda s, a, t: {"overlap": False})
+    monkeypatch.setattr(D, "delta_direction_peak", lambda s, a, t: {"peak": False})
+    monkeypatch.setattr(D, "heteroatom_swap", lambda a, t: True)     # a heteroatom transmutation
+    sv, sig = D._signals_for("CCO", "CC", "CCC")
+    assert sv == "incompatible" and sig["heteroatom_swap"] is True
