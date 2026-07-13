@@ -44,3 +44,22 @@ def test_rank_llm_failure_is_safe():
         def respond(self, *a, **k): raise RuntimeError("down")
     out = M.rank_family_pocket_fit("O", "O", _rows(), llm=_Boom())
     assert out["ok"] is False and "down" in out["message"]
+
+
+def test_rank_captures_overall_reasoning():
+    class _LLMR:
+        model = "m"
+        def respond(self, system, messages, tools, max_tokens=0, tool_choice=None):
+            return {"content": [{"type": "tool_use", "input": {
+                "reasoning": "compared each volume to the ligand size",
+                "rankings": [{"index": 0, "score": 4, "rationale": "ok"}]}}]}
+    out = M.rank_family_pocket_fit("CCO", "OCC", _rows(), llm=_LLMR())
+    assert out["ok"] is True
+    assert out["reasoning"] == "compared each volume to the ligand size"
+
+
+def test_rank_reasoning_absent_is_none():
+    # the existing stub returns rankings with no top-level reasoning -> key present, value None
+    llm = _LLM([{"index": 0, "score": 3, "rationale": "x"}])
+    out = M.rank_family_pocket_fit("CCO", "OCC", _rows(), llm=llm)
+    assert out["ok"] is True and out.get("reasoning") is None

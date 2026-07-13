@@ -80,7 +80,7 @@ def rank_family_pocket_fit(analog_smiles, native_substrate_smiles, member_rows, 
     if not scorable:
         return {"ok": False, "message": "no member has a measurable pocket to score"}
     try:
-        by_index = {}
+        by_index, reasoning = {}, None
         for _ in range(_POCKET_RANK_MAX_ATTEMPTS):
             resp = llm.respond(_POCKET_RANK_SYSTEM,
                                [{"role": "user", "content": _pocket_rank_prompt(
@@ -88,7 +88,9 @@ def rank_family_pocket_fit(analog_smiles, native_substrate_smiles, member_rows, 
                                [POCKET_RANK_TOOL], max_tokens=2048, tool_choice=POCKET_RANK_TOOL["name"])
             calls = [b for b in resp["content"] if b.get("type") == "tool_use"]
             if calls:
-                for r in (calls[0].get("input") or {}).get("rankings") or []:
+                inp = calls[0].get("input") or {}
+                reasoning = inp.get("reasoning") or reasoning
+                for r in inp.get("rankings") or []:
                     if isinstance(r.get("index"), int) and isinstance(r.get("score"), int):
                         by_index[r["index"]] = {"score": max(1, min(5, r["score"])),
                                                 "rationale": r.get("rationale") or ""}
@@ -101,4 +103,4 @@ def rank_family_pocket_fit(analog_smiles, native_substrate_smiles, member_rows, 
     scored = [{**r, **by_index[r["index"]]} for r in scorable if r["index"] in by_index]
     scored.sort(key=lambda r: r["score"], reverse=True)
     model = getattr(llm, "model", None) or "model"
-    return {"ok": True, "rows": scored, "skipped": skipped, "model": model}
+    return {"ok": True, "rows": scored, "skipped": skipped, "model": model, "reasoning": reasoning}
