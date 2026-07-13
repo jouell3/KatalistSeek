@@ -738,8 +738,8 @@ def test_mode1_coherent_branch_shows_literature_search_gated():
     assert not at.exception
     text = " ".join(m.value for m in at.markdown)
     assert "Search the literature (Europe PMC)" in text            # section present in the branch
-    assert any((b.key or "") == "litbtn_SEED" for b in at.button)   # button present, gated
-    assert not any("litsearch::SEED" in k[1] for k in _uij._JOBS)   # no search fired on load
+    assert any((b.key or "") == "litbtn_RHEA:9" for b in at.button)   # button present, gated
+    assert not any("litsearch::RHEA:9" in k[1] for k in _uij._JOBS)   # no search fired on load
 
 
 def test_mode1_incoherent_branch_has_no_literature_search():

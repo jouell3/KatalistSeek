@@ -40,3 +40,17 @@ def test_auto_true_renders_results_from_seeded_job():
     text = " ".join(m.value for m in at.markdown)
     assert "Type I chalcone isomerase" in text and "632" in text
     assert not any((b.key or "") == "litbtn_P41088" for b in at.button)   # no Search button in auto mode
+
+
+def test_auto_false_distinct_wkey_avoids_duplicate_key_crash():
+    # Two Mode-1 branches can share the SAME seed accession (one enzyme topping several reactions).
+    # Namespacing the literature widgets by wkey (the branch rhea_id) must prevent a
+    # StreamlitDuplicateElementKey crash when the same acc renders twice on one page.
+    def script():
+        from katalistseek.views import homologues
+        homologues._render_literature_search("Chalcone--flavanone isomerase 1", "P41088", auto=False, wkey="RHEA:1")
+        homologues._render_literature_search("Chalcone--flavanone isomerase 1", "P41088", auto=False, wkey="RHEA:9")
+    at = AppTest.from_function(script).run()
+    assert not at.exception                                        # no StreamlitDuplicateElementKey
+    assert any((b.key or "") == "litbtn_RHEA:1" for b in at.button)
+    assert any((b.key or "") == "litbtn_RHEA:9" for b in at.button)

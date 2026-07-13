@@ -44,8 +44,6 @@ def _dossier(sel):
                    "runs on its sequence regardless.")
 
 
-
-
 def render():
     st.title("Enzyme scope (Mode 2)")
     st.caption("Search a UniProt/SwissProt enzyme (name, gene, EC, or accession), pick one, and get "
