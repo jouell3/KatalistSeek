@@ -1010,3 +1010,29 @@ def test_derive_precursor_rejects_analog_as_precursor(monkeypatch):
     llm = _PrecLLM("CC")    # s_prime == analog A
     out = D.derive_and_ground_precursor("CCO", "CC", "CCC", llm=llm, grounder=_natural())
     assert out["ok"] is False and "couldn't propose" in out["message"]
+
+
+def _idx_sub(sub_smiles):
+    return {"provenance": {"source": "Rhea", "record_id": "r", "url": "u", "retrieved_at": "t"},
+            "chebi_smiles": {"CHEBI:S": sub_smiles}}
+
+def _match_produces():
+    return [{"rhea_id": "RHEA:1", "rhea_url": "u/1", "equation": "S = A", "direction": "produces",
+             "ec": None, "enzymes": [_enz("E1")], "left_chebis": ["CHEBI:S"], "right_chebis": ["CHEBI:A"]}]
+
+def _entry_A():
+    return {"analog": _analog("A", "CCC")["analogue"], "analog_smiles": "CCC", "analog_name": "a",
+            "core_fraction": 0.9, "delta": {"summary": "s"}, "oligomer": {"drop": False}, "chebi_ids": ["CHEBI:A"]}
+
+
+def test_survey_one_analog_flags_substrate_is_target(monkeypatch):
+    # native substrate resolves to the TARGET itself -> the reaction consumes the target.
+    monkeypatch.setattr(D, "rhea_reactions_for_chebis", lambda ids, client=None: {"molecule_chebi": ids[0], "matches": _match_produces()})
+    out = D.survey_one_analog(_entry_A(), "CCO", index=_idx_sub("CCO"))   # substrate == target
+    assert out["product_reactions"][0]["substrate_is_target"] is True
+
+
+def test_survey_one_analog_substrate_not_target_is_false(monkeypatch):
+    monkeypatch.setattr(D, "rhea_reactions_for_chebis", lambda ids, client=None: {"molecule_chebi": ids[0], "matches": _match_produces()})
+    out = D.survey_one_analog(_entry_A(), "CCO", index=_idx_sub("OC(=O)c1ccccc1"))   # substrate != target
+    assert out["product_reactions"][0]["substrate_is_target"] is False

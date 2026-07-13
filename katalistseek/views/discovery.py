@@ -149,7 +149,11 @@ def _effective_compat(pr, analog):
 def _reaction_label(pr, analog):
     """Colour-coded expander label for one reaction: the effective-verdict word (green compatible /
     orange incompatible / gray uncertain) + the Rhea id, via Streamlit colour-markdown, so the
-    at-a-glance read is right even collapsed and updates when a model opinion changes the verdict."""
+    at-a-glance read is right even collapsed and updates when a model opinion changes the verdict.
+    A reaction whose native substrate IS the target is a distinct case (it consumes the target, a
+    downstream route) — labelled informational blue, not failure-orange."""
+    if pr.get("substrate_is_target"):
+        return f":blue[consumes the target] · {pr.get('rhea_id')}"
     text, color = _DET_BADGE.get(_effective_compat(pr, analog), _DET_BADGE["uncertain"])
     return f":{color}[{text}] · {pr.get('rhea_id')}"
 
@@ -260,11 +264,19 @@ def _substrate_reaction_row(sr):
 
 def _product_reaction_row(pr, card, target_smiles):
     # identity line: deterministic verdict + EC (falls back to the grounded enzyme EC when Rhea
-    # has no reaction-level EC of its own).
-    label, color = _reaction_deterministic_badge(pr)
-    st.markdown(f"<span style='color:{color};font-weight:600'>deterministic: {label}</span> "
-                f"<span style='color:gray;font-size:0.8em'>×1</span> · {_ec_line(pr)}",
-                unsafe_allow_html=True)
+    # has no reaction-level EC of its own). A reaction whose native substrate IS the target is a
+    # distinct case — it consumes the target (a downstream/metabolic route), so label it as such
+    # rather than the misleading "reaction-incompatible".
+    if pr.get("substrate_is_target"):
+        st.markdown(f"<span style='color:#1f77b4;font-weight:600'>consumes the target</span> · {_ec_line(pr)}",
+                    unsafe_allow_html=True)
+        st.caption("This reaction's native substrate IS the target — it acts ON the target (its "
+                   "downstream / metabolic fate), not a way to make it.")
+    else:
+        label, color = _reaction_deterministic_badge(pr)
+        st.markdown(f"<span style='color:{color};font-weight:600'>deterministic: {label}</span> "
+                    f"<span style='color:gray;font-size:0.8em'>×1</span> · {_ec_line(pr)}",
+                    unsafe_allow_html=True)
     if pr.get("equation"):
         st.caption(f"reaction (Rhea): {pr['equation']}")
     sub = pr.get("substrate_smiles")
@@ -279,7 +291,7 @@ def _product_reaction_row(pr, card, target_smiles):
     links = _enzyme_links(pr.get("enzymes"))
     if links:
         st.markdown(f"<span style='color:gray;font-size:0.85em'>enzymes: {links}</span>", unsafe_allow_html=True)
-    if pr.get("note"):
+    if pr.get("note") and not pr.get("substrate_is_target"):   # the incompatible note is misleading here
         st.caption(pr["note"])
     if not sub:
         st.caption("native substrate not resolvable — no model opinion available")

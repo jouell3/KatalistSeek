@@ -58,6 +58,7 @@ def survey_one_analog(entry, target_smiles, *, index, client=None) -> dict:
     there is no separate enzyme retrieval. Returns `entry` augmented with product_reactions +
     substrate_reactions; THE ONE RULE holds (all ids from the live Rhea fetch)."""
     res = rhea_reactions_for_chebis(entry["chebi_ids"], client=client)
+    target_block = _connectivity_block(target_smiles)
     product_reactions, substrate_reactions = [], []
     for m in res["matches"]:
         base = {"rhea_id": m["rhea_id"], "rhea_url": m["rhea_url"], "equation": m.get("equation"),
@@ -66,10 +67,16 @@ def survey_one_analog(entry, target_smiles, *, index, client=None) -> dict:
             sub = resolve_native_substrate(m, entry["analog_smiles"], index)
             sv, signals = (_signals_for(sub["smiles"], entry["analog_smiles"], target_smiles)
                            if sub else ("uncertain", {}))
+            # When the reaction's native substrate IS the target (same molecule by connectivity), this
+            # reaction CONSUMES the target to make the analog — the target's downstream / metabolic fate,
+            # not a route to make it. Flag it so the UI labels it "consumes the target" rather than the
+            # misleading "reaction-incompatible".
+            substrate_is_target = bool(sub and target_block
+                                       and _connectivity_block(sub["smiles"]) == target_block)
             product_reactions.append({**base,
                 "substrate_smiles": sub["smiles"] if sub else None,
                 "substrate_provenance": sub["provenance"] if sub else None,
-                "signal_verdict": sv, "signals": signals,
+                "signal_verdict": sv, "signals": signals, "substrate_is_target": substrate_is_target,
                 "note": _signal_demotion_note(signals) if sv == "incompatible" else None})
         if m["direction"] == "consumes" or m["direction"] == "both":
             substrate_reactions.append(base)

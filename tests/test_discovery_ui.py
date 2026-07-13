@@ -405,3 +405,20 @@ def test_section2_grid_renders_all_entries():
     for i in range(6):
         assert f"nat-{i}" in text
     assert len(at.columns) >= 4                                 # laid out in columns, not full-width stack
+
+
+def test_substrate_is_target_labeled_consumes_not_incompatible():
+    card = _survey_card()
+    pr = card["product_reactions"][0]
+    pr["substrate_is_target"] = True
+    pr["signal_verdict"] = "incompatible"                       # would normally show orange "incompatible"
+    pr["note"] = "reaction-incompatible (deterministic): size-direction conflict"
+    at = _seeded_survey_app({"target": "t", "section1": [card], "section2": [],
+                             "refused": False, "message": "x"})
+    assert not at.exception
+    blob = " ".join(el.value for el in at.markdown) + " ".join(str(e.label) for e in at.expander)
+    caps = " ".join(el.value for el in at.caption)
+    assert "consumes the target" in blob                        # relabeled (blue), on the row + expander
+    assert "deterministic: reaction-incompatible" not in blob   # not the failure framing
+    assert "acts ON the target" in caps                         # explanatory note shown
+    assert "size-direction conflict" not in caps                # misleading incompatible note suppressed
