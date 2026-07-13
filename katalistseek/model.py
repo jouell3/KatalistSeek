@@ -128,6 +128,44 @@ NATIVE_FIT_TOOL = {
 }
 
 
+POCKET_RANK_TOOL = {
+    "name": "rank_pocket_fit",
+    "description": ("Given a candidate substrate and a set of enzyme pockets described ONLY by their "
+                    "measured geometry (volume, hydrophobicity, polarity, SASA, druggability), score how "
+                    "likely each pocket is to accept that substrate. Reason from the numbers versus the "
+                    "substrate's size and physicochemistry — never from residue identity or flexibility. "
+                    "Refer to each pocket ONLY by its given index; never name an enzyme, EC, accession, "
+                    "residue, or organism. Call rank_pocket_fit exactly once."),
+    "input_schema": {
+        "type": "object",
+        "properties": {
+            # reasoning FIRST (schema order = generation order): the model's bounded scratchpad to
+            # compare the substrate against each pocket's measured geometry before committing scores.
+            "reasoning": {"type": "string", "description": (
+                "Think briefly FIRST: how large/polar is the substrate, and for each indexed pocket does "
+                "its measured volume/hydrophobicity/polarity plausibly accommodate it? Decide scores after.")},
+            "rankings": {
+                "type": "array",
+                "description": "one entry per scorable pocket, keyed by the index you were given",
+                "items": {
+                    "type": "object",
+                    "properties": {
+                        "index": {"type": "integer", "description": "the pocket's given index"},
+                        "score": {"type": "integer", "minimum": 1, "maximum": 5,
+                                  "description": "1 = geometry clearly excludes the substrate; "
+                                                 "5 = geometry comfortably accommodates it"},
+                        "rationale": {"type": "string",
+                                      "description": "one line citing a measured descriptor; REQUIRED"},
+                    },
+                    "required": ["index", "score", "rationale"],
+                },
+            },
+        },
+        "required": ["rankings"],
+    },
+}
+
+
 REACTION_COMPAT_TOOL = {
     "name": "assess_reaction_compatibility",
     "description": ("Given an enzyme's documented reaction (it converts a native substrate S into a "
