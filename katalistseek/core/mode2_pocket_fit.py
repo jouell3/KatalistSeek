@@ -4,6 +4,7 @@ candidate analogue. Grounded descriptors + one indexed LLM call; the model emits
 from __future__ import annotations
 from .pocket import resolve_pocket, resolve_pocket_geometry
 from ..clients.alphafold import fetch_prediction, fetch_structure
+from ..model import POCKET_RANK_TOOL
 
 
 def resolve_family_pocket_descriptors(members, *, client=None) -> list[dict]:
@@ -37,3 +38,67 @@ def resolve_family_pocket_descriptors(members, *, client=None) -> list[dict]:
             base["note"] = f"pocket resolution failed ({type(e).__name__})"
         rows.append(base)
     return rows
+
+
+_POCKET_RANK_SYSTEM = (
+    "You are an enzymology-aware structural chemist. You are given a candidate substrate and several "
+    "enzyme binding pockets, each described ONLY by its MEASURED fpocket geometry (volume in cubic "
+    "angstrom, hydrophobicity, polarity, polar/apolar SASA, druggability) and referred to by an index. "
+    "For each indexed pocket, judge how likely it is to accept the candidate substrate, reasoning "
+    "STRICTLY from the measured numbers versus the substrate's size and physicochemistry: is the "
+    "substrate too large for the pocket volume, too polar for a hydrophobic surface, and so on. "
+    "Do NOT argue from residue identity or that residues are 'flexible' — you are given geometry, not "
+    "residues; flexibility is not evidence. Score each pocket 1 to 5 (1 = the measured geometry clearly "
+    "excludes the substrate; 5 = it comfortably accommodates it) with a one-line rationale citing a "
+    "measured descriptor. Refer to pockets only by index; never name an enzyme, EC, accession, residue, "
+    "or organism. The native substrate is given only as context for what these pockets normally bind. "
+    "Call rank_pocket_fit exactly once.")
+_POCKET_RANK_MAX_ATTEMPTS = 3
+
+
+def _pocket_rank_prompt(analog_smiles, native_substrate_smiles, scorable):
+    lines = [f"Candidate substrate to test: {analog_smiles}",
+             f"Native substrate these pockets normally bind (context only): {native_substrate_smiles}",
+             "", "Pockets (measured geometry):"]
+    for r in scorable:
+        d = r["descriptors"]
+        lines.append(
+            f"[{r['index']}] volume={d['volume']:.0f}A^3 hydrophobicity={d['hydrophobicity']:.0f} "
+            f"polarity={d['polarity']:.0f} druggability={d['druggability']:.2f} "
+            f"polar_SASA={d['polar_sasa']:.0f} apolar_SASA={d['apolar_sasa']:.0f}")
+    return "\n".join(lines)
+
+
+def rank_family_pocket_fit(analog_smiles, native_substrate_smiles, member_rows, *, llm) -> dict:
+    """One comparative POCKET_RANK_TOOL call: score how likely each SCORABLE member's measured pocket
+    accepts the analogue (1-5), merged by index onto the members and sorted by score desc. Members
+    with descriptors=None are never sent to the model and are returned under 'skipped'. THE ONE RULE:
+    the model returns only index/score/rationale; identifiers stay ours. Honest {"ok": False} on
+    failure or when the model returns nothing usable."""
+    scorable = [r for r in member_rows if r.get("descriptors")]
+    skipped = [r for r in member_rows if not r.get("descriptors")]
+    if not scorable:
+        return {"ok": False, "message": "no member has a measurable pocket to score"}
+    try:
+        by_index = {}
+        for _ in range(_POCKET_RANK_MAX_ATTEMPTS):
+            resp = llm.respond(_POCKET_RANK_SYSTEM,
+                               [{"role": "user", "content": _pocket_rank_prompt(
+                                   analog_smiles, native_substrate_smiles, scorable)}],
+                               [POCKET_RANK_TOOL], max_tokens=2048, tool_choice=POCKET_RANK_TOOL["name"])
+            calls = [b for b in resp["content"] if b.get("type") == "tool_use"]
+            if calls:
+                for r in (calls[0].get("input") or {}).get("rankings") or []:
+                    if isinstance(r.get("index"), int) and isinstance(r.get("score"), int):
+                        by_index[r["index"]] = {"score": max(1, min(5, r["score"])),
+                                                "rationale": r.get("rationale") or ""}
+                if by_index:
+                    break
+    except Exception as e:
+        return {"ok": False, "message": f"pocket-fit ranking unavailable ({type(e).__name__}): {e}"}
+    if not by_index:
+        return {"ok": False, "message": "the model returned no usable ranking"}
+    scored = [{**r, **by_index[r["index"]]} for r in scorable if r["index"] in by_index]
+    scored.sort(key=lambda r: r["score"], reverse=True)
+    model = getattr(llm, "model", None) or "model"
+    return {"ok": True, "rows": scored, "skipped": skipped, "model": model}
