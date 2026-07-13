@@ -79,7 +79,10 @@ def survey_one_analog(entry, target_smiles, *, index, client=None) -> dict:
                 "signal_verdict": sv, "signals": signals, "substrate_is_target": substrate_is_target,
                 "note": _signal_demotion_note(signals) if sv == "incompatible" else None})
         if m["direction"] == "consumes" or m["direction"] == "both":
-            substrate_reactions.append(base)
+            prod = resolve_main_product(m, entry["analog_smiles"], index)
+            substrate_reactions.append({**base,
+                "product_smiles": prod["smiles"] if prod else None,
+                "product_provenance": prod["provenance"] if prod else None})
     return {**entry, "product_reactions": product_reactions, "substrate_reactions": substrate_reactions}
 
 
@@ -229,6 +232,34 @@ def resolve_native_substrate(producing_match, analog_smiles, index) -> dict | No
         sim = tanimoto(smi, analog_smiles)
         if sim > best_sim:
             best, best_sim = (chebi, smi), sim
+    if best is None:
+        return None
+    chebi, smi = best
+    return {"smiles": smi, "chebi": chebi, "provenance": Provenance(**index["provenance"])}
+
+
+def resolve_main_product(consuming_match, analog_smiles, index) -> dict | None:
+    """Pick the principal PRODUCT of a substrate-side (analog-consumed) Rhea reaction: the
+    RIGHT-side participant with the most heavy atoms whose SMILES resolves and differs from the
+    analogue. Small co-products (CO2, H2O, AMP, diphosphate, H+, ...) fall away by size -- no
+    blocklist to maintain (which would also brush THE ONE RULE); the analogue itself, present on
+    the right in a bidirectional 'both' reaction, is excluded by connectivity. Returns
+    {"smiles", "chebi", "provenance": Provenance} grounded in the cached Rhea file, or None when
+    no concrete right participant resolves (generic-ChEBI-class edge). Used only to DRAW the
+    reaction for the eye; never a claim. ChEBI ids iterated sorted for determinism."""
+    right = (consuming_match or {}).get("right_chebis") or []
+    analog_block = _connectivity_block(analog_smiles)
+    best, best_heavy = None, -1
+    for chebi in sorted(right):
+        smi = smiles_for_chebi(chebi, index)
+        if not smi or _connectivity_block(smi) == analog_block:
+            continue
+        mol = Chem.MolFromSmiles(smi)
+        if mol is None:
+            continue
+        heavy = mol.GetNumHeavyAtoms()
+        if heavy > best_heavy:
+            best, best_heavy = (chebi, smi), heavy
     if best is None:
         return None
     chebi, smi = best

@@ -252,11 +252,26 @@ def _section1_card(card, target_smiles):
                     _product_reaction_row(pr, card, target_smiles)
         if srs:
             st.markdown("**Analog is the substrate** — Route B (deeper reasoning coming next)")
-            for sr in srs:
-                _substrate_reaction_row(sr)
+            name = card.get("analog_name") or (card.get("analog") or {}).get("value", "?")
+            plural = "reaction" if len(srs) == 1 else "reactions"
+            with st.expander(f"{name} · {len(srs)} {plural} where it is the substrate", expanded=False):
+                analog = card["analog_smiles"]
+                for i, sr in enumerate(srs):
+                    if i:
+                        st.divider()
+                    _substrate_reaction_row(sr, analog)
 
 
-def _substrate_reaction_row(sr):
+def _substrate_reaction_row(sr, analog_smiles):
+    # drawn reaction: the analogue (substrate) -> its main product, cofactors omitted, so the user
+    # sees the transformation by eye. The product SMILES is grounded from Rhea participants; when it
+    # can't be resolved we skip the drawing (never invent) and fall back to the equation text below.
+    prod = sr.get("product_smiles")
+    if prod:
+        rxn = draw_reaction([analog_smiles], [prod], subimg=(220, 180))
+        if rxn is not None:
+            st.image(rxn, caption="core reaction (cofactors omitted) — analogue → main product",
+                     width="content")
     st.markdown(f"<span style='color:gray'>{sr.get('rhea_id')}</span> · {_ec_line(sr)}",
                 unsafe_allow_html=True)
     if sr.get("equation"):
