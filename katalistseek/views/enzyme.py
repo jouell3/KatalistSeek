@@ -54,6 +54,14 @@ def _dossier(sel):
                    "runs on its sequence regardless.")
 
 
+def _use_enzyme_example(value):
+    """Chip on_click callback: set the enzyme_query widget value + the run flag. Runs before the
+    rerun re-creates the widget, so setting the widget-keyed `enzyme_query` is allowed here (doing
+    it inside the click body — after the widget is instantiated — raises StreamlitAPIException)."""
+    st.session_state["enzyme_query"] = value
+    st.session_state["_ex2_run"] = value
+
+
 def render():
     st.title("Enzyme scope (Mode 2)")
     st.caption("Search a UniProt/SwissProt enzyme (name, gene, EC, or accession), pick one, and get "
@@ -72,10 +80,11 @@ def render():
     ecols = st.columns(len(MODE2_EXAMPLES))
     for col, (label, value) in zip(ecols, MODE2_EXAMPLES):
         with col:
-            if st.button(label, key=f"ex2_{value}", width="stretch"):
-                st.session_state["enzyme_query"] = value
-                st.session_state["_ex2_run"] = value
-                st.rerun()
+            # on_click runs BEFORE the rerun re-instantiates the widget — the only place we may set
+            # the widget-keyed `enzyme_query` (writing it after the text_input is instantiated raises
+            # StreamlitAPIException). It also sets the run flag the guard below consumes.
+            st.button(label, key=f"ex2_{value}", width="stretch",
+                      on_click=_use_enzyme_example, args=(value,))
 
     ex = st.session_state.pop("_ex2_run", None)
     if (search and query.strip()) or ex:

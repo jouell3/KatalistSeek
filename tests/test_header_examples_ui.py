@@ -25,3 +25,20 @@ def test_mode1_example_flag_triggers_run(monkeypatch):
     at = AppTest.from_function(script).run()
     assert not at.exception
     assert cap.get("q") == "vanillin"                 # the flag drove run_mode1 with the example
+
+
+def test_mode1_example_chip_click_runs(monkeypatch):
+    # REGRESSION: actually CLICK the chip (the seeded-flag test missed the click path). Mode 1's
+    # target field is keyless, so setting target_name in the click body is legal — confirm it holds.
+    from katalistseek.views import header as H
+    cap = {}
+    monkeypatch.setattr(H, "run_mode1", lambda q: (cap.__setitem__("q", q), {"seeded": 1})[1])
+    monkeypatch.setattr(H, "dossier_to_dict", lambda raw: {})
+    def script():
+        from katalistseek.views import header
+        header.render()
+    at = AppTest.from_function(script).run()
+    assert not at.exception
+    next(b for b in at.button if b.key == "ex1_vanillin").click().run()
+    assert not at.exception                            # no StreamlitAPIException on the click rerun
+    assert cap.get("q") == "vanillin"                  # click drove run_mode1 with the example
