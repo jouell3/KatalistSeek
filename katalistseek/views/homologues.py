@@ -326,7 +326,7 @@ def _substrate_rows_table(rows):
         table.append({"": _DRIFT_BADGE.get(r.get("drift"), r.get("drift") or ""),
                       "organism": r.get("organism") or r.get("accession"),
                       "accession": r.get("accession"), "reaction": eq, "EC": ec})
-    st.dataframe(table, hide_index=True, use_container_width=True)
+    st.dataframe(table, hide_index=True, width="stretch")
 
 
 def _render_substrate_scope(b, hits, *, auto=False):
