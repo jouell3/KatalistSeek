@@ -21,7 +21,19 @@ def _candidate_card(a):
     hi = delta_highlight_atoms(a["smiles"], (a.get("delta") or {}).get("mcs_smarts", ""))
     img = draw_molecule_highlighted(a["smiles"], hi, size=(240, 180))
     if img:
-        st.image(img, caption="candidate (delta vs native substrate highlighted)", width="content")
+        st.image(img, width="stretch")
+
+
+_GRID_COLS = 4   # compact tiles (name + structure), so a grid beats full-width rows — mirrors Mode 1
+
+
+def _candidate_grid(cards, cols_per_row=_GRID_COLS):
+    """Candidate tiles in a compact grid (like Mode 1's Section-2 grid) instead of full-width rows."""
+    for i in range(0, len(cards), cols_per_row):
+        row = st.columns(cols_per_row)
+        for col, a in zip(row, cards[i:i + cols_per_row]):
+            with col, st.container(border=True):
+                _candidate_card(a)
 
 
 def render():
@@ -63,12 +75,8 @@ def render():
     # Two sections, mirroring the Mode 1 discovery buckets.
     if grounded:
         st.markdown(f"### Analogue substrates with a Rhea reference ({len(grounded)})")
-        for a in grounded:
-            with st.container(border=True):
-                _candidate_card(a)
+        _candidate_grid(grounded)
     if ungrounded:
         st.markdown(f"### No enzymatic reaction found for these analogue molecules ({len(ungrounded)})")
         st.caption("Not documented in Rhea — but they are natural products, worth a look.")
-        for a in ungrounded:
-            with st.container(border=True):
-                _candidate_card(a)
+        _candidate_grid(ungrounded)
