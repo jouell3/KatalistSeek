@@ -192,6 +192,9 @@ def _render_family_section(b, hits):
     msa_key = f"msa::{rhea}"
     msa_job = ui_jobs.get_job(msa_key)
     if msa_job is None:
+        st.caption("Build a multiple-sequence alignment of the up-to-15 closest homologues (≥50% "
+                   "identity to the seed enzyme). Once built, you can see how the grounded pocket "
+                   "residues are conserved across the family, and download the full alignment.")
         if st.button("Build family alignment", key=f"build_msa_{rhea}"):
             ui_jobs.start_job(msa_key, seed, lambda h, s=seed, m=list(fam): workers.msa_worker(h, s, m))
             st.rerun()
@@ -316,6 +319,9 @@ def _render_volume_section(b, msa, fam):
     vol_key = f"volume::{rhea}"
     vol_job = ui_jobs.get_job(vol_key)
     if vol_job is None:
+        st.caption("Measure each family member's binding-pocket geometry with fpocket — volume, "
+                   "hydrophobicity, polarity, SASA, druggability — anchored on the aligned pocket "
+                   "residues, so you can compare how the pocket differs across orthologs.")
         if st.button("Measure pocket descriptors", key=f"build_vol_{rhea}"):
             ui_jobs.start_job(vol_key, seed,
                               lambda h, s=seed, m=list(fam), a=dict(msa): workers.volume_batch_worker(h, s, m, a))
