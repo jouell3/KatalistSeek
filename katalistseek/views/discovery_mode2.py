@@ -1,12 +1,81 @@
 """Mode 2 Discovery (Step 1): candidate substrate analogues for the picked enzyme. Display mirrors
 the Mode 1 Discovery cards so the user is not lost. Grounded, no LLM — every candidate is a live
 COCONUT record; the list is a set of HYPOTHESES."""
+import time
 import streamlit as st
 from .. import ui_jobs, workers
 from ..ui import draw_molecule_highlighted, draw_molecule, draw_reaction
 from ..chem import delta_highlight_atoms
 from .theme import pill
 from ._guide_widgets import page_help_expander
+
+
+_FAMILY_MAX = 10   # seed + top-9 homologues
+
+
+def _family_members(acc, sel, hits):
+    """Seed (native reference) + top-9 homologues by identity, seed excluded from the homologue list."""
+    members = [{"accession": acc, "protein_name": sel.get("protein_name"),
+                "organism": sel.get("organism"), "is_seed": True}]
+    homs = []
+    for h in hits:
+        a = h["accession"]
+        hacc = a["value"] if isinstance(a, dict) else a.value
+        if hacc == acc:
+            continue
+        homs.append({"accession": hacc, "protein_name": h.get("protein_name"),
+                     "organism": h.get("organism"), "is_seed": False, "identity": h.get("identity") or 0.0})
+    homs.sort(key=lambda m: m["identity"], reverse=True)
+    return members + [{k: v for k, v in m.items() if k != "identity"} for m in homs[:_FAMILY_MAX - 1]]
+
+
+def _render_pocket_fit(a, acc, sel, native_smiles, hits, backend):
+    """On-demand: rank the family's measured pockets by likelihood of accepting analogue `a`."""
+    analog = a["smiles"]
+    if not st.button("Which homologue could accept this?", key=f"pfit_{acc}_{analog}"):
+        # keep rendering once the ranking job exists (persist across reruns)
+        if not ui_jobs.get_job(f"pocket_rank::{analog}::{acc}"):
+            return
+    if not native_smiles:
+        st.caption("No native substrate resolved — can't compare pockets."); return
+    # Stage 1: family descriptors (resolved once per enzyme, reused across analogues)
+    fkey = f"family_pockets::{acc}"
+    ui_jobs.start_job(fkey, acc, lambda h, m=_family_members(acc, sel, hits): workers.family_pockets_worker(h, m))
+    fjob = ui_jobs.get_job(fkey) or {}
+    if fjob.get("status") == "running":
+        with st.spinner("Measuring family pockets (fpocket)…"):
+            time.sleep(1.0)
+        st.rerun(); return
+    fres = fjob.get("result") or []
+    if isinstance(fres, dict) and fres.get("err"):
+        st.warning(fres["err"]); return
+    # Stage 2: comparative ranking for THIS analogue
+    rkey = f"pocket_rank::{analog}::{acc}"
+    ui_jobs.start_job(rkey, analog, lambda h, mm=list(fres), n=native_smiles, b=backend:
+                      workers.pocket_rank_worker(h, analog, n, mm, b))
+    rjob = ui_jobs.get_job(rkey) or {}
+    if rjob.get("status") == "running":
+        with st.spinner("Reasoning over pocket geometry…"):
+            time.sleep(1.0)
+        st.rerun(); return
+    res = rjob.get("result") or {}
+    if not res.get("ok"):
+        st.warning(res.get("message") or "Ranking unavailable."); return
+    st.markdown(f"**Likelihood each family pocket accepts _{a.get('name') or analog}_** "
+                f"<span style='color:gray;font-size:0.85em'>· scored by {res.get('model')} (inferred)</span>",
+                unsafe_allow_html=True)
+    st.dataframe(
+        [{"protein": r.get("protein_name") or r["accession"], "accession": r["accession"],
+          "native": "✓" if r.get("is_seed") else "",
+          "volume Å³": round((r.get("descriptors") or {}).get("volume", 0.0)),
+          "hydrophobicity": round((r.get("descriptors") or {}).get("hydrophobicity", 0.0)),
+          "likelihood (1–5)": r.get("score"), "why": r.get("rationale")}
+         for r in res.get("rows") or []],
+        hide_index=True)
+    skipped = res.get("skipped") or []
+    if skipped:
+        st.caption("No measurable pocket (not scored): "
+                   + ", ".join(f"{s.get('protein_name') or s['accession']}" for s in skipped))
 
 
 def _candidate_card(a):
@@ -27,16 +96,17 @@ def _candidate_card(a):
 _GRID_COLS = 4   # compact tiles (name + structure), so a grid beats full-width rows — mirrors Mode 1
 
 
-def _candidate_grid(cards, cols_per_row=_GRID_COLS):
+def _candidate_grid(cards, acc, sel, native_smiles, hits, backend, cols_per_row=_GRID_COLS):
     """Candidate tiles in a compact grid (like Mode 1's Section-2 grid) instead of full-width rows."""
     for i in range(0, len(cards), cols_per_row):
         row = st.columns(cols_per_row)
         for col, a in zip(row, cards[i:i + cols_per_row]):
             with col, st.container(border=True):
                 _candidate_card(a)
+                _render_pocket_fit(a, acc, sel, native_smiles, hits, backend)
 
 
-def _grounded_expander(a):
+def _grounded_expander(a, acc, sel, native_smiles, hits, backend):
     """One grounded analogue as a single expander: label = name · sim%; body = all its Rhea
     reactions drawn as full reactions (cofactors omitted). No per-reaction buttons — it's grounded."""
     sim = (a.get("delta") or {}).get("core_fraction") or 0.0
@@ -58,6 +128,7 @@ def _grounded_expander(a):
                     for e in enzymes[:6])
                 more = f" · +{len(enzymes) - 6} more" if len(enzymes) > 6 else ""
                 st.caption(f"enzyme(s): {shown}{more}")
+        _render_pocket_fit(a, acc, sel, native_smiles, hits, backend)
 
 
 def render():
@@ -71,11 +142,11 @@ def render():
     st.caption(f"Candidate substrates for **{sel.get('protein_name') or acc}** ({acc}). These are "
                "structurally-similar natural products — HYPOTHESES, not evidence of activity.")
     hits = ((ui_jobs.get_job(f"blast::enzyme:{acc}") or {}).get("result") or {}).get("hits") or []
+    backend = st.session_state.get("backend", "local")
     key = f"mode2disc::{acc}"
     ui_jobs.start_job(key, acc, lambda h, a=acc, hh=list(hits): workers.candidate_substrates_worker(h, a, hh))
     job = ui_jobs.get_job(key) or {}
     if job.get("status") == "running":
-        import time
         with st.spinner("Finding candidate substrates…"):
             time.sleep(1.0)
         st.rerun(); return
@@ -83,6 +154,7 @@ def render():
     if res.get("err"):
         st.warning(f"Discovery failed: {res['err']}"); return
     payload = res.get("payload") or {}
+    native_smiles = ((payload.get("native") or [{}])[0]).get("smiles")
     if not payload.get("source"):
         st.info("No annotated reaction on this enzyme or its homologues — can't derive a native substrate."); return
     natives = payload.get("native") or []
@@ -95,7 +167,7 @@ def render():
     else:                                        # no drawable product side — fall back to the substrate structure
         for n in natives:
             img = draw_molecule(n["smiles"], size=(220, 170))
-            if img: st.image(img, caption=n["chebi"], width="content")
+            if img: st.image(img, caption=n.get("chebi"), width="content")
     analogues = payload.get("analogues") or []
     if not analogues:
         st.caption("No similar natural products found in COCONUT for this substrate."); return
@@ -105,8 +177,8 @@ def render():
     if grounded:
         st.markdown(f"### Analogue substrates with a Rhea reference ({len(grounded)})")
         for a in grounded:
-            _grounded_expander(a)
+            _grounded_expander(a, acc, sel, native_smiles, hits, backend)
     if ungrounded:
         st.markdown(f"### No enzymatic reaction found for these analogue molecules ({len(ungrounded)})")
         st.caption("Not documented in Rhea — but they are natural products, worth a look.")
-        _candidate_grid(ungrounded)
+        _candidate_grid(ungrounded, acc, sel, native_smiles, hits, backend)
