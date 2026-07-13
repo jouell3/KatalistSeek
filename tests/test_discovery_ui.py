@@ -59,7 +59,8 @@ def _survey_card(name="naringenin chalcone"):
                                    "substrate_smiles": "O=C(C=Cc1ccc(O)cc1)c1c(O)cc(O)cc1O",
                                    "signal_verdict": "compatible", "signals": {}, "note": None}],
             "substrate_reactions": [{"rhea_id": "RHEA:11", "rhea_url": "u/11", "equation": "A = X",
-                                     "direction": "consumes", "ec": None, "enzymes": []}]}
+                                     "direction": "consumes", "ec": None, "enzymes": [],
+                                     "product_smiles": "Oc1ccccc1O"}]}
 
 
 def test_survey_renders_two_sections_and_reaction_sides():
@@ -75,6 +76,8 @@ def test_survey_renders_two_sections_and_reaction_sides():
     assert "naringenin chalcone" in text and "some-natural" in text
     assert "CHI" in text and "rhea-db.org/rhea?query=ec:5.5.1.6" in text
     assert "coming next" in text.lower()          # substrate-side Route B marker
+    expander_labels = " ".join(str(e.label) for e in at.expander)
+    assert "where it is the substrate" in expander_labels   # per-analogue substrate expander
 
 
 def test_survey_view_has_no_auto_reason_trigger():

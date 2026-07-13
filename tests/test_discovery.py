@@ -814,13 +814,15 @@ def test_classify_and_reason_emits_after_relevance_before_slow_reasoning(monkeyp
 
 def test_survey_one_analog_splits_sides_and_scores_product_reactions(monkeypatch):
     idx = {"provenance": {"source": "Rhea", "record_id": "r", "url": "u", "retrieved_at": "t"},
-           "chebi_smiles": {"CHEBI:S": "O=C(C=Cc1ccc(O)cc1)c1c(O)cc(O)cc1O"}}
+           "chebi_smiles": {"CHEBI:S": "O=C(C=Cc1ccc(O)cc1)c1c(O)cc(O)cc1O",
+                            "CHEBI:X": "Oc1ccccc1O", "CHEBI:CO2": "O=C=O"}}
     matches = [
         {"rhea_id": "RHEA:10", "rhea_url": "u/10", "equation": "S = A", "direction": "produces",
          "ec": None, "enzymes": [_enz("E1")],
          "left_chebis": ["CHEBI:S"], "right_chebis": ["CHEBI:A"]},
-        {"rhea_id": "RHEA:11", "rhea_url": "u/11", "equation": "A = X", "direction": "consumes",
-         "ec": None, "enzymes": [_enz("E2")], "left_chebis": ["CHEBI:A"], "right_chebis": ["CHEBI:X"]},
+        {"rhea_id": "RHEA:11", "rhea_url": "u/11", "equation": "A = X + CO2", "direction": "consumes",
+         "ec": None, "enzymes": [_enz("E2")], "left_chebis": ["CHEBI:A"],
+         "right_chebis": ["CHEBI:X", "CHEBI:CO2"]},
     ]
     monkeypatch.setattr(D, "rhea_reactions_for_chebis", lambda ids, client=None: {"molecule_chebi": ids[0], "matches": matches})
     entry = {"analog": _analog("A", "c1ccccc1")["analogue"], "analog_smiles": "Oc1ccc(cc1)/C=C/C(=O)c1c(O)cc(O)cc1O",
@@ -832,7 +834,9 @@ def test_survey_one_analog_splits_sides_and_scores_product_reactions(monkeypatch
     assert pr["rhea_id"] == "RHEA:10"
     assert pr["substrate_smiles"] == "O=C(C=Cc1ccc(O)cc1)c1c(O)cc(O)cc1O"   # resolved native substrate
     assert pr["signal_verdict"] in ("compatible", "incompatible", "uncertain")
-    assert out["substrate_reactions"][0]["rhea_id"] == "RHEA:11"
+    sr = out["substrate_reactions"][0]
+    assert sr["rhea_id"] == "RHEA:11"
+    assert sr["product_smiles"] == "Oc1ccccc1O"   # largest grounded product (catechol), CO2 falls away
 
 
 def test_survey_analogs_sorts_into_two_sections(monkeypatch):
