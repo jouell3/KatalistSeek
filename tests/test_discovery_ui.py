@@ -422,3 +422,7 @@ def test_substrate_is_target_labeled_consumes_not_incompatible():
     assert "deterministic: reaction-incompatible" not in blob   # not the failure framing
     assert "acts ON the target" in caps                         # explanatory note shown
     assert "size-direction conflict" not in caps                # misleading incompatible note suppressed
+    labels = [str(b.label).lower() for b in at.button]          # informational only — no action buttons
+    assert not any("find required precursor" in l for l in labels)
+    assert not any("get the model's opinion" in l for l in labels)
+    assert "isn't assessed" not in caps.lower()                 # pocket 'not assessed' line also suppressed

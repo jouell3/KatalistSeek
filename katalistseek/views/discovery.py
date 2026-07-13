@@ -293,6 +293,10 @@ def _product_reaction_row(pr, card, target_smiles):
         st.markdown(f"<span style='color:gray;font-size:0.85em'>enzymes: {links}</span>", unsafe_allow_html=True)
     if pr.get("note") and not pr.get("substrate_is_target"):   # the incompatible note is misleading here
         st.caption(pr["note"])
+    if pr.get("substrate_is_target"):
+        # Informational only: the target IS the substrate, so there's no precursor to find and no
+        # "could it yield the target" to ask — suppress all action buttons (precursor/opinion/pocket).
+        return
     if not sub:
         st.caption("native substrate not resolvable — no model opinion available")
         return
