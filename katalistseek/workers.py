@@ -13,6 +13,7 @@ from .core.relevance import rank_candidates
 from .core.msa import columns_for_positions, residues_at_columns
 from .core.pocket_volume import anchored_descriptors
 from .core import mode2_discovery
+from .core.mode2_pocket_fit import resolve_family_pocket_descriptors, rank_family_pocket_fit
 from .clients.alphafold import fetch_prediction, fetch_structure
 from .model import make_llm, AnthropicLLM
 from .serialize import pocket_to_dict, ranked_to_dict, discovery_to_dict
@@ -40,6 +41,29 @@ def candidate_substrates_worker(handle, seed_acc, hits) -> None:
         handle.set_result({"payload": payload, "err": None}); handle.set_progress(1, 1)
     except Exception as e:
         handle.set_result({"payload": None, "err": str(e)}); handle.set_progress(1, 1)
+
+
+def family_pockets_worker(handle, members) -> None:
+    """Resolve measured pocket descriptors for a family (seed + homologues), ONCE per enzyme.
+    Failure-safe. Headless — no st.*."""
+    handle.set_progress(0, 1)
+    try:
+        handle.set_result(resolve_family_pocket_descriptors(members))
+    except Exception as e:
+        handle.set_result({"err": f"Family pockets unavailable ({type(e).__name__})."})
+    handle.set_progress(1, 1)
+
+
+def pocket_rank_worker(handle, analog_smiles, native_substrate_smiles, member_rows, backend) -> None:
+    """Comparative pocket-fit ranking for ONE analogue over the family's measured pockets.
+    Failure-safe: any error becomes {"ok": False, "message": ...}. Headless."""
+    handle.set_progress(0, 1)
+    try:
+        llm = make_llm(backend=backend)
+        handle.set_result(rank_family_pocket_fit(analog_smiles, native_substrate_smiles, member_rows, llm=llm))
+    except Exception as e:
+        handle.set_result({"ok": False, "message": f"Ranking unavailable ({type(e).__name__})."})
+    handle.set_progress(1, 1)
 
 
 def blast_branch_worker(handle, seed: str) -> None:
