@@ -16,7 +16,8 @@ def test_substrate_side_returns_left_chebis():
     cap = {}
     out = rhea.substrate_side_chebis("RHEA:11228", client=_client(cap))
     assert out == ["CHEBI:15605", "CHEBI:58349"]          # left side only (product side excluded)
-    assert "RHEA:11228" in cap["url"] and "htmlequation" in cap["url"]
+    assert ("RHEA:11228" in cap["url"] or "RHEA%3A11228" in cap["url"])   # httpx encodes ":"
+    assert "htmlequation" in cap["url"]
 
 def test_substrate_side_blank_and_no_match():
     assert rhea.substrate_side_chebis("") == []
