@@ -42,7 +42,9 @@ def test_candidate_substrates_uses_seed_then_ranks_grounded_first(monkeypatch):
     monkeypatch.setattr(rhea, "rhea_reactions_for_chebis",
                         lambda ids, **k: {"molecule_chebi": ids[0], "matches": [
                             {"rhea_id": "RHEA:9", "equation": "p = q",
-                             "left_chebis": {"CHEBI:rl"}, "right_chebis": {"CHEBI:rr"}}]})
+                             "left_chebis": {"CHEBI:rl"}, "right_chebis": {"CHEBI:rr"},
+                             "enzymes": [{"protein_name": "Test enzyme",
+                                          "accession": type("C", (), {"value": "P9"})(), "organism": "E. coli"}]}]})
     out = m2.candidate_substrates("P1", [], index={"blocks": {}})
     assert out["source"] == "seed" and out["err"] is None
     assert out["enzyme_reaction"]["rhea_id"] == "RHEA:1"              # enzyme reaction for the top-of-page drawing
@@ -52,6 +54,7 @@ def test_candidate_substrates_uses_seed_then_ranks_grounded_first(monkeypatch):
     assert a2["rhea_grounded"] is True
     r0 = a2["rhea_reactions"][0]                                       # drawable dict, not a bare id
     assert r0["rhea_id"] == "RHEA:9" and r0["reactant_smiles"] == ["CC"] and r0["product_smiles"] == ["CCCC"]
+    assert r0["enzymes"] == [{"name": "Test enzyme", "accession": "P9", "organism": "E. coli"}]  # enzyme surfaced
     assert a2["coconut_url"] == "https://coconut.naturalproducts.net/compounds/CNP2"  # real Provenance.url
 
 

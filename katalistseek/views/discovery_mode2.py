@@ -49,6 +49,15 @@ def _grounded_expander(a):
             link = f"[{rid}](https://www.rhea-db.org/rhea/{rid.split(':')[-1]})" if rid else ""
             eq = r.get("equation")
             st.caption(link + (f" · {eq}" if eq else ""))
+            enzymes = r.get("enzymes") or []
+            if enzymes:
+                shown = "; ".join(
+                    (f"[{e.get('name') or e['accession']}](https://www.uniprot.org/uniprotkb/{e['accession']}/entry)"
+                     if e.get("accession") else (e.get("name") or "?"))
+                    + (f" ({e['organism']})" if e.get("organism") else "")
+                    for e in enzymes[:6])
+                more = f" · +{len(enzymes) - 6} more" if len(enzymes) > 6 else ""
+                st.caption(f"enzyme(s): {shown}{more}")
 
 
 def render():

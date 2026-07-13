@@ -136,7 +136,10 @@ def candidate_substrates(seed_acc: str, hits, *, index, client=None, max_analogu
                         rxns.append({
                             "rhea_id": m["rhea_id"], "equation": m.get("equation"),
                             "reactant_smiles": _drawable_smiles(sorted(m.get("left_chebis") or []), client=client),
-                            "product_smiles": _drawable_smiles(sorted(m.get("right_chebis") or []), client=client)})
+                            "product_smiles": _drawable_smiles(sorted(m.get("right_chebis") or []), client=client),
+                            "enzymes": [{"name": e.get("protein_name"),
+                                         "accession": getattr(e.get("accession"), "value", None),
+                                         "organism": e.get("organism")} for e in (m.get("enzymes") or [])]})
                 except Exception:
                     rxns = []
             _prov = getattr(a["analogue"], "provenance", None)

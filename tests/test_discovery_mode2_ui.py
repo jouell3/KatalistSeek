@@ -25,7 +25,8 @@ def test_candidates_render_grounded_expander_with_reactions():
                   {"name":"Naringenin","smiles":"CCOC","coconut_url":"http://x",
                    "delta":{"mcs_smarts":"C","core_fraction":1.0},"organisms":["Citrus"],"rhea_grounded":True,
                    "rhea_reactions":[{"rhea_id":"RHEA:9","equation":"p = q",
-                                      "reactant_smiles":["CCO"],"product_smiles":["CCC"]}],
+                                      "reactant_smiles":["CCO"],"product_smiles":["CCC"],
+                                      "enzymes":[{"name":"Chalcone isomerase","accession":"P9","organism":"E. coli"}]}],
                    "native_smiles":"CCO"}],
                 "err":None}, "err":None}}
         from katalistseek.views import discovery_mode2
@@ -33,4 +34,6 @@ def test_candidates_render_grounded_expander_with_reactions():
     at = AppTest.from_function(script).run()
     assert not at.exception
     assert "Analogue substrates with a Rhea reference" in " ".join(m.value for m in at.markdown)  # section header
-    assert "RHEA:9" in " ".join(c.value for c in at.caption)      # reaction caption inside the grounded expander
+    caps = " ".join(c.value for c in at.caption)
+    assert "RHEA:9" in caps                                       # reaction caption inside the grounded expander
+    assert "Chalcone isomerase" in caps                           # enzyme performing the reaction is surfaced
