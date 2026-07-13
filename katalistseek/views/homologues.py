@@ -39,6 +39,15 @@ def _interpretation_target(rhea_id, session_target):
     return None if str(rhea_id or "").startswith("enzyme:") else session_target
 
 
+def _fmt_window(slic, center_idx, conserved):
+    """One ±window slice as HTML: flanks muted, centre residue bold (green if conserved, red if not)."""
+    c = "#1a7f37" if conserved else "#cf222e"
+    left, ctr, right = slic[:center_idx], slic[center_idx:center_idx + 1], slic[center_idx + 1:]
+    return (f"<span style='color:#9aa0aa'>{left}</span>"
+            f"<b style='color:{c}'>{ctr}</b>"
+            f"<span style='color:#9aa0aa'>{right}</span>")
+
+
 def _render_conservation_popover(msa):
     """Focused, windowed conservation view: rows = organisms, one column per seed pocket
     residue showing a +/-3 window with the center residue bracketed."""
@@ -55,25 +64,42 @@ def _render_conservation_popover(msa):
     positions = [p["position"] for p in pockets]
     cols = columns_for_positions(seed_aligned, positions)   # {pos: col}
     with st.popover("Conserved pocket residues"):
-        st.caption("Each column is a seed binding residue (±3 neighbours); the centre "
-                   "residue is bracketed. Read down a column to see where orthologs diverge.")
-        rows = []
+        st.caption("Each column is a seed binding residue (±3 neighbours); the centre residue is "
+                   "bold — green if conserved, red if it diverges. Read down a column to see where "
+                   "orthologs diverge; the last row counts conserved orthologs.")
+        # seed's centre residue per pocket column (the conservation reference)
+        seed_center = {}
+        for p in pockets:
+            col = cols.get(p["position"])
+            slic = window(alignment, col, w=POPOVER_WINDOW).get(seed, "") if col is not None else ""
+            ci = min(col, POPOVER_WINDOW) if col is not None else 0
+            seed_center[p["position"]] = slic[ci:ci + 1] if slic else None
+        labels = [f"{p['amino_acid']}{p['position']}" for p in pockets]
+        head = ("<tr><th style='text-align:left'>organism</th><th>accession</th>"
+                + "".join(f"<th>{l}</th>" for l in labels) + "</tr>")
+        counts = {p["position"]: 0 for p in pockets}
+        n_members, body = 0, []
         for acc in order:
-            row = {"organism": organisms.get(acc) or acc, "accession": acc}
+            is_seed = acc == seed
+            n_members += 0 if is_seed else 1
+            cells = []
             for p in pockets:
                 col = cols.get(p["position"])
-                label = f"{p['amino_acid']}{p['position']}"
-                if col is None:
-                    row[label] = "—"
-                    continue
-                slic = window(alignment, col, w=POPOVER_WINDOW).get(acc, "")
-                center = min(col, POPOVER_WINDOW)   # index of the centre residue within the (clamped) slice
-                if slic:
-                    row[label] = slic[:center] + "[" + slic[center:center + 1] + "]" + slic[center + 1:]
-                else:
-                    row[label] = "—"
-            rows.append(row)
-        st.dataframe(rows, hide_index=True)
+                slic = window(alignment, col, w=POPOVER_WINDOW).get(acc, "") if col is not None else ""
+                if col is None or not slic:
+                    cells.append("—"); continue
+                ci = min(col, POPOVER_WINDOW)
+                conserved = slic[ci:ci + 1] == seed_center[p["position"]]
+                if conserved and not is_seed:
+                    counts[p["position"]] += 1
+                cells.append(_fmt_window(slic, ci, conserved))
+            body.append("<tr><td style='text-align:left'>" + (organisms.get(acc) or acc) + "</td>"
+                        f"<td>{acc}</td>"
+                        + "".join(f"<td style='font-family:monospace'>{c}</td>" for c in cells) + "</tr>")
+        summary = ("<tr><td style='text-align:left'><b>conserved</b></td><td></td>"
+                   + "".join(f"<td>{counts[p['position']]} / {n_members}</td>" for p in pockets) + "</tr>")
+        st.markdown("<div style='overflow-x:auto'><table>"
+                    + head + "".join(body) + summary + "</table></div>", unsafe_allow_html=True)
         # Surface the pocket-residue labels in markdown too (stable for tests + quick scan).
         st.markdown("Pocket columns: " + " · ".join(f"`{p['amino_acid']}{p['position']}`" for p in pockets))
 

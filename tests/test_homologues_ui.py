@@ -769,3 +769,21 @@ def test_mode1_incoherent_branch_has_no_literature_search():
     assert not at.exception
     text = " ".join(m.value for m in at.markdown)
     assert "Search the literature (Europe PMC)" not in text
+
+
+def test_conservation_popover_colors_and_count_row():
+    # A pocket residue where one member conserves the seed's centre and one diverges: expect a green
+    # centre (conserved) + a red centre (divergent) span and a "/ 2" conserved-count over 2 members.
+    def script():
+        from katalistseek.views import homologues
+        msa = {"alignment": {"SEED": "MK-TAY", "M0": "MKQTAY", "M1": "MRQTAY"},
+               "order": ["SEED", "M0", "M1"],
+               "organisms": {"SEED": "(seed)", "M0": "org0", "M1": "org1"},
+               "pocket_residues": [{"position": 2, "amino_acid": "K", "role": "binding"}]}
+        homologues._render_conservation_popover(msa)
+    at = AppTest.from_function(script).run()
+    assert not at.exception
+    md = " ".join(m.value for m in at.markdown)
+    assert "#1a7f37" in md and "#cf222e" in md      # a conserved (green) + a divergent (red) centre
+    assert "/ 2" in md                               # conserved-count row over 2 non-seed members
+    assert "conserved" in md.lower()
