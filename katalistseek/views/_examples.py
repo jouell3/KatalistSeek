@@ -8,7 +8,7 @@ MODE1_EXAMPLES = [
     ("curcumin", "curcumin"),
     ("capsaicin", "capsaicin"),
     ("salicylic acid", "salicylic acid"),
-    ("COC1=C(C=CC(=…", "COC1=C(C=CC(=C1)/C=C/C(=O)O)O"),   # ferulic acid — SMILES identifier demo
+    ("ferulic acid", "ferulic acid"),   # Mode-1 resolves names via PubChem — a raw SMILES 404s, so use the name
     ("ethyl 4-oxocyclohexanecarboxylate", "ethyl 4-oxocyclohexanecarboxylate"),  # xenobiotic → refusal demo
 ]
 
