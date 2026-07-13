@@ -1,0 +1,10 @@
+[theme]
+# KatalistSeek — modern data-tool direction.
+# These four+base keys are supported on every Streamlit >= 1.40. Everything else
+# (fonts, radii, card/nav chrome) is handled by inject_css() in katalistseek/views/theme.py,
+# so the look is identical regardless of Streamlit version.
+base                     = "light"
+primaryColor             = "#4f46e5"   # buttons, toggle, focus ring, links
+backgroundColor          = "#f6f7f9"   # app canvas — a soft cool neutral, not pure white
+secondaryBackgroundColor = "#ffffff"   # cards / st.container(border=True) / inputs
+textColor                = "#1b1e26"   # near-black, cool

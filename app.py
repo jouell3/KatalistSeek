@@ -3,9 +3,11 @@
 carry heavy work across page switches."""
 import streamlit as st
 from katalistseek.views import header, start, mode1, homologues, discovery, pocket, enzyme
+from katalistseek.views.theme import inject_css
 from katalistseek.http import enable_http_cache
 
 st.set_page_config(page_title="KatalistSeek", layout="wide")
+inject_css()          # visual theme (chrome the native config.toml can't reach); presentation-only
 enable_http_cache()   # persistent API-response cache (always on for the app; model calls excluded)
 landing = st.Page(start.render, title="Start here", url_path="start", default=True)
 enzyme_page = st.Page(enzyme.render, title="Enzyme scope", url_path="enzyme")

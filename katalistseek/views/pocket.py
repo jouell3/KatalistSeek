@@ -1,10 +1,16 @@
 """Pocket / fit-discrimination view: read the background 'pocket' fetch job and render
-one representative pocket per EC class as a residue table. Polls only while running."""
+one representative pocket per EC class as a residue table. Polls only while running.
+
+Presentation: the pocket tier (grounded / inferred-by-homology / none) renders as a pill
+badge; its colour is unchanged (ui.pocket_tier_badge). The residue table is st.dataframe,
+styled by the global theme."""
 import time
 import streamlit as st
 from .. import ui_jobs
 from ..ui import pocket_tier_badge
 from ._guide_widgets import page_help_expander
+from .theme import pill
+from . import pocket3d
 
 _ROLE_ORDER = {"binding": 0, "catalytic": 1, "site": 2}
 
@@ -13,16 +19,21 @@ def _render_group(g):
     pk = g.get("pocket") or {}
     st.markdown(f"### EC {g.get('ec', '?')} — {g.get('protein_name') or '(unnamed)'} · {len(g.get('members') or [])} member(s)")
     text, color = pocket_tier_badge(pk.get("tier"))
-    bits = [f"<span style='color:{color}'>**{text}**</span>"]
+    bits = [pill(text, color)]
     struct = pk.get("structure")
     prov = struct.get("provenance") if isinstance(struct, dict) else None
     if prov and prov.get("url"):
         bits.append(f"[AlphaFold {prov.get('record_id')}]({prov['url']})")
     if pk.get("template_accession"):
         bits.append(f"template: {pk['template_accession']}")
-    st.markdown(" · ".join(bits), unsafe_allow_html=True)
+    st.markdown(" &nbsp;·&nbsp; ".join(bits), unsafe_allow_html=True)
 
     residues = pk.get("residues") or []
+    # 3D structure viewer (embedded HTML/3Dmol.js) — rendered when we can resolve the AlphaFold
+    # accession; the residue table below is the grounded source of truth either way.
+    acc = pocket3d.accession_from(pk)
+    if acc:
+        pocket3d.render(acc, residues)
     if residues:
         rows = sorted(residues, key=lambda r: _ROLE_ORDER.get(r.get("role"), 3))
         st.dataframe(

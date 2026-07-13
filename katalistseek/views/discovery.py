@@ -1,3 +1,9 @@
+"""Discovery view: bridge a novel target to grounded structural analogs and reason about
+whether documented enzymes could accept it. Outputs are cited HYPOTHESES, never facts.
+
+Presentation only: the deterministic / consumes-target / pocket-fit / positive-control
+badges render as pill()s (colours unchanged — they map straight through theme._resolve).
+All weighted-verdict logic, job wiring, and grounding is exactly as before."""
 import html
 import time
 from collections import Counter
@@ -8,6 +14,7 @@ from ..ui import (draw_molecule_highlighted, transfer_feasibility_badge,
                   positive_control_badge)
 from ..chem import delta_highlight_atoms
 from ._guide_widgets import page_help_expander
+from .theme import pill
 
 
 def _render_measured_pocket(pk):
@@ -287,15 +294,15 @@ def _product_reaction_row(pr, card, target_smiles):
     # distinct case — it consumes the target (a downstream/metabolic route), so label it as such
     # rather than the misleading "reaction-incompatible".
     if pr.get("substrate_is_target"):
-        st.markdown(f"<span style='color:#1f77b4;font-weight:600'>consumes the target</span> · {_ec_line(pr)}",
+        st.markdown(pill("consumes the target", "#1f77b4") + f" &nbsp;·&nbsp; {_ec_line(pr)}",
                     unsafe_allow_html=True)
         st.caption("This reaction's native substrate IS the target — it acts ON the target (its "
                    "downstream / metabolic fate), not a way to make it.")
     else:
         label, color = _reaction_deterministic_badge(pr)
-        st.markdown(f"<span style='color:{color};font-weight:600'>deterministic: {label}</span> "
-                    f"<span style='color:gray;font-size:0.8em'>×1</span> · {_ec_line(pr)}",
-                    unsafe_allow_html=True)
+        st.markdown(pill(f"deterministic: {label}", color)
+                    + " <span style='color:gray;font-size:0.8em'>×1</span>"
+                    + f" &nbsp;·&nbsp; {_ec_line(pr)}", unsafe_allow_html=True)
     if pr.get("equation"):
         st.caption(f"reaction (Rhea): {pr['equation']}")
     sub = pr.get("substrate_smiles")
@@ -387,14 +394,14 @@ def _render_pocket_fit(res, status):
     if not res.get("ok"):
         st.caption(res.get("message", "pocket assessment unavailable")); return
     label, color = transfer_feasibility_badge(res["feasible"])
-    st.markdown(f"<span style='color:{color};font-weight:600'>pocket fit: {label}</span> · confidence "
-                f"{res.get('confidence')}", unsafe_allow_html=True)
+    st.markdown(pill(f"pocket fit: {label}", color)
+                + f" &nbsp; confidence {res.get('confidence')}", unsafe_allow_html=True)
     pc = res.get("positive_control")
     if pc is not None:
         pc_text, pc_color = positive_control_badge({"fits": pc.get("fits")})
         if pc_text:
             fit = "fits its own pocket ✓" if pc.get("fits") else "did not fit solidly ⚠"
-            st.markdown(f"<span style='color:{pc_color}'>positive control: native substrate {fit}</span>",
+            st.markdown(pill(f"positive control: native substrate {fit}", pc_color),
                         unsafe_allow_html=True)
     st.markdown(f"{res.get('rationale','')} — _{res.get('pocket_features','')}_")
     if res.get("model"):
