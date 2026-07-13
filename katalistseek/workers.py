@@ -6,7 +6,7 @@ import dataclasses
 import time
 from .clients import blast, clustalo, uniprot, europepmc
 from .core.analogues import fetch_analogues, classify_analogues
-from .core.discovery import reaction_compatibility, survey_analogs, assess_pocket_fit_one
+from .core.discovery import reaction_compatibility, survey_analogs, assess_pocket_fit_one, derive_and_ground_precursor
 from .core.pocket import resolve_representative_pockets, resolve_pocket
 from .core.pocket_summary import summarize_pocket_family
 from .core.relevance import rank_candidates
@@ -106,6 +106,19 @@ def discovery_pocket_fit_worker(handle, analog_smiles, target_smiles, reaction, 
         handle.set_result(assess_pocket_fit_one(analog_smiles, target_smiles, reaction, llm=llm))
     except Exception as e:
         handle.set_result({"ok": False, "message": f"Pocket assessment unavailable ({type(e).__name__})."})
+    handle.set_progress(1, 1)
+
+
+def discovery_precursor_worker(handle, substrate_smiles, analog_smiles, target_smiles, backend) -> None:
+    """On-demand grounded retro: model proposes the required precursor S' and COCONUT grounds whether it
+    is a documented natural product. Serialized (existence carries a Provenance). Failure-safe."""
+    handle.set_progress(0, 1)
+    try:
+        llm = make_llm(backend=backend)
+        handle.set_result(discovery_to_dict(
+            derive_and_ground_precursor(substrate_smiles, analog_smiles, target_smiles, llm=llm)))
+    except Exception as e:
+        handle.set_result({"ok": False, "message": f"Precursor check unavailable ({type(e).__name__})."})
     handle.set_progress(1, 1)
 
 

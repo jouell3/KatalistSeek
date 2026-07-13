@@ -176,6 +176,30 @@ REACTION_COMPAT_TOOL_LEAN = {
 }
 
 
+PRECURSOR_TOOL = {
+    "name": "propose_precursor",
+    "description": ("An enzyme performs ONE fixed reaction: it converts a native substrate S into "
+                    "product A. Propose the substrate S' that this SAME reaction would convert into a "
+                    "desired target product T instead of A — S' relates to T exactly as S relates to A "
+                    "(take S and place on it the same feature by which T differs from A). Give S' as a "
+                    "valid SMILES. Chemistry and structure only — never name an enzyme, EC, accession, "
+                    "gene, or organism."),
+    "input_schema": {
+        "type": "object",
+        "properties": {
+            # reasoning first = the model's bounded scratchpad (it works out the transform before
+            # committing the structure), same idiom as REACTION_COMPAT_TOOL.
+            "reasoning": {"type": "string", "description": (
+                "Think first, in a few sentences: what atoms/bond does the S->A reaction change (the "
+                "reaction site)? How does T differ from A? Place that same difference on S to build S'.")},
+            "s_prime": {"type": "string", "description": "the proposed precursor substrate as a SMILES string"},
+            "rationale": {"type": "string", "description": "one line: why this S' yields T under the same reaction"},
+        },
+        "required": ["s_prime", "rationale"],
+    },
+}
+
+
 def _tools_to_ollama(tools: list) -> list:
     return [{"type": "function",
              "function": {"name": t["name"], "description": t["description"],

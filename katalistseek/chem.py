@@ -85,6 +85,25 @@ def net_atom_change(smiles_from: str, smiles_to: str) -> str:
     return "; ".join(parts)
 
 
+def heteroatom_swap(smiles_from: str, smiles_to: str) -> bool:
+    """True if going from one molecule to the other SWAPS a heteroatom for a DIFFERENT heteroatom
+    element (one heteroatom element removed AND a different one added) — an element transmutation a
+    single fixed enzymatic reaction cannot perform, so a HIGH-PRECISION incompatibility signal. C and
+    H are ignored. A mere heteroatom loss or gain that is NOT a swap is deliberately NOT flagged (it
+    can be a real promiscuity edge, so we don't over-claim incompatible). False on any parse failure
+    (never raises). Structural only, no identifiers."""
+    a = Chem.MolFromSmiles((smiles_from or "").strip())
+    b = Chem.MolFromSmiles((smiles_to or "").strip())
+    if a is None or b is None:
+        return False
+    ca = Counter(at.GetSymbol() for at in a.GetAtoms())
+    cb = Counter(at.GetSymbol() for at in b.GetAtoms())
+    hetero = (set(ca) | set(cb)) - {"C", "H"}
+    removed = any(cb[e] < ca[e] for e in hetero)   # some heteroatom element decreased
+    added = any(cb[e] > ca[e] for e in hetero)      # a DIFFERENT heteroatom element increased
+    return removed and added
+
+
 def _mcs_query(a, b):
     res = rdFMCS.FindMCS([a, b], timeout=5, matchValences=False,
                          ringMatchesRingOnly=True, completeRingsOnly=True)

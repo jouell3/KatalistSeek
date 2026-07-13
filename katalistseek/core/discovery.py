@@ -6,17 +6,18 @@ HYPOTHESES. THE ONE RULE: identifiers come only from live analog lookups; verdic
 from __future__ import annotations
 import dataclasses
 from dataclasses import dataclass
-from ..clients.coconut import similar_molecules
+from rdkit import Chem
+from ..clients.coconut import similar_molecules, is_natural_product, _connectivity_block
 from ..clients.rhea import chebi_variants, rhea_reactions_for_chebis
 from ..chem import structural_delta, oligomer_verdict, tanimoto, net_atom_change
 from ..clients.rhea_index import load_index, resolve_local, smiles_for_chebi
 from ..core.modes import build_candidates
-from ..chem import reaction_centre_overlap, delta_direction_peak
+from ..chem import reaction_centre_overlap, delta_direction_peak, heteroatom_swap
 from ..core.pocket import resolve_representative_pockets, group_candidates_by_ec
 from .pocket import resolve_pocket_geometry
 from ..clients.alphafold import fetch_prediction, fetch_structure
 from ..core.relevance import rank_candidates
-from ..model import make_llm, TRANSFER_TOOL, REACTION_COMPAT_TOOL, REACTION_COMPAT_TOOL_LEAN, NATIVE_FIT_TOOL
+from ..model import make_llm, TRANSFER_TOOL, REACTION_COMPAT_TOOL, REACTION_COMPAT_TOOL_LEAN, NATIVE_FIT_TOOL, PRECURSOR_TOOL
 from ..provenance import Claim, Provenance, now_iso
 
 _REFUSAL = ("No curated analog within similarity ≥ {tau:.0%} (shared-core fraction of the "
@@ -57,6 +58,7 @@ def survey_one_analog(entry, target_smiles, *, index, client=None) -> dict:
     there is no separate enzyme retrieval. Returns `entry` augmented with product_reactions +
     substrate_reactions; THE ONE RULE holds (all ids from the live Rhea fetch)."""
     res = rhea_reactions_for_chebis(entry["chebi_ids"], client=client)
+    target_block = _connectivity_block(target_smiles)
     product_reactions, substrate_reactions = [], []
     for m in res["matches"]:
         base = {"rhea_id": m["rhea_id"], "rhea_url": m["rhea_url"], "equation": m.get("equation"),
@@ -65,10 +67,16 @@ def survey_one_analog(entry, target_smiles, *, index, client=None) -> dict:
             sub = resolve_native_substrate(m, entry["analog_smiles"], index)
             sv, signals = (_signals_for(sub["smiles"], entry["analog_smiles"], target_smiles)
                            if sub else ("uncertain", {}))
+            # When the reaction's native substrate IS the target (same molecule by connectivity), this
+            # reaction CONSUMES the target to make the analog — the target's downstream / metabolic fate,
+            # not a route to make it. Flag it so the UI labels it "consumes the target" rather than the
+            # misleading "reaction-incompatible".
+            substrate_is_target = bool(sub and target_block
+                                       and _connectivity_block(sub["smiles"]) == target_block)
             product_reactions.append({**base,
                 "substrate_smiles": sub["smiles"] if sub else None,
                 "substrate_provenance": sub["provenance"] if sub else None,
-                "signal_verdict": sv, "signals": signals,
+                "signal_verdict": sv, "signals": signals, "substrate_is_target": substrate_is_target,
                 "note": _signal_demotion_note(signals) if sv == "incompatible" else None})
         if m["direction"] == "consumes" or m["direction"] == "both":
             substrate_reactions.append(base)
@@ -313,6 +321,66 @@ def reaction_compatibility(llm, substrate_smiles, analog_smiles, target_smiles):
     raise ValueError(f"reaction-compatibility returned no usable call after {_REACTION_COMPAT_MAX_ATTEMPTS} attempts")
 
 
+_PRECURSOR_SYSTEM = (
+    "You are an enzymology-aware organic chemist. An enzyme performs ONE fixed reaction: it converts a "
+    "native substrate S into product A. You are given S, A, and a desired target product T that differs "
+    "from A by a small structural feature. Propose the substrate S' that this SAME reaction would convert "
+    "into T instead of A — S' relates to T exactly as S relates to A (take S and place on it the same "
+    "feature by which T differs from A). S' is ONE reaction step UPSTREAM of T: it MUST be a DIFFERENT "
+    "molecule from T (and from S and A) — never return T itself, or S, or A. If no sensible one-step "
+    "precursor exists, still return your best distinct S'. Return S' as a valid SMILES. Do NOT name any "
+    "enzyme, EC, gene, accession, or organism. Call propose_precursor exactly once.")
+_PRECURSOR_MAX_ATTEMPTS = 4
+
+
+def derive_and_ground_precursor(substrate_smiles, analog_smiles, target_smiles, *, llm, client=None,
+                                grounder=None) -> dict:
+    """Grounded retro step for ONE product-side reaction: the model proposes the precursor S' that the
+    enzyme's documented reaction (S=substrate_smiles -> A=analog_smiles) would convert into the target
+    T=target_smiles; then GROUND whether S' is a documented natural product (COCONUT, exact match). A
+    deterministic guard checks S'->T is the SAME net atom change as S->A (else low-confidence, not an
+    error). The model proposes only a STRUCTURE (SMILES, inferred); every identifier in the verdict
+    comes from the live COCONUT call (THE ONE RULE). Returns {"ok": True, "s_prime","rationale",
+    "consistent","existence","model"} or {"ok": False, "message"}. grounder injectable for tests."""
+    ground = grounder or is_natural_product
+    force = getattr(llm, "backend", None) == "anthropic"
+    user = (f"Native substrate S: {substrate_smiles}\n"
+            f"Product A (what the enzyme makes from S): {analog_smiles}\n"
+            f"Desired target product T: {target_smiles}\n\n"
+            f"Propose the substrate S' that the same reaction converts into T.")
+    # S' identical (by connectivity) to any input is the model punting (e.g. it returned the target
+    # itself, delta 0) — not a real one-step-upstream precursor. Reject + retry; if it can only ever
+    # return one of these, the loop ends in an honest "couldn't propose a required precursor".
+    inputs = {b for b in (_connectivity_block(substrate_smiles), _connectivity_block(analog_smiles),
+                          _connectivity_block(target_smiles)) if b}
+    for _ in range(_PRECURSOR_MAX_ATTEMPTS):
+        resp = llm.respond(_PRECURSOR_SYSTEM, [{"role": "user", "content": user}], [PRECURSOR_TOOL],
+                           max_tokens=1024, tool_choice=(PRECURSOR_TOOL["name"] if force else None))
+        calls = [b for b in resp["content"] if b.get("type") == "tool_use"]
+        if not calls:
+            continue
+        inp = calls[0].get("input") or {}
+        raw = (inp.get("s_prime") or "").strip()
+        mol = Chem.MolFromSmiles(raw) if raw else None
+        if mol is None or not inp.get("rationale"):
+            continue
+        s_prime = Chem.MolToSmiles(mol)          # canonical
+        if _connectivity_block(s_prime) in inputs:   # degenerate (S'==S/A/T) -> retry, don't ground/show
+            continue
+        existence = ground(s_prime, client=client)
+        if "error" in existence:
+            return {"ok": False, "message": f"existence check unavailable ({existence['error'][:120]})"}
+        # Guard: S'->T must be the SAME net atom change as the documented S->A. net_atom_change
+        # returns the sentinel "structure unparseable" when a side won't parse — two unparseable
+        # sides would compare EQUAL and falsely read "consistent", overstating confidence, so treat
+        # any unparseable side as not-consistent (never overclaim; this feature exists to be honest).
+        nac_ref = net_atom_change(substrate_smiles, analog_smiles)
+        consistent = nac_ref == net_atom_change(s_prime, target_smiles) and "unparseable" not in nac_ref
+        return {"ok": True, "s_prime": s_prime, "rationale": inp["rationale"],
+                "consistent": consistent, "existence": existence, "model": getattr(llm, "model", None)}
+    return {"ok": False, "message": "couldn't propose a required precursor"}
+
+
 _TRANSFER_SYSTEM = (
     "You are an enzymology-aware structural biologist. Each enzyme class is characterized binding its "
     "NATIVE SUBSTRATE S (the reactant of its documented reaction). Judge whether the same pocket could "
@@ -450,10 +518,15 @@ def _signals_for(substrate_smiles, analog_smiles, target_smiles):
     try:
         sA = reaction_centre_overlap(substrate_smiles, analog_smiles, target_smiles)["overlap"]
         sB = delta_direction_peak(substrate_smiles, analog_smiles, target_smiles)["peak"]
+        sC = heteroatom_swap(analog_smiles, target_smiles)
     except Exception:
-        sA = sB = None
-    signals = {"reaction_centre_overlap": sA, "delta_direction_peak": sB}
-    signal_verdict = "uncertain" if sA is None else ("incompatible" if (sA or sB) else "compatible")
+        sA = sB = sC = None
+    signals = {"reaction_centre_overlap": sA, "delta_direction_peak": sB, "heteroatom_swap": sC}
+    # The free signals can reliably CATCH an incompatibility (a red flag), but they cannot CONFIRM
+    # compatibility — too many incompatibilities a positional check misses (e.g. a heteroatom change
+    # away from the reaction centre). So the gate only ever DEMOTES to 'incompatible' or stays
+    # 'uncertain' ('possible — needs confirmation'); a strong 'compatible' requires a model opinion.
+    signal_verdict = "uncertain" if sA is None else ("incompatible" if (sA or sB or sC) else "uncertain")
     return signal_verdict, signals
 
 
@@ -494,6 +567,9 @@ def _signal_demotion_note(signals):
         reasons.append("the target's difference lies on the part of the molecule the reaction acts on")
     if signals.get("delta_direction_peak"):
         reasons.append("substrate→analog and analog→target both add mass (size-direction conflict)")
+    if signals.get("heteroatom_swap"):
+        reasons.append("the target swaps a heteroatom for a different element — a transmutation the "
+                       "enzyme's fixed reaction cannot perform")
     why = "; ".join(reasons) or "the deterministic reaction-compatibility signals fired"
     return f"reaction-incompatible (deterministic): {why}"
 

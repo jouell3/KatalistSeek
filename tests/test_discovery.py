@@ -271,7 +271,7 @@ def test_run_discovery_reasoning_failure_recovers_per_call(monkeypatch):
     assert "llm down" in r0["transfer_error"]                              # batched transfer failure marked
     rc = r0["classes"][0]["reaction_compat"]
     assert rc["reasoning_error"] == "llm down"                             # compat fell back to signals, marked
-    assert rc["compatible"] in ("compatible", "incompatible")             # verdict from the deterministic signals
+    assert rc["compatible"] in ("uncertain", "incompatible")             # deterministic gate never claims compatible
 
 
 def test_classify_and_reason_routes_product_sibling_to_route_a(monkeypatch):
@@ -679,7 +679,7 @@ def test_transfer_attaches_reaction_compat_signals_to_class(monkeypatch):
     c = out[0]["classes"][0]
     rc = c["reaction_compat"]
     assert rc["compatible"] == "compatible" and rc["confidence"] == "high" and rc["rationale"]
-    assert set(rc["signals"]) == {"reaction_centre_overlap", "delta_direction_peak"}
+    assert set(rc["signals"]) == {"reaction_centre_overlap", "delta_direction_peak", "heteroatom_swap"}
     assert isinstance(rc["signals"]["reaction_centre_overlap"], bool)
     assert isinstance(rc["signals"]["delta_direction_peak"], bool)
 
@@ -717,7 +717,7 @@ def test_compat_for_class_agreement_not_flagged(monkeypatch):
     monkeypatch.setattr(_mod, "delta_direction_peak", lambda s, a, t: {"peak": False})
     llm_compat = lambda llm, s, a, t: {"compatible": "compatible", "confidence": "high", "rationale": "r"}
     rc = _mod._compat_for_class("S", "A", "T", compat=llm_compat, llm=object())
-    assert rc["signal_verdict"] == "compatible" and rc["disagrees"] is False
+    assert rc["signal_verdict"] == "uncertain" and rc["disagrees"] is False   # gate no longer claims compatible
 
 
 def test_compat_for_class_uncertain_signal_never_disagrees(monkeypatch):
@@ -933,3 +933,132 @@ def test_assess_pocket_fit_one_accepts_serialized_reaction(monkeypatch):
 
     out = D.assess_pocket_fit_one("c1ccccc1", "CCN", serialized, llm=_LLM(), index={})
     assert out["ok"] is True
+
+
+class _PrecLLM:
+    backend = "ollama"; model = "q"
+    def __init__(self, s_prime, rationale="places the extra OH away from the reaction site"):
+        self._sp = s_prime; self._rat = rationale; self.calls = 0
+    def respond(self, system, messages, tools, **k):
+        self.calls += 1
+        return {"content": [{"type": "tool_use",
+                             "input": {"reasoning": "r", "s_prime": self._sp, "rationale": self._rat}}]}
+
+
+def _natural(coconut_id="CNP0001", name="ethanol", organisms=("Saccharomyces cerevisiae",)):
+    def _g(smi, client=None):
+        return {"natural": True, "label": "natural", "coconut_id": coconut_id, "name": name,
+                "organisms": list(organisms), "provenance": None}
+    return _g
+
+
+def test_derive_precursor_natural_and_consistent(monkeypatch):
+    # S=CCO -> A=CC is "removes 1 O"; model's S'=CCCO -> T=CCC is also "removes 1 O" -> consistent.
+    out = D.derive_and_ground_precursor("CCO", "CC", "CCC", llm=_PrecLLM("CCCO"), grounder=_natural())
+    assert out["ok"] is True
+    assert out["consistent"] is True
+    assert out["existence"]["natural"] is True and out["existence"]["coconut_id"] == "CNP0001"
+    assert out["s_prime"] == "CCCO"          # canonical
+
+
+def test_derive_precursor_inconsistent_still_ok(monkeypatch):
+    # model's S'=CCCC -> T=CCC is "removes 1 C" != "removes 1 O" -> consistent False, still ok.
+    out = D.derive_and_ground_precursor("CCO", "CC", "CCC", llm=_PrecLLM("CCCC"), grounder=_natural())
+    assert out["ok"] is True and out["consistent"] is False
+
+
+def test_derive_precursor_not_natural(monkeypatch):
+    ground = lambda smi, client=None: {"natural": False, "label": "not-natural", "provenance": None}
+    out = D.derive_and_ground_precursor("CCO", "CC", "CCC", llm=_PrecLLM("CCCO"), grounder=ground)
+    assert out["ok"] is True and out["existence"]["natural"] is False
+
+
+def test_derive_precursor_coconut_error_is_honest(monkeypatch):
+    ground = lambda smi, client=None: {"error": "COCONUT unavailable: boom"}
+    out = D.derive_and_ground_precursor("CCO", "CC", "CCC", llm=_PrecLLM("CCCO"), grounder=ground)
+    assert out["ok"] is False and "unavailable" in out["message"]
+
+
+def test_derive_precursor_unparseable_smiles_fails_honestly(monkeypatch):
+    llm = _PrecLLM("not-a-smiles!!!")
+    out = D.derive_and_ground_precursor("CCO", "CC", "CCC", llm=llm, grounder=_natural())
+    assert out["ok"] is False and "couldn't propose" in out["message"]
+    assert llm.calls == 4                    # retried _PRECURSOR_MAX_ATTEMPTS times
+
+
+def test_derive_precursor_unparseable_side_is_not_consistent(monkeypatch):
+    # Final-review hardening: if the reference reaction's structures don't parse, net_atom_change
+    # returns "structure unparseable" on both sides -> they'd compare EQUAL; the guard must NOT
+    # report consistent=True (never overstate confidence). S' is RDKit-validated so use a bad analog.
+    out = D.derive_and_ground_precursor("bad-smiles!!", "also-bad!!", "CCC",
+                                        llm=_PrecLLM("CCCO"), grounder=_natural())
+    assert out["ok"] is True and out["consistent"] is False
+
+
+def test_derive_precursor_rejects_target_as_precursor(monkeypatch):
+    # Live-smoke bug: the model returned the TARGET itself as S' (delta 0) — a meaningless "precursor".
+    # A degenerate S' (identical by connectivity to S, A, or T) must be rejected + retried, ending in an
+    # honest "couldn't propose" rather than showing S'==T.
+    llm = _PrecLLM("CCC")   # s_prime == target T
+    out = D.derive_and_ground_precursor("CCO", "CC", "CCC", llm=llm, grounder=_natural())
+    assert out["ok"] is False and "couldn't propose" in out["message"]
+    assert llm.calls == 4   # every attempt's degenerate S' rejected
+
+
+def test_derive_precursor_rejects_analog_as_precursor(monkeypatch):
+    # S' == the analog A is equally degenerate (not one step upstream of T) -> rejected -> honest fail.
+    llm = _PrecLLM("CC")    # s_prime == analog A
+    out = D.derive_and_ground_precursor("CCO", "CC", "CCC", llm=llm, grounder=_natural())
+    assert out["ok"] is False and "couldn't propose" in out["message"]
+
+
+def _idx_sub(sub_smiles):
+    return {"provenance": {"source": "Rhea", "record_id": "r", "url": "u", "retrieved_at": "t"},
+            "chebi_smiles": {"CHEBI:S": sub_smiles}}
+
+def _match_produces():
+    return [{"rhea_id": "RHEA:1", "rhea_url": "u/1", "equation": "S = A", "direction": "produces",
+             "ec": None, "enzymes": [_enz("E1")], "left_chebis": ["CHEBI:S"], "right_chebis": ["CHEBI:A"]}]
+
+def _entry_A():
+    return {"analog": _analog("A", "CCC")["analogue"], "analog_smiles": "CCC", "analog_name": "a",
+            "core_fraction": 0.9, "delta": {"summary": "s"}, "oligomer": {"drop": False}, "chebi_ids": ["CHEBI:A"]}
+
+
+def test_survey_one_analog_flags_substrate_is_target(monkeypatch):
+    # native substrate resolves to the TARGET itself -> the reaction consumes the target.
+    monkeypatch.setattr(D, "rhea_reactions_for_chebis", lambda ids, client=None: {"molecule_chebi": ids[0], "matches": _match_produces()})
+    out = D.survey_one_analog(_entry_A(), "CCO", index=_idx_sub("CCO"))   # substrate == target
+    assert out["product_reactions"][0]["substrate_is_target"] is True
+
+
+def test_survey_one_analog_substrate_not_target_is_false(monkeypatch):
+    monkeypatch.setattr(D, "rhea_reactions_for_chebis", lambda ids, client=None: {"molecule_chebi": ids[0], "matches": _match_produces()})
+    out = D.survey_one_analog(_entry_A(), "CCO", index=_idx_sub("OC(=O)c1ccccc1"))   # substrate != target
+    assert out["product_reactions"][0]["substrate_is_target"] is False
+
+
+def test_heteroatom_swap_detects_element_swap_only():
+    from katalistseek.chem import heteroatom_swap
+    assert heteroatom_swap("CN", "CO") is True      # N -> O swap (methylamine -> methanol)
+    assert heteroatom_swap("CN", "C") is False       # pure loss (not a swap) -> not flagged
+    assert heteroatom_swap("C", "CO") is False       # pure gain -> not flagged
+    assert heteroatom_swap("CCO", "CCO") is False     # identical
+    assert heteroatom_swap("bad!!", "CO") is False    # parse failure -> False, never raises
+
+
+def test_signals_for_never_claims_compatible(monkeypatch):
+    # No red flag from any signal -> 'uncertain' ('possible, needs confirmation'), NEVER 'compatible'.
+    monkeypatch.setattr(D, "reaction_centre_overlap", lambda s, a, t: {"overlap": False})
+    monkeypatch.setattr(D, "delta_direction_peak", lambda s, a, t: {"peak": False})
+    monkeypatch.setattr(D, "heteroatom_swap", lambda a, t: False)
+    sv, sig = D._signals_for("CCO", "CC", "CCC")
+    assert sv == "uncertain"
+
+
+def test_signals_for_flags_heteroatom_swap_incompatible(monkeypatch):
+    monkeypatch.setattr(D, "reaction_centre_overlap", lambda s, a, t: {"overlap": False})
+    monkeypatch.setattr(D, "delta_direction_peak", lambda s, a, t: {"peak": False})
+    monkeypatch.setattr(D, "heteroatom_swap", lambda a, t: True)     # a heteroatom transmutation
+    sv, sig = D._signals_for("CCO", "CC", "CCC")
+    assert sv == "incompatible" and sig["heteroatom_swap"] is True
