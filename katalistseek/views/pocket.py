@@ -15,9 +15,10 @@ from . import pocket3d
 _ROLE_ORDER = {"binding": 0, "catalytic": 1, "site": 2}
 
 
-def _render_group(g):
-    pk = g.get("pocket") or {}
-    st.markdown(f"### EC {g.get('ec', '?')} — {g.get('protein_name') or '(unnamed)'} · {len(g.get('members') or [])} member(s)")
+def render_pocket(pk):
+    """Render one pocket dossier: tier pill + structure/template links + 3D viewer + residue
+    table + note. Shared by the Mode-1 Pocket page (per EC group) and the Mode-2 pocket page."""
+    pk = pk or {}
     text, color = pocket_tier_badge(pk.get("tier"))
     bits = [pill(text, color)]
     struct = pk.get("structure")
@@ -48,6 +49,11 @@ def _render_group(g):
             hide_index=True)
     if pk.get("note"):
         st.caption(pk["note"])
+
+
+def _render_group(g):
+    st.markdown(f"### EC {g.get('ec', '?')} — {g.get('protein_name') or '(unnamed)'} · {len(g.get('members') or [])} member(s)")
+    render_pocket(g.get("pocket") or {})
 
 
 def render():
