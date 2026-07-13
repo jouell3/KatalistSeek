@@ -87,3 +87,26 @@ def test_enable_rebuilds_when_cache_dir_changes(tmp_path):
     http.enable_http_cache(tmp_path / "b")    # different dir -> legitimately rebuild
     assert http._CACHE_CLIENT is not c1
     assert c1.is_closed                        # old client cleaned up
+
+
+def test_get_json_retries_on_timeout(tmp_path, monkeypatch):
+    # Rhea/ExPASy is slow + intermittently times out; a retry should recover a request that
+    # fails once then succeeds (real behavior observed live: 7.6s, timeout, 7.8s).
+    monkeypatch.setattr(http, "_RETRY_BACKOFF", 0)   # no real sleep in the test
+    calls = {"n": 0}
+    def handler(req):
+        calls["n"] += 1
+        if calls["n"] == 1:
+            raise httpx.ReadTimeout("slow", request=req)
+        return httpx.Response(200, json={"ok": True})
+    http.enable_http_cache(tmp_path, upstream=httpx.MockTransport(handler))
+    out = http.get_json("https://example.org/x", retries=2)
+    assert out == {"ok": True} and calls["n"] == 2   # first timed out, retry succeeded
+
+
+def test_get_json_default_no_retry_reraises_timeout(tmp_path):
+    def handler(req):
+        raise httpx.ReadTimeout("slow", request=req)
+    http.enable_http_cache(tmp_path, upstream=httpx.MockTransport(handler))
+    with pytest.raises(httpx.TimeoutException):
+        http.get_json("https://example.org/x")       # retries=0 default -> propagates, unchanged behavior

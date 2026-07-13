@@ -11,6 +11,7 @@ from .uniprot import _parse_enzymes
 _UNICHEM_CONN_URL = "https://www.ebi.ac.uk/unichem/api/v1/connectivity"
 _UNICHEM_TRIES = 3
 _TIMEOUT = 45.0
+_RETRIES = 2   # extra attempts on a Rhea/UniProt read timeout (Rhea/ExPASy is slow + flaky)
 
 
 def chebi_variants(smiles: str, client: httpx.Client | None = None) -> list[str]:
@@ -55,7 +56,7 @@ def _reactions_for_chebi(chebi_id: str, client=None) -> list[dict]:
     data = get_json(_RHEA_SEARCH_URL, params={
         "query": chebi_id, "columns": "rhea-id,equation,htmlequation",
         "format": "json", "limit": _MATCH_CAP,
-    }, client=client)
+    }, client=client, timeout=_TIMEOUT, retries=_RETRIES)
     return data.get("results", [])
 
 
@@ -90,7 +91,7 @@ def _enzymes_for_rhea(num: str, client=None) -> list[dict]:
         "query": f"(rhea:{num}) AND (reviewed:true)",
         "fields": "accession,protein_name,organism_name,ec",
         "format": "json", "size": _UNIPROT_CAP,
-    }, client=client)
+    }, client=client, timeout=_TIMEOUT, retries=_RETRIES)
     return _parse_enzymes(data.get("results", []))
 
 
@@ -100,7 +101,8 @@ def reaction_ec(rhea_num, client=None):
     Returns None if the reaction has no EC annotation; propagates transport/HTTP errors."""
     num = str(rhea_num).split(":")[-1]
     text = get_text(_RHEA_SEARCH_URL, params={
-        "query": f"RHEA:{num}", "columns": "rhea-id,ec", "format": "tsv"}, client=client)
+        "query": f"RHEA:{num}", "columns": "rhea-id,ec", "format": "tsv"},
+        client=client, timeout=_TIMEOUT, retries=_RETRIES)
     for line in text.splitlines()[1:]:  # skip header row
         cols = line.split("\t")
         if len(cols) >= 2 and cols[1].strip():

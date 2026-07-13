@@ -1,8 +1,24 @@
 """Shared HTTP helper. One place for tests to inject a transport via `client`."""
 from __future__ import annotations
+import time
 import httpx
 from pathlib import Path
 from .cache import CachingTransport, clear_dir, cache_stats
+
+_RETRY_BACKOFF = 1.0   # seconds between retry attempts after a timeout
+
+
+def _retrying(retries, send):
+    """Call send(); on an httpx TIMEOUT (a slow/unresponsive server), retry up to `retries` more
+    times with a short backoff. Non-timeout errors (HTTP status, other transport failures) are NOT
+    retried — they are not transient slowness. Used to harden flaky external DB reads (e.g. Rhea)."""
+    for attempt in range(retries + 1):
+        try:
+            return send()
+        except httpx.TimeoutException:
+            if attempt >= retries:
+                raise
+            time.sleep(_RETRY_BACKOFF)
 
 # <repo>/data/http_cache  (this file is katalistseek/http.py -> parents[1] is the repo root)
 DEFAULT_CACHE_DIR = Path(__file__).resolve().parents[1] / "data" / "http_cache"
@@ -57,39 +73,48 @@ def cache_status() -> dict:
 
 
 def get_json(url: str, params: dict | None = None,
-             timeout: float = 10.0, client: httpx.Client | None = None) -> dict:
+             timeout: float = 10.0, client: httpx.Client | None = None, retries: int = 0) -> dict:
     owns = client is None and _CACHE_CLIENT is None
     client = client or _CACHE_CLIENT or httpx.Client(timeout=timeout, follow_redirects=True)
-    try:
+
+    def _send():
         resp = client.get(url, params=params, timeout=timeout)
         resp.raise_for_status()
         return resp.json()
+    try:
+        return _retrying(retries, _send)
     finally:
         if owns:
             client.close()
 
 
 def post_json(url: str, json_body: dict,
-              timeout: float = 120.0, client: httpx.Client | None = None) -> dict:
+              timeout: float = 120.0, client: httpx.Client | None = None, retries: int = 0) -> dict:
     owns = client is None and _CACHE_CLIENT is None
     client = client or _CACHE_CLIENT or httpx.Client(timeout=timeout, follow_redirects=True)
-    try:
+
+    def _send():
         resp = client.post(url, json=json_body, timeout=timeout)
         resp.raise_for_status()
         return resp.json()
+    try:
+        return _retrying(retries, _send)
     finally:
         if owns:
             client.close()
 
 
 def get_text(url: str, params: dict | None = None,
-             timeout: float = 30.0, client: httpx.Client | None = None) -> str:
+             timeout: float = 30.0, client: httpx.Client | None = None, retries: int = 0) -> str:
     owns = client is None and _CACHE_CLIENT is None
     client = client or _CACHE_CLIENT or httpx.Client(timeout=timeout, follow_redirects=True)
-    try:
+
+    def _send():
         resp = client.get(url, params=params, timeout=timeout)
         resp.raise_for_status()
         return resp.text
+    try:
+        return _retrying(retries, _send)
     finally:
         if owns:
             client.close()
