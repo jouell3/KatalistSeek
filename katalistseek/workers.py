@@ -61,6 +61,17 @@ def pocket_worker(handle, candidates) -> None:
     handle.set_progress(len(groups), len(groups))
 
 
+def enzyme_pocket_worker(handle, acc) -> None:
+    """Resolve ONE enzyme's grounded pocket (serialized) for the Mode-2 pocket page. Failure-safe:
+    any error becomes {"err": ...} rather than a daemon-thread crash. Headless — no st.*."""
+    handle.set_progress(0, 1)
+    try:
+        handle.set_result(pocket_to_dict(resolve_pocket(acc)))
+    except Exception as e:
+        handle.set_result({"err": f"Pocket unavailable ({type(e).__name__})."})
+    handle.set_progress(1, 1)
+
+
 def analogue_reason_worker(handle, target, records, backend) -> None:
     llm = make_llm(backend=backend)
     work = list(records)
