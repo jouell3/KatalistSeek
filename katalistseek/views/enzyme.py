@@ -6,7 +6,7 @@ import streamlit as st
 from .. import ui_jobs
 from .. import workers
 from ..clients import uniprot
-from .homologues import render_seed_family
+from .homologues import render_seed_family, _render_literature_search
 
 
 def _run_search(query):
@@ -44,64 +44,6 @@ def _dossier(sel):
                    "runs on its sequence regardless.")
 
 
-def _render_lit_results(heading, payload):
-    results = payload.get("results") or []
-    hit = payload.get("hit_count") or 0
-    st.markdown(f"**{heading}** — {hit} result(s), showing newest {len(results)}")
-    if hit > 40:
-        st.caption("Lots of results — add keywords above to narrow (e.g. an organism, 'structure', 'kinetics').")
-    if not results:
-        st.caption("No results — try a broader term.")
-        return
-    for r in results:
-        title = r.get("title") or "(untitled)"
-        url = r.get("url")
-        link = f"[{title}]({url})" if url else title
-        oa = " · 🟢 open access" if r.get("is_open_access") else ""
-        venue = r.get("journal") or ("Patent" if r.get("source") == "PAT" else (r.get("source") or ""))
-        st.markdown(f"- {link} — {r.get('authors') or ''} · {venue} {r.get('year') or ''}{oa}")
-        if r.get("abstract"):
-            with st.expander("Abstract"):
-                st.write(r["abstract"])
-
-
-def _render_literature_search(protein_name, acc):
-    st.markdown("### Search the literature (Europe PMC)")
-    term = st.text_input("Search term", value=protein_name or "", key=f"litq_{acc}")
-    narrow = st.text_input("Narrow with keywords (optional)", key=f"litn_{acc}",
-                           placeholder="e.g. structure kinetics")
-    patents = st.checkbox("Include patents", key=f"litp_{acc}")
-    if not (term or "").strip():
-        st.caption("Enter a search term to find papers on this enzyme.")
-        return
-    q = f"{term}||{narrow}"
-    key = f"litsearch::{acc}::{q}"
-    ui_jobs.start_job(key, q, lambda h, t=term, n=narrow: workers.literature_search_worker(h, t, narrow=n))
-    job = ui_jobs.get_job(key) or {}
-    if job.get("status") == "running":
-        with st.spinner("Searching Europe PMC…"):
-            time.sleep(1.0)
-        st.rerun()
-        return
-    res = job.get("result") or {}
-    if res.get("err"):
-        st.warning(f"Literature search failed: {res['err']}")
-        return
-    _render_lit_results("Papers & preprints", res.get("payload") or {})
-    if patents:
-        pkey = f"litsearch_pat::{acc}::{q}"
-        ui_jobs.start_job(pkey, q, lambda h, t=term, n=narrow: workers.literature_search_worker(h, t, narrow=n, patents=True))
-        pjob = ui_jobs.get_job(pkey) or {}
-        if pjob.get("status") == "running":
-            with st.spinner("Searching patents…"):
-                time.sleep(1.0)
-            st.rerun()
-            return
-        pres = pjob.get("result") or {}
-        if pres.get("err"):
-            st.warning(pres["err"])
-        else:
-            _render_lit_results("Patents", pres.get("payload") or {})
 
 
 def render():
