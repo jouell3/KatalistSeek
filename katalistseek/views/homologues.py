@@ -1,6 +1,7 @@
 """Homologues view: fan out BLAST over the ranked producing reactions — one Swiss-Prot search
 per relevant (tier 1+2) Rhea reaction, each in its own expander. Reads the 'rank' job for the
 reactions and starts one 'blast::<rhea_id>' job per branch (view-orchestrates, like discovery)."""
+import html
 import time
 import streamlit as st
 from .. import ui_jobs, workers
@@ -43,9 +44,9 @@ def _fmt_window(slic, center_idx, conserved):
     """One ±window slice as HTML: flanks muted, centre residue bold (green if conserved, red if not)."""
     c = "#1a7f37" if conserved else "#cf222e"
     left, ctr, right = slic[:center_idx], slic[center_idx:center_idx + 1], slic[center_idx + 1:]
-    return (f"<span style='color:#9aa0aa'>{left}</span>"
-            f"<b style='color:{c}'>{ctr}</b>"
-            f"<span style='color:#9aa0aa'>{right}</span>")
+    return (f"<span style='color:#9aa0aa'>{html.escape(left)}</span>"
+            f"<b style='color:{c}'>{html.escape(ctr)}</b>"
+            f"<span style='color:#9aa0aa'>{html.escape(right)}</span>")
 
 
 def _render_conservation_popover(msa):
@@ -76,7 +77,7 @@ def _render_conservation_popover(msa):
             seed_center[p["position"]] = slic[ci:ci + 1] if slic else None
         labels = [f"{p['amino_acid']}{p['position']}" for p in pockets]
         head = ("<tr><th style='text-align:left'>organism</th><th>accession</th>"
-                + "".join(f"<th>{l}</th>" for l in labels) + "</tr>")
+                + "".join(f"<th>{html.escape(l)}</th>" for l in labels) + "</tr>")
         counts = {p["position"]: 0 for p in pockets}
         n_members, body = 0, []
         for acc in order:
@@ -93,8 +94,8 @@ def _render_conservation_popover(msa):
                 if conserved and not is_seed:
                     counts[p["position"]] += 1
                 cells.append(_fmt_window(slic, ci, conserved))
-            body.append("<tr><td style='text-align:left'>" + (organisms.get(acc) or acc) + "</td>"
-                        f"<td>{acc}</td>"
+            body.append("<tr><td style='text-align:left'>" + html.escape(organisms.get(acc) or acc) + "</td>"
+                        f"<td>{html.escape(acc)}</td>"
                         + "".join(f"<td style='font-family:monospace'>{c}</td>" for c in cells) + "</tr>")
         summary = ("<tr><td style='text-align:left'><b>conserved</b></td><td></td>"
                    + "".join(f"<td>{counts[p['position']]} / {n_members}</td>" for p in pockets) + "</tr>")

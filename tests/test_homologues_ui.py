@@ -787,3 +787,19 @@ def test_conservation_popover_colors_and_count_row():
     assert "#1a7f37" in md and "#cf222e" in md      # a conserved (green) + a divergent (red) centre
     assert "/ 2" in md                               # conserved-count row over 2 non-seed members
     assert "conserved" in md.lower()
+
+
+def test_conservation_popover_escapes_organism_html():
+    # An organism string containing HTML must be escaped, not rendered raw, inside the unsafe-HTML table.
+    def script():
+        from katalistseek.views import homologues
+        msa = {"alignment": {"SEED": "MK-TAY", "M0": "MKQTAY"},
+               "order": ["SEED", "M0"],
+               "organisms": {"SEED": "(seed)", "M0": "<script>x</script>"},
+               "pocket_residues": [{"position": 2, "amino_acid": "K", "role": "binding"}]}
+        homologues._render_conservation_popover(msa)
+    at = AppTest.from_function(script).run()
+    assert not at.exception
+    md = " ".join(m.value for m in at.markdown)
+    assert "<script>x</script>" not in md          # raw tag must NOT appear
+    assert "&lt;script&gt;x&lt;/script&gt;" in md   # escaped form appears instead
