@@ -80,12 +80,13 @@ def candidate_substrates(seed_acc: str, hits, *, index, client=None, max_analogu
                 if grounded and res.get("chebi_ids"):
                     try:
                         by = rhea.rhea_reactions_for_chebis(res["chebi_ids"], client=client)
-                        rxns = sorted({r.get("rhea_id") for v in by.values() for r in v if r.get("rhea_id")})
+                        rxns = sorted({m["rhea_id"] for m in by.get("matches", []) if m.get("rhea_id")})
                     except Exception:
                         rxns = []
+                _prov = getattr(a["analogue"], "provenance", None)
                 analogues.append({
                     "name": a.get("name") or a["analogue"].value, "smiles": a["smiles"],
-                    "coconut_url": (a["analogue"].provenance or {}).get("url") if hasattr(a["analogue"], "provenance") else None,
+                    "coconut_url": getattr(_prov, "url", None),
                     "delta": _delta(nat["smiles"], a["smiles"]), "organisms": a.get("organisms") or [],
                     "rhea_grounded": grounded, "rhea_reactions": rxns, "native_smiles": nat["smiles"]})
         # grounded-first, then by shared-core fraction (mirror Mode 1's core_fraction sim)

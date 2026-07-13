@@ -1,7 +1,7 @@
 from katalistseek.core import mode2_discovery as m2
 from katalistseek.clients import rhea, chebi, coconut, rhea_index
-from katalistseek.clients.uniprot import catalytic_reactions  # patched via module below
 from katalistseek.clients import uniprot
+from katalistseek.provenance import Claim, Provenance, now_iso
 
 
 def test_native_substrate_drops_cofactors(monkeypatch):
@@ -21,20 +21,29 @@ def test_candidate_substrates_uses_seed_then_ranks_grounded_first(monkeypatch):
                         _reactions({"P1": [{"rhea_id": "RHEA:1", "equation": "x = y", "ec": "1"}]}))
     monkeypatch.setattr(m2, "native_substrate_smiles",
                         lambda rid, **k: [{"chebi": "CHEBI:1", "smiles": "CCO"}])
+    # REAL Claim/Provenance analogues (grounded Claim requires a Provenance) — exercises coconut_url.
+    def _claim(cid):
+        return Claim(cid, "grounded", Provenance("COCONUT", f"COCONUT:{cid}",
+                                                 f"https://coconut.naturalproducts.net/compounds/{cid}", now_iso()))
     monkeypatch.setattr(coconut, "similar_molecules", lambda smi, **k: {"analogues": [
-        {"analogue": type("C", (), {"value": "CNP1"})(), "smiles": "CCOC", "name": "A1", "organisms": ["orgA"]},
-        {"analogue": type("C", (), {"value": "CNP2"})(), "smiles": "CCCO", "name": "A2", "organisms": []},
+        {"analogue": _claim("CNP1"), "smiles": "CCOC", "name": "A1", "organisms": ["orgA"]},
+        {"analogue": _claim("CNP2"), "smiles": "CCCO", "name": "A2", "organisms": []},
     ]})
     monkeypatch.setattr(m2, "_delta", lambda a, b: {"mcs_smarts": "C", "core_fraction": 0.8})
     # A2 grounded in Rhea, A1 not
     monkeypatch.setattr(rhea_index, "resolve_local",
                         lambda smi, idx: {"chebi_ids": ["CHEBI:9"], "grounded": True} if smi == "CCCO"
                         else {"chebi_ids": [], "grounded": False})
-    monkeypatch.setattr(rhea, "rhea_reactions_for_chebis", lambda ids, **k: {"CHEBI:9": [{"rhea_id": "RHEA:9"}]})
+    # REAL rhea_reactions_for_chebis shape: {"molecule_chebi", "matches":[{rhea_id,...}]}
+    monkeypatch.setattr(rhea, "rhea_reactions_for_chebis",
+                        lambda ids, **k: {"molecule_chebi": ids[0], "matches": [{"rhea_id": "RHEA:9"}]})
     out = m2.candidate_substrates("P1", [], index={"blocks": {}})
     assert out["source"] == "seed" and out["err"] is None
     assert [a["name"] for a in out["analogues"]] == ["A2", "A1"]      # grounded-first
-    assert out["analogues"][0]["rhea_grounded"] is True
+    a2 = out["analogues"][0]
+    assert a2["rhea_grounded"] is True
+    assert a2["rhea_reactions"] == ["RHEA:9"]                          # real {"matches":[...]} shape consumed
+    assert a2["coconut_url"] == "https://coconut.naturalproducts.net/compounds/CNP2"  # real Provenance.url
 
 
 def test_candidate_substrates_fallback_to_homologue(monkeypatch):
