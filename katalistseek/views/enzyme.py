@@ -10,6 +10,8 @@ import streamlit as st
 from .. import ui_jobs
 from .. import workers
 from ..clients import uniprot
+from ..core.mode2_discovery import enzyme_reaction_drawable
+from ..ui import draw_reaction
 from ._examples import MODE2_EXAMPLES
 from .homologues import render_seed_family, _render_literature_search
 from .theme import chip
@@ -47,11 +49,35 @@ def _dossier(sel):
         for r in reactions:
             rid = f" ([{r['rhea_id']}](https://www.rhea-db.org/rhea/{r['rhea_id'].split(':')[-1]}))" if r.get("rhea_id") else ""
             st.markdown(f"- {r.get('equation') or '(no equation)'}{rid}")
+        _draw_enzyme_reaction(acc)
     elif ec and uniprot.enzymes_by_ec(ec):
         st.caption(f"No reaction annotated on this record; showing homologues for its EC class {ec}.")
     else:
         st.caption("No grounded reaction is annotated for this enzyme — the family analysis below "
                    "runs on its sequence regardless.")
+
+
+def _draw_enzyme_reaction(acc):
+    """Draw the enzyme's reaction below the text equation. Resolves concrete SMILES (own Rhea xref,
+    else a representative reaction for its EC). When the drawing is an EC representative — because the
+    annotation is a generic ChEBI class (e.g. chalcone isomerase's 'a chalcone = a flavanone') — it is
+    labelled as such, so the concrete structure is never misread as THE exact annotation."""
+    with st.spinner("Drawing the reaction…"):
+        er = enzyme_reaction_drawable(acc)
+    if not er:
+        return                                    # generic classes with no concrete instance — text stands alone
+    img = draw_reaction(er["reactant_smiles"], er["product_smiles"], subimg=(240, 190))
+    if not img:
+        return
+    rhea_num = er["rhea_id"].split(":")[-1]
+    rhea_link = f"[{er['rhea_id']}](https://www.rhea-db.org/rhea/{rhea_num})"
+    st.image(img, width="content")
+    if er.get("representative"):
+        st.caption(f"Representative concrete reaction for EC {er.get('ec') or '?'} — the annotation "
+                   f"above is the generic class; this is one grounded instance of it ({rhea_link}, "
+                   "cofactors omitted).")
+    else:
+        st.caption(f"Reaction {rhea_link} (cofactors omitted).")
 
 
 def _use_enzyme_example(value):

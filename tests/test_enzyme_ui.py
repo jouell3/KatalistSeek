@@ -15,9 +15,14 @@ def _restore_uniprot_module():
     # here to keep tests/test_uniprot_mode2.py isolated from this file's stubs.
     saved = {name: getattr(_up, name) for name in
              ("entry_summary", "catalytic_reactions", "enzymes_by_ec", "search_enzymes", "resolve_accession")}
+    # The dossier draw path binds enzyme_reaction_drawable on the view module; scripts below stub it
+    # to avoid the network, so snapshot + restore it too (same leak concern as the uniprot stubs).
+    from katalistseek.views import enzyme as _enz
+    saved_draw = _enz.enzyme_reaction_drawable
     yield
     for name, fn in saved.items():
         setattr(_up, name, fn)
+    _enz.enzyme_reaction_drawable = saved_draw
 
 
 def test_selected_enzyme_shows_dossier_and_reactions():
@@ -45,13 +50,54 @@ def test_selected_enzyme_shows_dossier_and_reactions():
             "protein_name": "Chalcone isomerase", "ec": "5.5.1.6", "organism": "Arabidopsis thaliana",
             "reviewed": True, "sequence_length": 222}
         enzyme.uniprot.catalytic_reactions = lambda a, **k: [
-            {"rhea_id": "RHEA:11148", "equation": "a chalcone = a flavanone", "ec": "5.5.1.6"}]
+            {"rhea_id": None, "equation": "a chalcone = a flavanone", "ec": "5.5.1.6"}]
+        # The generic-class annotation has no drawable structure; the resolver returns a concrete
+        # EC representative, which the dossier draws + labels. Stub it (real resolver hits the network).
+        enzyme.enzyme_reaction_drawable = lambda a, **k: {
+            "rhea_id": "RHEA:79891", "ec": "5.5.1.6", "equation": "a chalcone = a flavanone",
+            "reactant_smiles": ["O=C(/C=C/c1ccc(O)cc1)c1c(O)cc(O)cc1O"],
+            "product_smiles": ["O=C1C[C@@H](c2ccc(O)cc2)Oc2cc(O)cc(O)c21"], "representative": True}
         enzyme.render()
     at = AppTest.from_function(script).run()
     assert not at.exception
     text = " ".join(m.value for m in at.markdown) + " ".join(c.value for c in at.caption)
     assert "P41088" in text and "Arabidopsis thaliana" in text and "222" in text
     assert "a chalcone = a flavanone" in text
+    caps = " ".join(c.value for c in at.caption)
+    assert "Representative concrete reaction" in caps and "RHEA:79891" in caps   # drawn + labelled as an EC instance
+
+
+def test_dossier_no_drawing_when_no_concrete_reaction():
+    # Generic annotation with no concrete instance anywhere -> resolver returns None -> text stands
+    # alone, no image. Confirms the drawing is additive and never blocks the grounded equation.
+    def script():
+        import streamlit as st
+        from katalistseek import ui_jobs
+        from katalistseek.provenance import Provenance, Claim, now_iso
+        prov = Provenance("UniProt", "P41088", "u", now_iso())
+        st.session_state["enzyme_selected"] = {
+            "accession": Claim("P41088", "grounded", prov), "protein_name": "Chalcone isomerase",
+            "ec": Claim("5.5.1.6", "grounded", prov), "organism": "Arabidopsis thaliana", "reviewed": True}
+        sid = ui_jobs.session_id()
+        ui_jobs._JOBS[(sid, "blast::enzyme:P41088")] = {"status": "done", "target": "P41088",
+            "result": {"hits": [], "err": None}, "progress": {"done": 1, "total": 1}, "error": None}
+        ui_jobs._JOBS[(sid, "litsearch::P41088::Chalcone isomerase||")] = {
+            "status": "done", "target": "Chalcone isomerase||", "progress": {"done": 1, "total": 1},
+            "error": None, "result": {"payload": {"hit_count": 0, "results": [], "next_cursor": None}, "err": None}}
+        from katalistseek.views import enzyme
+        enzyme.uniprot.entry_summary = lambda a, **k: {"accession": "P41088",
+            "protein_name": "Chalcone isomerase", "ec": "5.5.1.6", "organism": "Arabidopsis thaliana",
+            "reviewed": True, "sequence_length": 222}
+        enzyme.uniprot.catalytic_reactions = lambda a, **k: [
+            {"rhea_id": None, "equation": "a chalcone = a flavanone", "ec": "5.5.1.6"}]
+        enzyme.enzyme_reaction_drawable = lambda a, **k: None
+        enzyme.render()
+    at = AppTest.from_function(script).run()
+    assert not at.exception
+    text = " ".join(m.value for m in at.markdown)
+    assert "a chalcone = a flavanone" in text                    # equation still shown
+    caps = " ".join(c.value for c in at.caption)
+    assert "Representative concrete reaction" not in caps and "cofactors omitted" not in caps  # nothing drawn — honest
 
 
 def test_selected_enzyme_renders_family_when_blast_done():
