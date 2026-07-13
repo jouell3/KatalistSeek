@@ -1,5 +1,10 @@
 """Mode 1 view: grounded candidate dossier, grouped by producing reaction.
-Filters (grounding type + organism) live in the page body, not the sidebar."""
+Filters (grounding type + organism) live in the page body, not the sidebar.
+
+Presentation: the target panel is wrapped in a bordered card, and the grounding /
+relevance / reviewed tags render as pill badges (theme.pill / theme.chip). The badge
+COLOURS are unchanged — they come straight from ui.grounding_badge etc. and carry
+meaning (grounded / inferred / unknown)."""
 import time
 import streamlit as st
 from collections import OrderedDict
@@ -7,6 +12,7 @@ from ..ui import draw_molecule, draw_reaction, grounding_badge, natural_signal_b
 from ..depict import reaction_depiction
 from .. import ui_jobs, workers
 from ._guide_widgets import page_help_expander
+from .theme import pill, chip
 
 
 @st.cache_data(show_spinner=False)
@@ -23,9 +29,8 @@ def _render_reaction_group(head, group, relevance=None):
     img = draw_reaction(dep["reactant_smiles"], dep["product_smiles"]) if dep and dep["drawable"] else None
     if relevance:
         label, color = relevance_tier_badge(relevance["tier"])
-        role = f" · {relevance['role']}" if relevance.get("role") else ""
-        st.markdown(f"<span style='color:{color};font-weight:600'>{label}</span>{role}",
-                    unsafe_allow_html=True)
+        role = f" &nbsp; {relevance['role']}" if relevance.get("role") else ""
+        st.markdown(pill(label, color) + role, unsafe_allow_html=True)
     if img is not None:
         st.image(img)
         st.markdown(f"**{head.get('reaction_equation') or rhea_id}**")
@@ -39,11 +44,12 @@ def _render_reaction_group(head, group, relevance=None):
         st.caption(f"_{relevance['rationale']}_ — inferred by {relevance['reasoning']['model']}")
     for c in group:
         text, color = grounding_badge(c.get("grounding"))
+        reviewed = c.get("reviewed")
         with st.container(border=True):
             st.markdown(
-                f"**{c.get('protein_name') or '(unnamed)'}** — {c.get('organism') or '?'}  "
-                f"· <span style='color:{color}'>{text}</span>  "
-                f"· {'reviewed' if c.get('reviewed') else 'TrEMBL'}",
+                f"**{c.get('protein_name') or '(unnamed)'}** — {c.get('organism') or '?'} &nbsp; "
+                f"{pill(text, color)} &nbsp; "
+                f"{chip('reviewed', '#1a7f37') if reviewed else chip('TrEMBL')}",
                 unsafe_allow_html=True)
             ec_claim = c.get("ec") or c.get("reaction_ec")
             st.markdown(f"Accession: {claim_link_md(c.get('accession'))} &nbsp;·&nbsp; "
@@ -64,7 +70,8 @@ def _render_enzymeless_reaction(m):
         if m.get("rhea_url"):
             st.caption(f"[{rhea_id}]({m['rhea_url']})")
         ec = m.get("ec")
-        st.markdown(f":orange[**no grounded enzyme sequence**] · EC {claim_link_md(ec) if ec else '—'}")
+        st.markdown(pill("no grounded enzyme sequence", "#b35900")
+                    + f" &nbsp; EC {claim_link_md(ec) if ec else '—'}", unsafe_allow_html=True)
         st.caption("Reaction curated in Rhea, but no UniProt protein carries this EC or "
                    "cross-references it — a real gap (enzyme unknown), never invented.")
 
@@ -76,31 +83,32 @@ def render():
         st.info("Enter a molecule and click Run.")
         return
 
-    # --- Target panel ---
-    left, right = st.columns([1, 2])
-    smi = dossier.get("smiles")
-    with left:
-        if smi and smi.get("value"):
-            img = draw_molecule(smi["value"])
-            if img is not None:
-                st.image(img, caption=dossier.get("target"))
-    with right:
-        st.subheader(dossier.get("target", ""))
-        if smi and smi.get("value"):
-            # SMILES verbatim in monospace -- bracket atoms like [C@H] would mangle a Markdown link.
-            st.markdown(f"**SMILES:** `{smi.get('value')}`")
-            prov = smi.get("provenance")
-            if isinstance(prov, dict) and prov.get("url"):
-                st.caption(f"source: [{prov.get('source')} {prov.get('record_id')}]({prov['url']})")
-        sig = dossier.get("natural_signal")
-        if sig:
-            text, _ = natural_signal_badge(sig)
-            st.markdown(f"**Natural-product signal:** {text}")
-            orgs = sig.get("organisms") if isinstance(sig, dict) else None
-            if orgs:
-                st.caption("Reported in: " + ", ".join(orgs))
-        if dossier.get("np_note"):
-            st.caption(dossier["np_note"])
+    # --- Target panel (bordered card) ---
+    with st.container(border=True):
+        left, right = st.columns([1, 2])
+        smi = dossier.get("smiles")
+        with left:
+            if smi and smi.get("value"):
+                img = draw_molecule(smi["value"])
+                if img is not None:
+                    st.image(img, caption=dossier.get("target"))
+        with right:
+            st.subheader(dossier.get("target", ""))
+            if smi and smi.get("value"):
+                # SMILES verbatim in monospace -- bracket atoms like [C@H] would mangle a Markdown link.
+                st.markdown(f"**SMILES:** `{smi.get('value')}`")
+                prov = smi.get("provenance")
+                if isinstance(prov, dict) and prov.get("url"):
+                    st.caption(f"source: [{prov.get('source')} {prov.get('record_id')}]({prov['url']})")
+            sig = dossier.get("natural_signal")
+            if sig:
+                text, color = natural_signal_badge(sig)
+                st.markdown(f"**Natural-product signal:** {pill(text, color)}", unsafe_allow_html=True)
+                orgs = sig.get("organisms") if isinstance(sig, dict) else None
+                if orgs:
+                    st.caption("Reported in: " + ", ".join(orgs))
+            if dossier.get("np_note"):
+                st.caption(dossier["np_note"])
 
     st.divider()
 
