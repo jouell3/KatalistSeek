@@ -414,6 +414,11 @@ def _render_branch(b):
         head = f"{len(hits)} homologue(s)"
     with st.expander(f"{name} · EC {ec} · {label} · {head}"):
         render_seed_family(b)
+        # One literature search per branch, seeded with the branch's enzyme name. Gated by the SAME
+        # family-coherence condition as the alignment/pocket work (no lit search for a trivial 1-seed
+        # branch), and button-gated (auto=False) so the page doesn't fire many searches on load.
+        if hits and not err and family_is_coherent(_normalize_hits(hits), b["seed_accession"]):
+            _render_literature_search(b.get("protein_name"), b["seed_accession"], auto=False)
 
 
 def render():
