@@ -21,26 +21,24 @@ import streamlit as st
 
 _CSS = """
 <style>
-  @import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap');
-
   :root{
     --ks-accent:#4f46e5; --ks-border:#e7e9ee; --ks-muted:#69707f; --ks-ink:#1b1e26;
   }
 
-  /* Type — IBM Plex reads as technical/scientific without the default look */
-  html, body, .stApp, .stApp p, .stApp label, .stApp button, .stApp input,
-  .stApp textarea, .stApp select, [data-testid="stMarkdownContainer"]{
-    font-family:'IBM Plex Sans', system-ui, sans-serif;
-  }
-  code, kbd, pre, .stCode, [data-testid="stMarkdownContainer"] code{
-    font-family:'IBM Plex Mono', ui-monospace, monospace !important;
+  /* Type — no web font (zero external dependency): use Streamlit's native sans for body/UI,
+     and a SYSTEM monospace stack for identifiers (SMILES / accessions / EC) so they read as
+     precise, tabular data. Nothing is fetched over the network. */
+  code, kbd, pre, samp, .stCode, [data-testid="stMarkdownContainer"] code{
+    font-family:ui-monospace, "SF Mono", "SFMono-Regular", Menlo, "Cascadia Code",
+                "Roboto Mono", Consolas, monospace !important;
     font-size:12.5px; background:#f4f5f8; border:1px solid var(--ks-border);
     border-radius:7px; padding:1px 6px;
   }
-  h1, h2, h3{ letter-spacing:-.01em; }
+  .stApp h1, .stApp h2, .stApp h3{ letter-spacing:-.015em; }
 
-  /* Tighten the (wide) canvas and give it breathing room */
-  .block-container{ max-width:1120px; padding-top:1.4rem; padding-bottom:4rem; }
+  /* Tighten the (wide) canvas. Top padding must clear Streamlit's FIXED top-nav header
+     (~3.75rem) — too small and the page title tucks under the nav. */
+  .block-container{ max-width:1120px; padding-top:5rem; padding-bottom:4rem; }
 
   /* Top navigation bar (st.navigation position="top") */
   header[data-testid="stHeader"]{
@@ -87,8 +85,9 @@ _CSS = """
 
 
 def inject_css() -> None:
-    """Apply the KatalistSeek chrome. Idempotent — safe to call once per rerun."""
-    st.markdown(_CSS, unsafe_allow_html=True)
+    """Apply the KatalistSeek chrome. Idempotent — safe to call once per rerun.
+    No external fonts are fetched — body/UI use Streamlit's native font."""
+    st.html(_CSS)
 
 
 # Streamlit's colour-markdown words -> the semantic hexes, so pill()/chip() accept either a hex

@@ -1,8 +1,13 @@
 """Streamlit-aware renderers for onboarding copy. Pulls pure data from katalistseek.guide and
 turns it into the 'Start here' landing body and the per-page 'how to read this page' expanders.
-Keeping these here (not in guide.py) keeps guide.py free of any Streamlit import."""
+Keeping these here (not in guide.py) keeps guide.py free of any Streamlit import.
+
+Presentation: THE ONE RULE renders as the KatalistSeek green callout via st.html (reliable
+for raw styled HTML), and the badge legend reuses theme.pill so it matches the tags on every
+page. Copy is unchanged."""
 import streamlit as st
 from .. import guide
+from .theme import pill
 
 
 def page_help_expander(key: str) -> None:
@@ -17,13 +22,13 @@ def page_help_expander(key: str) -> None:
 
 
 def _one_rule_callout() -> None:
-    st.markdown(
-        "<div style='border-left:6px solid #1a7f37;background:#0f5323;color:#ffffff;"
-        "padding:14px 18px;border-radius:6px;margin:8px 0 4px'>"
-        "<div style='font-weight:700;letter-spacing:.02em;margin-bottom:4px'>"
-        "THE ONE RULE — grounded, never invented</div>"
-        f"<div style='opacity:.95'>{guide.ONE_RULE}</div></div>",
-        unsafe_allow_html=True,
+    st.html(
+        "<div style='border:1px solid #cfe8d9;"
+        "background:linear-gradient(180deg,#f2faf5,#eef7f1);"
+        "border-left:5px solid #1a7f37;border-radius:12px;padding:16px 18px;margin:8px 0 6px'>"
+        "<div style='font-weight:700;letter-spacing:.02em;color:#14532d;margin-bottom:5px;"
+        "font-size:0.95rem'>THE ONE RULE — grounded, never invented</div>"
+        f"<div style='color:#215c3a;line-height:1.55'>{guide.ONE_RULE}</div></div>"
     )
 
 
@@ -34,8 +39,9 @@ def _sources_panel() -> None:
     cols = st.columns(3)
     for i, s in enumerate(guide.SOURCES):
         with cols[i % 3]:
-            st.markdown(f"**[{s['name']}]({s['url']})**")
-            st.caption(s["provides"])
+            with st.container(border=True):
+                st.markdown(f"**[{s['name']}]({s['url']})** ↗")
+                st.caption(s["provides"])
 
 
 def _pages_guide() -> None:
@@ -52,11 +58,8 @@ def _pages_guide() -> None:
 def _badge_legend() -> None:
     with st.expander("Badge legend — how to read the tags on every page", expanded=False):
         for b in guide.BADGES:
-            st.markdown(
-                f"<span style='color:{b['color']};font-weight:700'>{b['label']}</span> — "
-                f"{b['meaning']}",
-                unsafe_allow_html=True,
-            )
+            st.markdown(f"{pill(b['label'], b['color'])} — {b['meaning']}",
+                        unsafe_allow_html=True)
 
 
 def render_landing() -> None:

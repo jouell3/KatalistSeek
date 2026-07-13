@@ -10,6 +10,7 @@ from .. import ui_jobs
 from ..ui import pocket_tier_badge
 from ._guide_widgets import page_help_expander
 from .theme import pill
+from . import pocket3d
 
 _ROLE_ORDER = {"binding": 0, "catalytic": 1, "site": 2}
 
@@ -28,6 +29,11 @@ def _render_group(g):
     st.markdown(" &nbsp;·&nbsp; ".join(bits), unsafe_allow_html=True)
 
     residues = pk.get("residues") or []
+    # 3D structure viewer (embedded HTML/3Dmol.js) — rendered when we can resolve the AlphaFold
+    # accession; the residue table below is the grounded source of truth either way.
+    acc = pocket3d.accession_from(pk)
+    if acc:
+        pocket3d.render(acc, residues)
     if residues:
         rows = sorted(residues, key=lambda r: _ROLE_ORDER.get(r.get("role"), 3))
         st.dataframe(

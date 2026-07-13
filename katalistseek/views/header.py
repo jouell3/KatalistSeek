@@ -22,12 +22,15 @@ def render():
                 help="A molecule name or SMILES. KatalistSeek resolves it to a canonical "
                      "structure via PubChem, then grounds everything downstream.")
         with c2:
-            backend = st.selectbox(
+            # Segmented pill (local / cloud) instead of a dropdown. segmented_control returns the
+            # selected label, or None if the user deselects — fall back to the last backend then.
+            sel = st.segmented_control(
                 "Reasoning model", ["local", "cloud"],
-                index=0 if st.session_state.get("backend", "local") == "local" else 1,
+                default=st.session_state.get("backend", "local"),
                 help="Which model runs the advisory reasoning layers. 'local' is free and "
                      "on by default; 'cloud' is an optional paid second opinion. Neither can "
                      "invent identifiers — reasoning is always advisory over grounded data.")
+            backend = sel or st.session_state.get("backend", "local")
         with c3:
             run = st.button("Run", type="primary", width="stretch")
         st.session_state["backend"] = backend
@@ -36,14 +39,19 @@ def render():
         if st.session_state.get("_last_backend") != backend:
             st.session_state["rank_auto"] = (backend == "local")
             st.session_state["_last_backend"] = backend
-        st.toggle("Auto-rank candidates by relevance on Run", key="rank_auto",
-                  help="Rank Mode 1 producing reactions by relevance to making the target. "
-                       "This ranking is advisory and never changes the grounded identifiers.")
         # Discovery's Phase-1 survey (Section 1 + Section 2) covers every COCONUT analog up to this
         # count in one pass, so there's no separate breadth slider; bump this to widen the survey.
         st.session_state["max_analogues"] = 25
+
+        # Bottom row: auto-rank toggle (left) sits on the same line as the cache status (right).
         st.divider()
-        render_cache_control()
+        tcol, ccol = st.columns([3, 2], vertical_alignment="center")
+        with tcol:
+            st.toggle("Auto-rank candidates by relevance on Run", key="rank_auto",
+                      help="Rank Mode 1 producing reactions by relevance to making the target. "
+                           "This ranking is advisory and never changes the grounded identifiers.")
+        with ccol:
+            render_cache_control()
 
     if run and name.strip():
         st.session_state["target_name"] = name.strip()
@@ -61,13 +69,17 @@ def render():
 
 
 def render_cache_control():
-    """Compact 'Clear cache' control: current entry count + size, and a button that wipes the
-    persistent HTTP cache (API responses only; model calls are never cached). Reads the live
-    stats each render so the count updates after a clear."""
+    """Compact, right-aligned cache status + Clear button — sits beside the auto-rank toggle.
+    Wipes the persistent HTTP cache (API responses only; model calls are never cached). Reads
+    the live stats each render so the count updates after a clear."""
     stats = http.cache_status()
     mb = stats["bytes"] / (1024 * 1024)
-    st.caption(f"Cached API responses: {stats['entries']} ({mb:.1f} MB)")
-    if st.button("Clear cache", key="clear_http_cache_btn"):
-        removed = http.clear_http_cache()
-        st.caption(f"Cleared {removed} cached response(s).")
-        st.rerun()
+    st.markdown(
+        f"<div style='text-align:right;color:#69707f;font-size:0.82rem;margin-bottom:6px'>"
+        f"Cached API responses: {stats['entries']} · {mb:.1f} MB</div>",
+        unsafe_allow_html=True)
+    _spacer, btn = st.columns([2, 1])
+    with btn:
+        if st.button("Clear cache", key="clear_http_cache_btn", width="stretch"):
+            http.clear_http_cache()
+            st.rerun()
