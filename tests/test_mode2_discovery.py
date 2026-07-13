@@ -1,0 +1,53 @@
+from katalistseek.core import mode2_discovery as m2
+from katalistseek.clients import rhea, chebi, coconut, rhea_index
+from katalistseek.clients.uniprot import catalytic_reactions  # patched via module below
+from katalistseek.clients import uniprot
+
+
+def test_native_substrate_drops_cofactors(monkeypatch):
+    monkeypatch.setattr(rhea, "substrate_side_chebis", lambda rid, **k: ["CHEBI:15605", "CHEBI:58349"])
+    monkeypatch.setattr(chebi, "chebi_smiles",
+                        lambda cid, **k: {"CHEBI:15605": "c1ccccc1O"}.get(cid))  # NADP+ has none / filtered
+    out = m2.native_substrate_smiles("RHEA:11228")
+    assert out == [{"chebi": "CHEBI:15605", "smiles": "c1ccccc1O"}]   # cofactor CHEBI:58349 dropped
+
+
+def _reactions(mapping):
+    return lambda acc, **k: mapping.get(acc, [])
+
+
+def test_candidate_substrates_uses_seed_then_ranks_grounded_first(monkeypatch):
+    monkeypatch.setattr(uniprot, "catalytic_reactions",
+                        _reactions({"P1": [{"rhea_id": "RHEA:1", "equation": "x = y", "ec": "1"}]}))
+    monkeypatch.setattr(m2, "native_substrate_smiles",
+                        lambda rid, **k: [{"chebi": "CHEBI:1", "smiles": "CCO"}])
+    monkeypatch.setattr(coconut, "similar_molecules", lambda smi, **k: {"analogues": [
+        {"analogue": type("C", (), {"value": "CNP1"})(), "smiles": "CCOC", "name": "A1", "organisms": ["orgA"]},
+        {"analogue": type("C", (), {"value": "CNP2"})(), "smiles": "CCCO", "name": "A2", "organisms": []},
+    ]})
+    monkeypatch.setattr(m2, "_delta", lambda a, b: {"mcs_smarts": "C", "core_fraction": 0.8})
+    # A2 grounded in Rhea, A1 not
+    monkeypatch.setattr(rhea_index, "resolve_local",
+                        lambda smi, idx: {"chebi_ids": ["CHEBI:9"], "grounded": True} if smi == "CCCO"
+                        else {"chebi_ids": [], "grounded": False})
+    monkeypatch.setattr(rhea, "rhea_reactions_for_chebis", lambda ids, **k: {"CHEBI:9": [{"rhea_id": "RHEA:9"}]})
+    out = m2.candidate_substrates("P1", [], index={"blocks": {}})
+    assert out["source"] == "seed" and out["err"] is None
+    assert [a["name"] for a in out["analogues"]] == ["A2", "A1"]      # grounded-first
+    assert out["analogues"][0]["rhea_grounded"] is True
+
+
+def test_candidate_substrates_fallback_to_homologue(monkeypatch):
+    monkeypatch.setattr(uniprot, "catalytic_reactions",
+                        _reactions({"P1": [], "H2": [{"rhea_id": "RHEA:2", "equation": "a = b", "ec": "2"}]}))
+    monkeypatch.setattr(m2, "native_substrate_smiles", lambda rid, **k: [{"chebi": "CHEBI:2", "smiles": "CCO"}])
+    monkeypatch.setattr(coconut, "similar_molecules", lambda smi, **k: {"analogues": []})
+    hits = [{"accession": {"value": "H2"}}]
+    out = m2.candidate_substrates("P1", hits, index={"blocks": {}})
+    assert out["source"] == "homologue:H2" and out["rhea_id"] == "RHEA:2"
+
+
+def test_candidate_substrates_no_reaction_anywhere(monkeypatch):
+    monkeypatch.setattr(uniprot, "catalytic_reactions", _reactions({}))
+    out = m2.candidate_substrates("P1", [{"accession": {"value": "H2"}}], index=None)
+    assert out["analogues"] == [] and out["source"] is None
