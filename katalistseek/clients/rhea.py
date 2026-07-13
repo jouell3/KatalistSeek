@@ -95,6 +95,19 @@ def _enzymes_for_rhea(num: str, client=None) -> list[dict]:
     return _parse_enzymes(data.get("results", []))
 
 
+def reactions_for_ec(ec: str, *, client: httpx.Client | None = None) -> list[str]:
+    """Rhea reaction ids annotated with this EC number (Rhea search by `ec:`). Grounds a substrate
+    for enzymes whose own UniProt comment carries no Rhea xref but whose EC maps to a concrete Rhea
+    reaction (e.g. chalcone isomerase EC 5.5.1.6 -> RHEA:79891, naringenin chalcone). [] on blank/no match."""
+    ec = (ec or "").strip()
+    if not ec:
+        return []
+    data = get_json(_RHEA_SEARCH_URL, params={
+        "query": f"ec:{ec}", "columns": "rhea-id", "format": "json", "limit": _MATCH_CAP,
+    }, client=client, timeout=_TIMEOUT, retries=_RETRIES)
+    return [f"RHEA:{r['id']}" for r in data.get("results", []) if r.get("id")]
+
+
 def reaction_ec(rhea_num, client=None):
     """The EC number the Rhea reaction is annotated with (reaction-level), grounded to Rhea.
     Uses TSV: the JSON columns endpoint silently omits the ec column.

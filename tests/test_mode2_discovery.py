@@ -80,3 +80,16 @@ def test_candidate_substrates_prefers_concrete_reaction(monkeypatch):
     monkeypatch.setattr(coconut, "similar_molecules", lambda smi, **k: {"analogues": []})
     out = m2.candidate_substrates("P1", [], index=None)
     assert out["source"] == "seed" and out["rhea_id"] == "RHEA:concrete"   # skipped the generic reaction
+
+
+def test_candidate_substrates_ec_fallback_when_no_rhea_xref(monkeypatch):
+    # CHI-like: own reaction has an EC but NO rhea_id; EC -> Rhea yields a concrete substrate.
+    monkeypatch.setattr(uniprot, "catalytic_reactions",
+                        _reactions({"P1": [{"rhea_id": None, "equation": "a chalcone = a flavanone", "ec": "5.5.1.6"}]}))
+    monkeypatch.setattr(rhea, "reactions_for_ec", lambda ec, **k: ["RHEA:79891"] if ec == "5.5.1.6" else [])
+    monkeypatch.setattr(m2, "native_substrate_smiles",
+                        lambda rid, **k: [{"chebi": "CHEBI:15413", "smiles": "O=C(C=Cc1ccc(O)cc1)c1c(O)cc(O)cc1O"}]
+                        if rid == "RHEA:79891" else [])
+    monkeypatch.setattr(coconut, "similar_molecules", lambda smi, **k: {"analogues": []})
+    out = m2.candidate_substrates("P1", [], index=None)
+    assert out["source"] == "seed · EC 5.5.1.6" and out["rhea_id"] == "RHEA:79891"

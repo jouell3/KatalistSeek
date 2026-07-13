@@ -23,3 +23,14 @@ def test_substrate_side_blank_and_no_match():
     assert rhea.substrate_side_chebis("") == []
     c = httpx.Client(transport=httpx.MockTransport(lambda r: httpx.Response(200, json={"results": []})))
     assert rhea.substrate_side_chebis("RHEA:999", client=c) == []
+
+
+def test_reactions_for_ec():
+    cap = {}
+    def h(req):
+        cap["url"] = str(req.url)
+        return httpx.Response(200, json={"results": [{"id": 79891}, {"id": 80007}]})
+    c = httpx.Client(transport=httpx.MockTransport(h))
+    assert rhea.reactions_for_ec("5.5.1.6", client=c) == ["RHEA:79891", "RHEA:80007"]
+    assert "ec:5.5.1.6" in cap["url"] or "ec%3A5.5.1.6" in cap["url"]
+    assert rhea.reactions_for_ec("") == []

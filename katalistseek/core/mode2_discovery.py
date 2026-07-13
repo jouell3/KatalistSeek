@@ -43,22 +43,42 @@ def native_substrate_smiles(rhea_id: str, *, client=None) -> list[dict]:
     return out
 
 
+def _try_accession(acc: str, label: str, *, client=None):
+    """First CONCRETE substrate for one enzyme: its own Rhea-annotated reactions, then — if its
+    comment carries no usable Rhea xref (e.g. chalcone isomerase) — its EC -> Rhea reactions.
+    Skips generic ChEBI-class substrates (wildcard SMILES). Returns (label, rhea_id, natives) or None."""
+    rxns = uniprot.catalytic_reactions(acc)
+    for r in rxns:                                          # 1) own reaction with a Rhea xref
+        if r.get("rhea_id"):
+            natives = native_substrate_smiles(r["rhea_id"], client=client)
+            if natives:
+                return label, r["rhea_id"], natives
+    seen_ec = []                                            # 2) EC -> Rhea fallback (concrete substrate)
+    for r in rxns:
+        ec = r.get("ec")
+        if not ec or ec in seen_ec:
+            continue
+        seen_ec.append(ec)
+        for rid in rhea.reactions_for_ec(ec, client=client):
+            natives = native_substrate_smiles(rid, client=client)
+            if natives:
+                return f"{label} · EC {ec}", rid, natives
+    return None
+
+
 def _resolve_substrate(seed_acc: str, hits, *, client=None):
-    """Find the first (source, rhea_id, [natives]) that yields a CONCRETE substrate — seed's
-    reactions first, then homologues'. Skips reactions whose substrate is a generic ChEBI class
-    (e.g. DFR's leucoanthocyanidin reaction) in favour of one with a real molecule (flavan-4-ol)."""
-    accs = [(seed_acc, "seed")]
+    """Find the first (source, rhea_id, [natives]) with a CONCRETE substrate — the seed first
+    (own reaction, then its EC -> Rhea), then each homologue the same way."""
+    hit = _try_accession(seed_acc, "seed", client=client)
+    if hit:
+        return hit
     for h in hits:
         acc = h["accession"]["value"] if isinstance(h["accession"], dict) else h["accession"].value
-        if acc != seed_acc:
-            accs.append((acc, f"homologue:{acc}"))
-    for acc, label in accs:
-        for r in uniprot.catalytic_reactions(acc):
-            if not r.get("rhea_id"):
-                continue
-            natives = native_substrate_smiles(r["rhea_id"], client=client)
-            if natives:                                     # concrete substrate resolved
-                return label, r["rhea_id"], natives
+        if acc == seed_acc:
+            continue
+        hit = _try_accession(acc, f"homologue:{acc}", client=client)
+        if hit:
+            return hit
     return None, None, []
 
 
