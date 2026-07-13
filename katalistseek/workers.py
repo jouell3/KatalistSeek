@@ -4,7 +4,7 @@ handle so the UI can poll and render progressively."""
 from __future__ import annotations
 import dataclasses
 import time
-from .clients import blast, clustalo, uniprot, europepmc
+from .clients import blast, clustalo, uniprot, europepmc, rhea_index
 from .core.analogues import fetch_analogues, classify_analogues
 from .core.discovery import reaction_compatibility, survey_analogs, assess_pocket_fit_one, derive_and_ground_precursor
 from .core.pocket import resolve_representative_pockets, resolve_pocket
@@ -12,11 +12,25 @@ from .core.pocket_summary import summarize_pocket_family
 from .core.relevance import rank_candidates
 from .core.msa import columns_for_positions, residues_at_columns
 from .core.pocket_volume import anchored_descriptors
+from .core import mode2_discovery
 from .clients.alphafold import fetch_prediction, fetch_structure
 from .model import make_llm, AnthropicLLM
 from .serialize import pocket_to_dict, ranked_to_dict, discovery_to_dict
 
 _BRANCH_DB = "uniprotkb_swissprot"
+
+
+def _rhea_index():
+    return rhea_index.load_index()
+
+
+def candidate_substrates_worker(handle, seed_acc, hits) -> None:
+    """Mode 2 discovery step 1 (worker-failure contract)."""
+    try:
+        payload = mode2_discovery.candidate_substrates(seed_acc, hits, index=_rhea_index())
+        handle.set_result({"payload": payload, "err": None}); handle.set_progress(1, 1)
+    except Exception as e:
+        handle.set_result({"payload": None, "err": str(e)}); handle.set_progress(1, 1)
 
 
 def blast_branch_worker(handle, seed: str) -> None:

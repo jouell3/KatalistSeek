@@ -95,6 +95,19 @@ def _enzymes_for_rhea(num: str, client=None) -> list[dict]:
     return _parse_enzymes(data.get("results", []))
 
 
+def reactions_for_ec(ec: str, *, client: httpx.Client | None = None) -> list[str]:
+    """Rhea reaction ids annotated with this EC number (Rhea search by `ec:`). Grounds a substrate
+    for enzymes whose own UniProt comment carries no Rhea xref but whose EC maps to a concrete Rhea
+    reaction (e.g. chalcone isomerase EC 5.5.1.6 -> RHEA:79891, naringenin chalcone). [] on blank/no match."""
+    ec = (ec or "").strip()
+    if not ec:
+        return []
+    data = get_json(_RHEA_SEARCH_URL, params={
+        "query": f"ec:{ec}", "columns": "rhea-id", "format": "json", "limit": _MATCH_CAP,
+    }, client=client, timeout=_TIMEOUT, retries=_RETRIES)
+    return [f"RHEA:{r['id']}" for r in data.get("results", []) if r.get("id")]
+
+
 def reaction_ec(rhea_num, client=None):
     """The EC number the Rhea reaction is annotated with (reaction-level), grounded to Rhea.
     Uses TSV: the JSON columns endpoint silently omits the ec column.
@@ -142,6 +155,23 @@ def rhea_reactions_for_chebis(chebi_ids: list[str], client: httpx.Client | None 
             })
     matches.sort(key=lambda m: m["direction"] != "produces")  # produces first
     return {"molecule_chebi": chebi_ids[0], "matches": matches}
+
+
+def substrate_side_chebis(rhea_id: str, *, client: httpx.Client | None = None) -> list[str]:
+    """The substrate-side (left, as written in Rhea) ChEBI ids of a reaction, via the search
+    endpoint's htmlequation + the existing _sides_chebis. [] on blank id or no match."""
+    rid = (rhea_id or "").strip()
+    if not rid:
+        return []
+    data = get_json(_RHEA_SEARCH_URL, params={
+        "query": rid, "columns": "rhea-id,htmlequation", "format": "json", "limit": 1,
+    }, client=client, timeout=_TIMEOUT, retries=_RETRIES)
+    results = data.get("results") or []
+    if not results:
+        return []
+    html = results[0].get("htmlequation", "")
+    left, _ = _sides_chebis(html)
+    return sorted(left)
 
 
 def query_rhea(smiles: str, client: httpx.Client | None = None) -> dict:
