@@ -29,6 +29,40 @@ def _family_members(acc, sel, hits):
     return members + [{k: v for k, v in m.items() if k != "identity"} for m in homs[:_FAMILY_MAX - 1]]
 
 
+def _render_rank_table(res, analog_name):
+    """Render one model's ranked family pocket-fit: badge + hypotheses disclaimer + a narrow table
+    (protein[seed starred] · accession · volume · hydrophobicity · likelihood) + a 'Why these scores?'
+    popover (overall reasoning + per-row rationale). Popover, NOT expander — this renders inside the
+    grounded-analogue expander and Streamlit forbids nested expanders."""
+    rows = res.get("rows") or []
+    st.markdown(f"**Likelihood each family pocket accepts _{analog_name}_** "
+                f"<span style='color:gray;font-size:0.85em'>· scored by {res.get('model')} (inferred)</span>",
+                unsafe_allow_html=True)
+    st.caption("⚠ Hypotheses from pocket geometry — not experimentally validated. Treat as leads to "
+               "test, not evidence of activity.")
+    st.dataframe(
+        [{"protein": ("★ " if r.get("is_seed") else "") + (r.get("protein_name") or r["accession"]),
+          "accession": r["accession"],
+          "volume Å³": round((r.get("descriptors") or {}).get("volume", 0.0)),
+          "hydrophobicity": round((r.get("descriptors") or {}).get("hydrophobicity", 0.0)),
+          "likelihood (1–5)": r.get("score")}
+         for r in rows],
+        hide_index=True)
+    skipped = res.get("skipped") or []
+    if skipped:
+        st.caption("No measurable pocket (not scored): "
+                   + ", ".join(f"{s.get('protein_name') or s['accession']}" for s in skipped))
+    if res.get("reasoning") or any(r.get("rationale") for r in rows):
+        with st.popover("Why these scores?"):
+            if res.get("reasoning"):
+                st.write(res["reasoning"])
+            for r in rows:
+                if r.get("rationale"):
+                    star = "★ " if r.get("is_seed") else ""
+                    st.markdown(f"**{star}{r.get('protein_name') or r['accession']}** "
+                                f"({r.get('score')}) — {r['rationale']}")
+
+
 def _render_pocket_fit(a, acc, sel, native_smiles, hits, backend, slot):
     """On-demand: rank the family's measured pockets by likelihood of accepting analogue `a`.
     `slot` is a per-render position string (unique across the grounded + ungrounded lists), used
@@ -64,21 +98,27 @@ def _render_pocket_fit(a, acc, sel, native_smiles, hits, backend, slot):
     res = rjob.get("result") or {}
     if not res.get("ok"):
         st.warning(res.get("message") or "Ranking unavailable."); return
-    st.markdown(f"**Likelihood each family pocket accepts _{a.get('name') or analog}_** "
-                f"<span style='color:gray;font-size:0.85em'>· scored by {res.get('model')} (inferred)</span>",
-                unsafe_allow_html=True)
-    st.dataframe(
-        [{"protein": r.get("protein_name") or r["accession"], "accession": r["accession"],
-          "native": "✓" if r.get("is_seed") else "",
-          "volume Å³": round((r.get("descriptors") or {}).get("volume", 0.0)),
-          "hydrophobicity": round((r.get("descriptors") or {}).get("hydrophobicity", 0.0)),
-          "likelihood (1–5)": r.get("score"), "why": r.get("rationale")}
-         for r in res.get("rows") or []],
-        hide_index=True)
-    skipped = res.get("skipped") or []
-    if skipped:
-        st.caption("No measurable pocket (not scored): "
-                   + ", ".join(f"{s.get('protein_name') or s['accession']}" for s in skipped))
+    _render_rank_table(res, a.get("name") or analog)
+    # Cloud second opinion — only when the primary ran local (translated backend == "ollama").
+    # Reuses pocket_rank_worker with the cloud engine; on-demand (billed), never auto-fires.
+    if backend == "ollama":
+        ckey = f"pocket_rank_cloud::{slot}::{acc}"
+        cjob = ui_jobs.get_job(ckey)
+        if cjob is None:
+            if st.button("Second opinion (cloud)", key=f"so_pfit_{acc}_{slot}"):
+                ui_jobs.start_job(ckey, "cloud", lambda h, mm=list(fres), n=native_smiles:
+                                  workers.pocket_rank_worker(h, analog, n, mm, "anthropic"))
+                st.rerun()
+        elif cjob.get("status") == "running":
+            with st.spinner("Cloud second opinion…"):
+                time.sleep(1.0)
+            st.rerun()
+        else:
+            cres = cjob.get("result") or {}
+            if cres.get("ok"):
+                _render_rank_table(cres, a.get("name") or analog)
+            elif cres.get("message"):
+                st.warning(cres["message"])
 
 
 def _candidate_card(a):
