@@ -10,6 +10,7 @@ import streamlit as st
 from .. import ui_jobs
 from .. import workers
 from ..clients import uniprot
+from ._examples import MODE2_EXAMPLES
 from .homologues import render_seed_family, _render_literature_search
 from .theme import chip
 
@@ -66,9 +67,21 @@ def render():
                                   placeholder="e.g. chalcone isomerase, or an accession like P41088")
         with s2:
             search = st.button("Search", type="primary", width="stretch")
-    if search and query.strip():
-        with st.spinner(f"Searching UniProt for “{query}”…"):
-            st.session_state["enzyme_candidates"] = _run_search(query.strip())
+
+    st.caption("Examples — click to try:")
+    ecols = st.columns(len(MODE2_EXAMPLES))
+    for col, (label, value) in zip(ecols, MODE2_EXAMPLES):
+        with col:
+            if st.button(label, key=f"ex2_{value}", width="stretch"):
+                st.session_state["enzyme_query"] = value
+                st.session_state["_ex2_run"] = value
+                st.rerun()
+
+    ex = st.session_state.pop("_ex2_run", None)
+    if (search and query.strip()) or ex:
+        q = ex or query.strip()
+        with st.spinner(f'Searching UniProt for "{q}"...'):
+            st.session_state["enzyme_candidates"] = _run_search(q)
         st.session_state.pop("enzyme_selected", None)
 
     cands = st.session_state.get("enzyme_candidates")
