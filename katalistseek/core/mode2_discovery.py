@@ -82,15 +82,35 @@ def _resolve_substrate(seed_acc: str, hits, *, client=None):
     return None, None, []
 
 
+def _drawable_smiles(chebis, *, client=None) -> list[str]:
+    """ChEBI ids -> concrete SMILES for drawing a reaction (cofactors + generic wildcard classes dropped)."""
+    out = []
+    for c in chebis:
+        if c in _COFACTOR_CHEBIS:
+            continue
+        smi = chebi.chebi_smiles(c, client=client)
+        if smi and "*" not in smi:
+            out.append(smi)
+    return out
+
+
 def candidate_substrates(seed_acc: str, hits, *, index, client=None, max_analogues: int = 25) -> dict:
     """Enzyme -> native substrate -> COCONUT analogues -> Rhea cross-check. Substrate side only,
-    concrete substrate preferred; fallback walks the BLAST hits. Grounded-first ranking."""
-    result = {"native": [], "source": None, "rhea_id": None, "analogues": [], "err": None}
+    concrete substrate preferred; fallback walks the BLAST hits. Grounded-first ranking. Each grounded
+    analogue carries its Rhea reactions as drawable {rhea_id, equation, reactant_smiles, product_smiles};
+    `enzyme_reaction` is the seed enzyme's own reaction (for drawing at the top)."""
+    result = {"native": [], "source": None, "rhea_id": None, "enzyme_reaction": None,
+              "analogues": [], "err": None}
     try:
         source, rhea_id, natives = _resolve_substrate(seed_acc, hits, client=client)
         if not source:
             return result                                   # honest: no concrete substrate anywhere
         result["source"], result["rhea_id"], result["native"] = source, rhea_id, natives
+        e_left, e_right = rhea.reaction_chebis(rhea_id, client=client)
+        result["enzyme_reaction"] = {
+            "rhea_id": rhea_id,
+            "reactant_smiles": _drawable_smiles(e_left, client=client),
+            "product_smiles": _drawable_smiles(e_right, client=client)}
         analogues = []
         for nat in natives:
             sim = coconut.similar_molecules(nat["smiles"], max_analogues=max_analogues, client=client)
@@ -101,7 +121,13 @@ def candidate_substrates(seed_acc: str, hits, *, index, client=None, max_analogu
                 if grounded and res.get("chebi_ids"):
                     try:
                         by = rhea.rhea_reactions_for_chebis(res["chebi_ids"], client=client)
-                        rxns = sorted({m["rhea_id"] for m in by.get("matches", []) if m.get("rhea_id")})
+                        for m in by.get("matches", []):
+                            if not m.get("rhea_id"):
+                                continue
+                            rxns.append({
+                                "rhea_id": m["rhea_id"], "equation": m.get("equation"),
+                                "reactant_smiles": _drawable_smiles(sorted(m.get("left_chebis") or []), client=client),
+                                "product_smiles": _drawable_smiles(sorted(m.get("right_chebis") or []), client=client)})
                     except Exception:
                         rxns = []
                 _prov = getattr(a["analogue"], "provenance", None)

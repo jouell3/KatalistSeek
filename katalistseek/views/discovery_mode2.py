@@ -3,7 +3,7 @@ the Mode 1 Discovery cards so the user is not lost. Grounded, no LLM — every c
 COCONUT record; the list is a set of HYPOTHESES."""
 import streamlit as st
 from .. import ui_jobs, workers
-from ..ui import draw_molecule_highlighted, draw_molecule
+from ..ui import draw_molecule_highlighted, draw_molecule, draw_reaction
 from ..chem import delta_highlight_atoms
 from .theme import pill
 from ._guide_widgets import page_help_expander
@@ -36,6 +36,21 @@ def _candidate_grid(cards, cols_per_row=_GRID_COLS):
                 _candidate_card(a)
 
 
+def _grounded_expander(a):
+    """One grounded analogue as a single expander: label = name · sim%; body = all its Rhea
+    reactions drawn as full reactions (cofactors omitted). No per-reaction buttons — it's grounded."""
+    sim = (a.get("delta") or {}).get("core_fraction") or 0.0
+    with st.expander(f"{a.get('name') or '?'} · sim {sim:.0%}"):
+        for r in a.get("rhea_reactions") or []:
+            img = draw_reaction(r.get("reactant_smiles") or [], r.get("product_smiles") or [], subimg=(220, 180))
+            if img:
+                st.image(img, width="stretch")
+            rid = r.get("rhea_id") or ""
+            link = f"[{rid}](https://www.rhea-db.org/rhea/{rid.split(':')[-1]})" if rid else ""
+            eq = r.get("equation")
+            st.caption(link + (f" · {eq}" if eq else ""))
+
+
 def render():
     page_help_expander("discovery")
     st.title("Mode 2 Discovery — candidate substrates")
@@ -63,10 +78,15 @@ def render():
         st.info("No annotated reaction on this enzyme or its homologues — can't derive a native substrate."); return
     natives = payload.get("native") or []
     src = payload["source"]
-    st.markdown(f"**Native substrate** ({'from this enzyme' if src=='seed' else 'from '+src}, {payload.get('rhea_id')}):")
-    for n in natives:
-        img = draw_molecule(n["smiles"], size=(220, 170))
-        if img: st.image(img, caption=n["chebi"], width="content")
+    st.markdown(f"**Enzyme reaction** ({'from this enzyme' if src=='seed' else 'from '+src}, {payload.get('rhea_id')}):")
+    er = payload.get("enzyme_reaction") or {}
+    rxn_img = draw_reaction(er.get("reactant_smiles") or [], er.get("product_smiles") or [], subimg=(240, 190))
+    if rxn_img:
+        st.image(rxn_img, caption="the reaction the search substrate comes from (cofactors omitted)", width="content")
+    else:                                        # no drawable product side — fall back to the substrate structure
+        for n in natives:
+            img = draw_molecule(n["smiles"], size=(220, 170))
+            if img: st.image(img, caption=n["chebi"], width="content")
     analogues = payload.get("analogues") or []
     if not analogues:
         st.caption("No similar natural products found in COCONUT for this substrate."); return
@@ -75,7 +95,8 @@ def render():
     # Two sections, mirroring the Mode 1 discovery buckets.
     if grounded:
         st.markdown(f"### Analogue substrates with a Rhea reference ({len(grounded)})")
-        _candidate_grid(grounded)
+        for a in grounded:
+            _grounded_expander(a)
     if ungrounded:
         st.markdown(f"### No enzymatic reaction found for these analogue molecules ({len(ungrounded)})")
         st.caption("Not documented in Rhea — but they are natural products, worth a look.")
