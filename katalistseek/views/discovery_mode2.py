@@ -29,12 +29,15 @@ def _family_members(acc, sel, hits):
     return members + [{k: v for k, v in m.items() if k != "identity"} for m in homs[:_FAMILY_MAX - 1]]
 
 
-def _render_pocket_fit(a, acc, sel, native_smiles, hits, backend):
-    """On-demand: rank the family's measured pockets by likelihood of accepting analogue `a`."""
+def _render_pocket_fit(a, acc, sel, native_smiles, hits, backend, slot):
+    """On-demand: rank the family's measured pockets by likelihood of accepting analogue `a`.
+    `slot` is a per-render position string (unique across the grounded + ungrounded lists), used
+    for widget/job keys instead of the raw SMILES — duplicate-SMILES analogues would otherwise
+    collide on both the button key and the rank-job key."""
     analog = a["smiles"]
-    if not st.button("Which homologue could accept this?", key=f"pfit_{acc}_{analog}"):
+    if not st.button("Which homologue could accept this?", key=f"pfit_{acc}_{slot}"):
         # keep rendering once the ranking job exists (persist across reruns)
-        if not ui_jobs.get_job(f"pocket_rank::{analog}::{acc}"):
+        if not ui_jobs.get_job(f"pocket_rank::{slot}::{acc}"):
             return
     if not native_smiles:
         st.caption("No native substrate resolved — can't compare pockets."); return
@@ -50,7 +53,7 @@ def _render_pocket_fit(a, acc, sel, native_smiles, hits, backend):
     if isinstance(fres, dict) and fres.get("err"):
         st.warning(fres["err"]); return
     # Stage 2: comparative ranking for THIS analogue
-    rkey = f"pocket_rank::{analog}::{acc}"
+    rkey = f"pocket_rank::{slot}::{acc}"
     ui_jobs.start_job(rkey, analog, lambda h, mm=list(fres), n=native_smiles, b=backend:
                       workers.pocket_rank_worker(h, analog, n, mm, b))
     rjob = ui_jobs.get_job(rkey) or {}
@@ -100,13 +103,13 @@ def _candidate_grid(cards, acc, sel, native_smiles, hits, backend, cols_per_row=
     """Candidate tiles in a compact grid (like Mode 1's Section-2 grid) instead of full-width rows."""
     for i in range(0, len(cards), cols_per_row):
         row = st.columns(cols_per_row)
-        for col, a in zip(row, cards[i:i + cols_per_row]):
+        for col, (j, a) in zip(row, list(enumerate(cards))[i:i + cols_per_row]):
             with col, st.container(border=True):
                 _candidate_card(a)
-                _render_pocket_fit(a, acc, sel, native_smiles, hits, backend)
+                _render_pocket_fit(a, acc, sel, native_smiles, hits, backend, slot=f"u{j}")
 
 
-def _grounded_expander(a, acc, sel, native_smiles, hits, backend):
+def _grounded_expander(a, acc, sel, native_smiles, hits, backend, slot):
     """One grounded analogue as a single expander: label = name · sim%; body = all its Rhea
     reactions drawn as full reactions (cofactors omitted). No per-reaction buttons — it's grounded."""
     sim = (a.get("delta") or {}).get("core_fraction") or 0.0
@@ -128,7 +131,7 @@ def _grounded_expander(a, acc, sel, native_smiles, hits, backend):
                     for e in enzymes[:6])
                 more = f" · +{len(enzymes) - 6} more" if len(enzymes) > 6 else ""
                 st.caption(f"enzyme(s): {shown}{more}")
-        _render_pocket_fit(a, acc, sel, native_smiles, hits, backend)
+        _render_pocket_fit(a, acc, sel, native_smiles, hits, backend, slot=slot)
 
 
 def render():
@@ -142,7 +145,10 @@ def render():
     st.caption(f"Candidate substrates for **{sel.get('protein_name') or acc}** ({acc}). These are "
                "structurally-similar natural products — HYPOTHESES, not evidence of activity.")
     hits = ((ui_jobs.get_job(f"blast::enzyme:{acc}") or {}).get("result") or {}).get("hits") or []
-    backend = st.session_state.get("backend", "local")
+    # make_llm accepts only "ollama"/"anthropic" — translate the UI label before it reaches the
+    # worker (matches mode1.py); passing "local"/"cloud" through raises ValueError inside the
+    # worker, which swallows it into an "unavailable" message and the ranking never renders.
+    backend = "ollama" if st.session_state.get("backend", "local") == "local" else "anthropic"
     key = f"mode2disc::{acc}"
     ui_jobs.start_job(key, acc, lambda h, a=acc, hh=list(hits): workers.candidate_substrates_worker(h, a, hh))
     job = ui_jobs.get_job(key) or {}
@@ -176,8 +182,8 @@ def render():
     # Two sections, mirroring the Mode 1 discovery buckets.
     if grounded:
         st.markdown(f"### Analogue substrates with a Rhea reference ({len(grounded)})")
-        for a in grounded:
-            _grounded_expander(a, acc, sel, native_smiles, hits, backend)
+        for i, a in enumerate(grounded):
+            _grounded_expander(a, acc, sel, native_smiles, hits, backend, slot=f"g{i}")
     if ungrounded:
         st.markdown(f"### No enzymatic reaction found for these analogue molecules ({len(ungrounded)})")
         st.caption("Not documented in Rhea — but they are natural products, worth a look.")
