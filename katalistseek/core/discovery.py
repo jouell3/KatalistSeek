@@ -7,7 +7,7 @@ from __future__ import annotations
 import dataclasses
 from dataclasses import dataclass
 from rdkit import Chem
-from ..clients.coconut import similar_molecules, is_natural_product
+from ..clients.coconut import similar_molecules, is_natural_product, _connectivity_block
 from ..clients.rhea import chebi_variants, rhea_reactions_for_chebis
 from ..chem import structural_delta, oligomer_verdict, tanimoto, net_atom_change
 from ..clients.rhea_index import load_index, resolve_local, smiles_for_chebi
@@ -319,8 +319,10 @@ _PRECURSOR_SYSTEM = (
     "native substrate S into product A. You are given S, A, and a desired target product T that differs "
     "from A by a small structural feature. Propose the substrate S' that this SAME reaction would convert "
     "into T instead of A — S' relates to T exactly as S relates to A (take S and place on it the same "
-    "feature by which T differs from A). Return S' as a valid SMILES. Do NOT name any enzyme, EC, gene, "
-    "accession, or organism. Call propose_precursor exactly once.")
+    "feature by which T differs from A). S' is ONE reaction step UPSTREAM of T: it MUST be a DIFFERENT "
+    "molecule from T (and from S and A) — never return T itself, or S, or A. If no sensible one-step "
+    "precursor exists, still return your best distinct S'. Return S' as a valid SMILES. Do NOT name any "
+    "enzyme, EC, gene, accession, or organism. Call propose_precursor exactly once.")
 _PRECURSOR_MAX_ATTEMPTS = 4
 
 
@@ -339,6 +341,11 @@ def derive_and_ground_precursor(substrate_smiles, analog_smiles, target_smiles, 
             f"Product A (what the enzyme makes from S): {analog_smiles}\n"
             f"Desired target product T: {target_smiles}\n\n"
             f"Propose the substrate S' that the same reaction converts into T.")
+    # S' identical (by connectivity) to any input is the model punting (e.g. it returned the target
+    # itself, delta 0) — not a real one-step-upstream precursor. Reject + retry; if it can only ever
+    # return one of these, the loop ends in an honest "couldn't propose a required precursor".
+    inputs = {b for b in (_connectivity_block(substrate_smiles), _connectivity_block(analog_smiles),
+                          _connectivity_block(target_smiles)) if b}
     for _ in range(_PRECURSOR_MAX_ATTEMPTS):
         resp = llm.respond(_PRECURSOR_SYSTEM, [{"role": "user", "content": user}], [PRECURSOR_TOOL],
                            max_tokens=1024, tool_choice=(PRECURSOR_TOOL["name"] if force else None))
@@ -351,6 +358,8 @@ def derive_and_ground_precursor(substrate_smiles, analog_smiles, target_smiles, 
         if mol is None or not inp.get("rationale"):
             continue
         s_prime = Chem.MolToSmiles(mol)          # canonical
+        if _connectivity_block(s_prime) in inputs:   # degenerate (S'==S/A/T) -> retry, don't ground/show
+            continue
         existence = ground(s_prime, client=client)
         if "error" in existence:
             return {"ok": False, "message": f"existence check unavailable ({existence['error'][:120]})"}

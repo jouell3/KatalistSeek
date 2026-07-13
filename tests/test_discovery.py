@@ -993,3 +993,20 @@ def test_derive_precursor_unparseable_side_is_not_consistent(monkeypatch):
     out = D.derive_and_ground_precursor("bad-smiles!!", "also-bad!!", "CCC",
                                         llm=_PrecLLM("CCCO"), grounder=_natural())
     assert out["ok"] is True and out["consistent"] is False
+
+
+def test_derive_precursor_rejects_target_as_precursor(monkeypatch):
+    # Live-smoke bug: the model returned the TARGET itself as S' (delta 0) — a meaningless "precursor".
+    # A degenerate S' (identical by connectivity to S, A, or T) must be rejected + retried, ending in an
+    # honest "couldn't propose" rather than showing S'==T.
+    llm = _PrecLLM("CCC")   # s_prime == target T
+    out = D.derive_and_ground_precursor("CCO", "CC", "CCC", llm=llm, grounder=_natural())
+    assert out["ok"] is False and "couldn't propose" in out["message"]
+    assert llm.calls == 4   # every attempt's degenerate S' rejected
+
+
+def test_derive_precursor_rejects_analog_as_precursor(monkeypatch):
+    # S' == the analog A is equally degenerate (not one step upstream of T) -> rejected -> honest fail.
+    llm = _PrecLLM("CC")    # s_prime == analog A
+    out = D.derive_and_ground_precursor("CCO", "CC", "CCC", llm=llm, grounder=_natural())
+    assert out["ok"] is False and "couldn't propose" in out["message"]
