@@ -25,6 +25,13 @@ def test_substrate_side_blank_and_no_match():
     assert rhea.substrate_side_chebis("RHEA:999", client=c) == []
 
 
+def test_reaction_chebis_returns_both_sides():
+    left, right = rhea.reaction_chebis("RHEA:11228", client=_client({}))
+    assert left == ["CHEBI:15605", "CHEBI:58349"]                 # substrate side (left)
+    assert right == ["CHEBI:15378", "CHEBI:15606", "CHEBI:57783"] # product side (right)
+    assert rhea.reaction_chebis("") == ([], [])
+
+
 def test_reactions_for_ec():
     cap = {}
     def h(req):

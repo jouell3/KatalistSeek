@@ -157,21 +157,25 @@ def rhea_reactions_for_chebis(chebi_ids: list[str], client: httpx.Client | None 
     return {"molecule_chebi": chebi_ids[0], "matches": matches}
 
 
-def substrate_side_chebis(rhea_id: str, *, client: httpx.Client | None = None) -> list[str]:
-    """The substrate-side (left, as written in Rhea) ChEBI ids of a reaction, via the search
-    endpoint's htmlequation + the existing _sides_chebis. [] on blank id or no match."""
+def reaction_chebis(rhea_id: str, *, client: httpx.Client | None = None) -> tuple[list[str], list[str]]:
+    """(substrate-side, product-side) ChEBI ids — (left, right) as written in Rhea — via the search
+    endpoint's htmlequation + the existing _sides_chebis. ([], []) on blank id or no match."""
     rid = (rhea_id or "").strip()
     if not rid:
-        return []
+        return [], []
     data = get_json(_RHEA_SEARCH_URL, params={
         "query": rid, "columns": "rhea-id,htmlequation", "format": "json", "limit": 1,
     }, client=client, timeout=_TIMEOUT, retries=_RETRIES)
     results = data.get("results") or []
     if not results:
-        return []
-    html = results[0].get("htmlequation", "")
-    left, _ = _sides_chebis(html)
-    return sorted(left)
+        return [], []
+    left, right = _sides_chebis(results[0].get("htmlequation", ""))
+    return sorted(left), sorted(right)
+
+
+def substrate_side_chebis(rhea_id: str, *, client: httpx.Client | None = None) -> list[str]:
+    """The substrate-side (left) ChEBI ids of a reaction. Thin wrapper over reaction_chebis."""
+    return reaction_chebis(rhea_id, client=client)[0]
 
 
 def query_rhea(smiles: str, client: httpx.Client | None = None) -> dict:

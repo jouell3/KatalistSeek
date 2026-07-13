@@ -21,6 +21,10 @@ def test_candidate_substrates_uses_seed_then_ranks_grounded_first(monkeypatch):
                         _reactions({"P1": [{"rhea_id": "RHEA:1", "equation": "x = y", "ec": "1"}]}))
     monkeypatch.setattr(m2, "native_substrate_smiles",
                         lambda rid, **k: [{"chebi": "CHEBI:1", "smiles": "CCO"}])
+    monkeypatch.setattr(rhea, "reaction_chebis", lambda rid, **k: (["CHEBI:L"], ["CHEBI:R"]))  # enzyme rxn sides
+    monkeypatch.setattr(chebi, "chebi_smiles",
+                        lambda cid, **k: {"CHEBI:L": "CCO", "CHEBI:R": "CCC",
+                                          "CHEBI:rl": "CC", "CHEBI:rr": "CCCC"}.get(cid))
     # REAL Claim/Provenance analogues (grounded Claim requires a Provenance) — exercises coconut_url.
     def _claim(cid):
         return Claim(cid, "grounded", Provenance("COCONUT", f"COCONUT:{cid}",
@@ -34,15 +38,23 @@ def test_candidate_substrates_uses_seed_then_ranks_grounded_first(monkeypatch):
     monkeypatch.setattr(rhea_index, "resolve_local",
                         lambda smi, idx: {"chebi_ids": ["CHEBI:9"], "grounded": True} if smi == "CCCO"
                         else {"chebi_ids": [], "grounded": False})
-    # REAL rhea_reactions_for_chebis shape: {"molecule_chebi", "matches":[{rhea_id,...}]}
+    # REAL rhea_reactions_for_chebis shape: {"molecule_chebi", "matches":[{rhea_id, left_chebis, right_chebis, ...}]}
     monkeypatch.setattr(rhea, "rhea_reactions_for_chebis",
-                        lambda ids, **k: {"molecule_chebi": ids[0], "matches": [{"rhea_id": "RHEA:9"}]})
+                        lambda ids, **k: {"molecule_chebi": ids[0], "matches": [
+                            {"rhea_id": "RHEA:9", "equation": "p = q",
+                             "left_chebis": {"CHEBI:rl"}, "right_chebis": {"CHEBI:rr"},
+                             "enzymes": [{"protein_name": "Test enzyme",
+                                          "accession": type("C", (), {"value": "P9"})(), "organism": "E. coli"}]}]})
     out = m2.candidate_substrates("P1", [], index={"blocks": {}})
     assert out["source"] == "seed" and out["err"] is None
+    assert out["enzyme_reaction"]["rhea_id"] == "RHEA:1"              # enzyme reaction for the top-of-page drawing
+    assert out["enzyme_reaction"]["reactant_smiles"] == ["CCO"] and out["enzyme_reaction"]["product_smiles"] == ["CCC"]
     assert [a["name"] for a in out["analogues"]] == ["A2", "A1"]      # grounded-first
     a2 = out["analogues"][0]
     assert a2["rhea_grounded"] is True
-    assert a2["rhea_reactions"] == ["RHEA:9"]                          # real {"matches":[...]} shape consumed
+    r0 = a2["rhea_reactions"][0]                                       # drawable dict, not a bare id
+    assert r0["rhea_id"] == "RHEA:9" and r0["reactant_smiles"] == ["CC"] and r0["product_smiles"] == ["CCCC"]
+    assert r0["enzymes"] == [{"name": "Test enzyme", "accession": "P9", "organism": "E. coli"}]  # enzyme surfaced
     assert a2["coconut_url"] == "https://coconut.naturalproducts.net/compounds/CNP2"  # real Provenance.url
 
 
@@ -50,6 +62,7 @@ def test_candidate_substrates_fallback_to_homologue(monkeypatch):
     monkeypatch.setattr(uniprot, "catalytic_reactions",
                         _reactions({"P1": [], "H2": [{"rhea_id": "RHEA:2", "equation": "a = b", "ec": "2"}]}))
     monkeypatch.setattr(m2, "native_substrate_smiles", lambda rid, **k: [{"chebi": "CHEBI:2", "smiles": "CCO"}])
+    monkeypatch.setattr(rhea, "reaction_chebis", lambda rid, **k: ([], []))  # hermetic enzyme-reaction resolve
     monkeypatch.setattr(coconut, "similar_molecules", lambda smi, **k: {"analogues": []})
     hits = [{"accession": {"value": "H2"}}]
     out = m2.candidate_substrates("P1", hits, index={"blocks": {}})
@@ -77,9 +90,32 @@ def test_candidate_substrates_prefers_concrete_reaction(monkeypatch):
                         _reactions({"P1": [{"rhea_id": "RHEA:generic"}, {"rhea_id": "RHEA:concrete"}]}))
     monkeypatch.setattr(m2, "native_substrate_smiles",
                         lambda rid, **k: [] if rid == "RHEA:generic" else [{"chebi": "CHEBI:9", "smiles": "CCO"}])
+    monkeypatch.setattr(rhea, "reaction_chebis", lambda rid, **k: ([], []))  # hermetic enzyme-reaction resolve
     monkeypatch.setattr(coconut, "similar_molecules", lambda smi, **k: {"analogues": []})
     out = m2.candidate_substrates("P1", [], index=None)
     assert out["source"] == "seed" and out["rhea_id"] == "RHEA:concrete"   # skipped the generic reaction
+
+
+def test_keeps_all_grounded_and_caps_ungrounded(monkeypatch):
+    # 30 ungrounded + 3 grounded fetched -> keep ALL 3 grounded + top max_analogues ungrounded.
+    monkeypatch.setattr(uniprot, "catalytic_reactions", _reactions({"P1": [{"rhea_id": "RHEA:1", "ec": "1"}]}))
+    monkeypatch.setattr(m2, "native_substrate_smiles", lambda rid, **k: [{"chebi": "CHEBI:1", "smiles": "CCO"}])
+    monkeypatch.setattr(rhea, "reaction_chebis", lambda rid, **k: ([], []))
+    monkeypatch.setattr(m2, "_delta", lambda a, b: {"mcs_smarts": "C", "core_fraction": 0.5})
+    def _c(cid):
+        return Claim(cid, "grounded", Provenance("COCONUT", cid, f"http://x/{cid}", now_iso()))
+    ungr = [{"analogue": _c(f"U{i}"), "smiles": f"U{i}", "name": f"U{i}", "organisms": []} for i in range(30)]
+    gr = [{"analogue": _c(f"G{i}"), "smiles": f"G{i}", "name": f"G{i}", "organisms": []} for i in range(3)]
+    monkeypatch.setattr(coconut, "similar_molecules", lambda smi, **k: {"analogues": gr + ungr})
+    grounded_smiles = {"G0", "G1", "G2"}
+    monkeypatch.setattr(rhea_index, "resolve_local",
+                        lambda smi, idx: {"chebi_ids": ["CHEBI:9"], "grounded": True} if smi in grounded_smiles
+                        else {"chebi_ids": [], "grounded": False})
+    monkeypatch.setattr(rhea, "rhea_reactions_for_chebis", lambda ids, **k: {"molecule_chebi": ids[0], "matches": []})
+    out = m2.candidate_substrates("P1", [], index={"blocks": {}}, max_analogues=24)
+    g = [a for a in out["analogues"] if a["rhea_grounded"]]
+    u = [a for a in out["analogues"] if not a["rhea_grounded"]]
+    assert len(g) == 3 and len(u) == 24                        # all grounded kept; structural capped at 24
 
 
 def test_candidate_substrates_ec_fallback_when_no_rhea_xref(monkeypatch):
@@ -90,6 +126,7 @@ def test_candidate_substrates_ec_fallback_when_no_rhea_xref(monkeypatch):
     monkeypatch.setattr(m2, "native_substrate_smiles",
                         lambda rid, **k: [{"chebi": "CHEBI:15413", "smiles": "O=C(C=Cc1ccc(O)cc1)c1c(O)cc(O)cc1O"}]
                         if rid == "RHEA:79891" else [])
+    monkeypatch.setattr(rhea, "reaction_chebis", lambda rid, **k: ([], []))  # hermetic enzyme-reaction resolve
     monkeypatch.setattr(coconut, "similar_molecules", lambda smi, **k: {"analogues": []})
     out = m2.candidate_substrates("P1", [], index=None)
     assert out["source"] == "seed · EC 5.5.1.6" and out["rhea_id"] == "RHEA:79891"
