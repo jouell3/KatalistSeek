@@ -44,13 +44,14 @@ def search(term: str, *, narrow: str = "", patents: bool = False, page_size: int
     Blank term -> empty result with no call. Transport/HTTP errors propagate (fail loud)."""
     term = (term or "").strip()
     if not term:
-        return {"hit_count": 0, "results": [], "next_cursor": None}
+        return {"hit_count": 0, "results": [], "next_cursor": None, "web_url": None}
     # Build the query string ourselves (safe=":") rather than passing a dict through get_json's
     # `params=`: httpx's default query encoder percent-encodes ":" (Europe PMC's field/value
     # separator, e.g. TITLE_ABS:"..."), which is harmless to the API but makes the resulting URL
     # unreadable/hard to eyeball-diff. Keeping ":" literal only changes formatting, not semantics.
+    q = _build_query(term, narrow, patents)
     qs = urlencode({
-        "query": _build_query(term, narrow, patents), "format": "json", "resultType": "core",
+        "query": q, "format": "json", "resultType": "core",
         "sort": "P_PDATE_D desc", "pageSize": page_size, "cursorMark": cursor}, safe=":")
     data = get_json(f"{_SEARCH}?{qs}", client=client)
     out = []
@@ -67,4 +68,5 @@ def search(term: str, *, narrow: str = "", patents: bool = False, page_size: int
         })
     nxt = data.get("nextCursorMark")
     return {"hit_count": data.get("hitCount", 0), "results": out,
-            "next_cursor": nxt if nxt and nxt != cursor else None}
+            "next_cursor": nxt if nxt and nxt != cursor else None,
+            "web_url": f"https://europepmc.org/search?{urlencode({'query': q})}"}

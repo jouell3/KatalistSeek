@@ -97,6 +97,9 @@ def _render_lit_results(heading, payload):
         if r.get("abstract"):
             with st.popover("Abstract"):   # popover, not expander -> nests inside the Mode-1 branch expander
                 st.write(r["abstract"])
+    web_url = payload.get("web_url")
+    if web_url and hit > len(results):
+        st.markdown(f"[See all {hit} results on Europe PMC ↗]({web_url})")
 
 
 def _render_literature_search(protein_name, acc, *, auto=True, wkey=None):

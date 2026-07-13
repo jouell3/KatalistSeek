@@ -53,4 +53,11 @@ def test_search_narrow_and_patents_build_query():
 
 def test_search_blank_term_no_call():
     out = europepmc.search("   ")
-    assert out == {"hit_count": 0, "results": [], "next_cursor": None}
+    assert out == {"hit_count": 0, "results": [], "next_cursor": None, "web_url": None}
+
+
+def test_search_returns_europepmc_web_url():
+    cap = {}
+    out = europepmc.search("chalcone isomerase", client=_client(cap))
+    assert out["web_url"].startswith("https://europepmc.org/search?query=")
+    assert "chalcone" in out["web_url"]
