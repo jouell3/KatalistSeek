@@ -10,7 +10,9 @@ def predict_scores(dataset, pocket_rows, *, llm, native_context) -> dict:
     index_to_enzyme = {r["index"]: r["enzyme_id"] for r in pocket_rows}
     scores = {}
     for sub_idx, smiles in enumerate(dataset.substrates):
-        result = rank_family_pocket_fit(smiles, native_context, pocket_rows, llm=llm)
+        # Raise the token ceiling well above the shipped 2048 default: one call ranks ALL scorable
+        # pockets (dozens here, vs ~10 in the app), so the rankings JSON would otherwise truncate.
+        result = rank_family_pocket_fit(smiles, native_context, pocket_rows, llm=llm, max_tokens=8192)
         if not result.get("ok"):
             continue                              # honest: this substrate got no ranking
         for row in result["rows"]:

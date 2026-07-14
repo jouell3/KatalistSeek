@@ -69,12 +69,17 @@ def _pocket_rank_prompt(analog_smiles, native_substrate_smiles, scorable):
     return "\n".join(lines)
 
 
-def rank_family_pocket_fit(analog_smiles, native_substrate_smiles, member_rows, *, llm) -> dict:
+def rank_family_pocket_fit(analog_smiles, native_substrate_smiles, member_rows, *, llm,
+                           max_tokens=2048) -> dict:
     """One comparative POCKET_RANK_TOOL call: score how likely each SCORABLE member's measured pocket
     accepts the analogue (1-5), merged by index onto the members and sorted by score desc. Members
     with descriptors=None are never sent to the model and are returned under 'skipped'. THE ONE RULE:
     the model returns only index/score/rationale; identifiers stay ours. Honest {"ok": False} on
-    failure or when the model returns nothing usable."""
+    failure or when the model returns nothing usable.
+
+    max_tokens caps the tool-call output; the default 2048 fits the shipped ~10-member family, but
+    a larger batch (e.g. a validation run over dozens of pockets) must raise it or the rankings JSON
+    is silently truncated at the ceiling."""
     scorable = [r for r in member_rows if r.get("descriptors")]
     skipped = [r for r in member_rows if not r.get("descriptors")]
     if not scorable:
@@ -85,7 +90,7 @@ def rank_family_pocket_fit(analog_smiles, native_substrate_smiles, member_rows, 
             resp = llm.respond(_POCKET_RANK_SYSTEM,
                                [{"role": "user", "content": _pocket_rank_prompt(
                                    analog_smiles, native_substrate_smiles, scorable)}],
-                               [POCKET_RANK_TOOL], max_tokens=2048, tool_choice=POCKET_RANK_TOOL["name"])
+                               [POCKET_RANK_TOOL], max_tokens=max_tokens, tool_choice=POCKET_RANK_TOOL["name"])
             calls = [b for b in resp["content"] if b.get("type") == "tool_use"]
             if calls:
                 inp = calls[0].get("input") or {}
