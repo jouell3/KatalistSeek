@@ -251,3 +251,5 @@ graphify-out/cache/
 
 # regenerable local caches (rebuild with `python -m katalistseek.clients.rhea_index`)
 /data/
+eval/data/
+eval/out/
