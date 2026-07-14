@@ -100,11 +100,16 @@ def write_report(results, out_dir) -> str:
 
 
 if __name__ == "__main__":
+    # Backend from env: default local (free). Set KATALISTSEEK_MODEL_BACKEND=anthropic for the
+    # cloud second opinion (billed — needs ANTHROPIC_API_KEY). Cloud results write to a separate
+    # dir so the local-model report is preserved for side-by-side comparison.
+    backend = os.environ.get("KATALISTSEEK_MODEL_BACKEND", "ollama")
+    out_dir = "eval/out/cloud" if backend == "anthropic" else "eval/out"
     res = run_validation("eval/data/olea_binary.csv",
                          refseq_fasta="eval/data/refseq/olea_notag.fasta",
                          reference_query="OleA Xanthomonas campestris",
-                         backend="ollama",
+                         backend=backend,
                          native_context="CCCCCCCCCCCC(=O)O",
                          gates=(1, 2, 3, "half", "all"),
                          name="olea")
-    print("report:", write_report(res, "eval/out"))
+    print(f"backend: {backend} -> report:", write_report(res, out_dir))
