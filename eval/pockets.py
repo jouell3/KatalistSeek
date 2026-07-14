@@ -15,6 +15,17 @@ _MSA_POLL_SECONDS = 3
 _MSA_MAX_POLLS = 120
 
 
+def _descriptors_or_none(d):
+    """Classify an anchored_descriptors() return. It yields {"skipped": reason} when no cavity
+    anchors (a truthy dict!) and {**geometry, "n_anchor"} on success. Downstream treats
+    `descriptors is None` as the honest-skip signal, so a skip MUST become None here — otherwise
+    a cavity-less pocket leaks through as if measured (and crashes the prompt builder on the
+    missing 'volume' key)."""
+    if not d or "skipped" in d:
+        return None
+    return d
+
+
 def resolve_reference(query, *, client=None):
     cands = uniprot.search_enzymes(query, client=client) or []
     for c in cands:
@@ -40,7 +51,7 @@ def _run_msa(id_to_seq, *, client=None):
 
 def build_pocket_rows(dataset, structures, reference_acc, reference_positions, *, client=None) -> list:
     members = {eid: v for eid, v in structures.items() if v and v.get("sequence")}   # structured members w/ an AF seq
-    ref_seq = _reference_sequence(reference_acc, dataset, members, client=client)
+    ref_seq = _reference_sequence(reference_acc, client=client)
     id_to_seq = {"__ref__": ref_seq}
     # MSA the ALPHAFOLD model sequences (UniProt numbering) — NOT dataset.enzymes[eid] — so the
     # transferred residue positions match each member's PDB numbering used by anchored_descriptors.
@@ -56,8 +67,9 @@ def build_pocket_rows(dataset, structures, reference_acc, reference_positions, *
         if transferred:
             try:
                 d = anchored_descriptors(v["pdb_text"], transferred, accession=v["accession"])
-                desc = d or None
-                note = "" if desc else "no cavity at anchored residues"
+                desc = _descriptors_or_none(d)
+                if desc is None:
+                    note = d.get("skipped", "no cavity at anchored residues") if isinstance(d, dict) else "no cavity at anchored residues"
             except Exception as e:
                 note = f"descriptor failure ({type(e).__name__})"
         else:
@@ -67,7 +79,7 @@ def build_pocket_rows(dataset, structures, reference_acc, reference_positions, *
     return rows
 
 
-def _reference_sequence(reference_acc, dataset, members, *, client=None):
+def _reference_sequence(reference_acc, *, client=None):
     from katalistseek.clients import alphafold
     pred = alphafold.fetch_prediction(reference_acc, client=client)
     if not pred.get("error") and pred.get("sequence"):
