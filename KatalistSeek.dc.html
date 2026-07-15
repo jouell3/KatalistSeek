@@ -4,6 +4,22 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <script src="./support.js?v=4"></script>
+<script type="module">
+  // Firebase Auth — loaded defensively so the page runs fully signed-out (zero uncaught errors)
+  // until Jimmy pastes the real web config (Task 7). Firebase web config is public by design.
+  (async () => {
+    try {
+      const { initializeApp } = await import("https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js");
+      const { getAuth, GoogleAuthProvider, signInWithPopup, onAuthStateChanged, signOut }
+        = await import("https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js");
+      const firebaseConfig = { /* REPLACE_WITH_FIREBASE_WEB_CONFIG */ };
+      if (!firebaseConfig || !firebaseConfig.apiKey) return;  // not configured yet -> no error, app runs signed-out
+      const app = initializeApp(firebaseConfig);
+      window.__ksAuth = { auth: getAuth(app), provider: new GoogleAuthProvider(), signInWithPopup, onAuthStateChanged, signOut };
+      window.dispatchEvent(new Event("ksauth-ready"));
+    } catch (e) { console.warn("[ksauth] Firebase unavailable:", e); }  // warn, NOT throw — page still runs
+  })();
+</script>
 </head>
 <body>
 <x-dc>
@@ -54,6 +70,15 @@
       <div style="{{ liveBadge.style }}">
         <span style="width:6px;height:6px;border-radius:50%;background:{{ liveBadge.dot }}"></span>
         {{ liveBadge.text }}
+      </div>
+      <div style="display:flex;align-items:center;gap:10px;flex:none">
+        <sc-if value="{{ user }}">
+          <span style="font-size:12.5px;color:var(--muted);max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ user.email }}</span>
+          <button onClick="{{ signOutUser }}" style="height:30px;padding:0 12px;border:1px solid var(--border);border-radius:8px;background:#fff;color:var(--ink);font-family:'IBM Plex Sans';font-size:12.5px;font-weight:600;cursor:pointer">Sign out</button>
+        </sc-if>
+        <sc-if value="{{ noUser }}">
+          <button onClick="{{ signIn }}" style="height:30px;padding:0 14px;border:none;border-radius:8px;background:var(--accent);color:#fff;font-family:'IBM Plex Sans';font-size:12.5px;font-weight:600;cursor:pointer">Sign in with Google</button>
+        </sc-if>
       </div>
     </div>
   </header>
@@ -108,11 +133,13 @@
           <button onClick="{{ m1.run }}" style="height:44px;padding:0 26px;border:none;border-radius:10px;background:var(--accent);color:#fff;font-family:'IBM Plex Sans';font-size:14.5px;font-weight:600;cursor:pointer;box-shadow:0 1px 2px rgba(16,24,40,.12)">Run ▸</button>
         </div>
         <div style="display:flex;align-items:center;gap:16px;margin-top:16px;padding-top:15px;border-top:1px solid var(--border);flex-wrap:wrap">
-          <label onClick="{{ m1.toggleAuto }}" style="display:inline-flex;align-items:center;gap:10px;cursor:pointer">
+          <label onClick="{{ m1.toggleAuto }}" title="{{ m1.rankDisabledReason }}" style="display:inline-flex;align-items:center;gap:10px;cursor:pointer">
             <span style="{{ m1.toggleTrack }}"><span style="{{ m1.toggleKnob }}"></span></span>
             <span style="font-size:13.5px;color:var(--ink)">Auto-rank candidates by relevance on Run</span>
           </label>
+          <sc-if value="{{ m1.rankDisabled }}"><span style="font-size:11.5px;color:var(--muted)">({{ m1.rankDisabledReason }})</span></sc-if>
         </div>
+        <sc-if value="{{ m1.hasRankError }}"><div style="margin-top:10px;font-size:12.5px;color:#9a6700">{{ m1.rankErrorMsg }}</div></sc-if>
       </section>
 
       <!-- Loading -->
@@ -327,8 +354,8 @@
                       <!-- on-demand reasoning: precursor + model opinion (pocket-fit dropped — not conclusive on known enzymes) -->
                       <sc-if value="{{ r.canReason }}">
                       <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px">
-                        <sc-if value="{{ r.pc.showBtn }}"><button onClick="{{ r.pc.run }}" style="height:32px;padding:0 14px;border:1px solid var(--border);border-radius:8px;background:#fff;font-size:12.5px;font-weight:600;cursor:pointer">Find required precursor</button></sc-if>
-                        <sc-if value="{{ r.op.showBtn }}"><button onClick="{{ r.op.run }}" style="height:32px;padding:0 14px;border:1px solid var(--border);border-radius:8px;background:#fff;font-size:12.5px;font-weight:600;cursor:pointer">Get the model's opinion</button></sc-if>
+                        <sc-if value="{{ r.pc.showBtn }}"><button onClick="{{ r.pc.run }}" disabled="{{ r.pc.disabled }}" title="{{ r.pc.disabledReason }}" style="height:32px;padding:0 14px;border:1px solid var(--border);border-radius:8px;background:#fff;font-size:12.5px;font-weight:600;cursor:pointer">Find required precursor</button></sc-if>
+                        <sc-if value="{{ r.op.showBtn }}"><button onClick="{{ r.op.run }}" disabled="{{ r.op.disabled }}" title="{{ r.op.disabledReason }}" style="height:32px;padding:0 14px;border:1px solid var(--border);border-radius:8px;background:#fff;font-size:12.5px;font-weight:600;cursor:pointer">Get the model's opinion</button></sc-if>
                       </div>
                       <!-- precursor result -->
                       <sc-if value="{{ r.pc.loading }}"><div style="display:flex;align-items:center;gap:9px;color:var(--muted);font-size:12.5px;margin-top:10px"><span style="width:14px;height:14px;border:2px solid #e2e4ea;border-top-color:var(--accent);border-radius:50%;display:inline-block;animation:ks-spin .7s linear infinite"></span> deriving + grounding the required precursor…</div></sc-if>
@@ -536,7 +563,7 @@
                     </sc-for>
                     </sc-if>
                     <div style="margin-top:10px;padding-top:10px;border-top:1px solid var(--border)">
-                      <sc-if value="{{ a.rankNone }}"><button onClick="{{ a.doRank }}" style="height:32px;padding:0 14px;border:1px solid var(--border);border-radius:9px;background:#fff;color:var(--ink);font-family:'IBM Plex Sans';font-size:12.5px;font-weight:600;cursor:pointer">Which homologue could accept this?</button></sc-if>
+                      <sc-if value="{{ a.rankNone }}"><button onClick="{{ a.doRank }}" disabled="{{ a.pocketRankDisabled }}" title="{{ a.pocketRankDisabledReason }}" style="height:32px;padding:0 14px;border:1px solid var(--border);border-radius:9px;background:#fff;color:var(--ink);font-family:'IBM Plex Sans';font-size:12.5px;font-weight:600;cursor:pointer">Which homologue could accept this?</button></sc-if>
                       <sc-if value="{{ a.rankLoading }}"><div style="font-size:12.5px;color:var(--muted)">⏳ Measuring family pockets + ranking…</div></sc-if>
                       <sc-if value="{{ a.rankFailed }}"><div style="font-size:12px;color:var(--muted)">{{ a.rankMsg }}</div></sc-if>
                       <sc-if value="{{ a.hasRank }}">
@@ -573,7 +600,7 @@
                   <sc-if value="{{ a.hasAnalogImg }}"><img data-src="{{ a.analogImg }}" alt="analog" style="width:100%;height:96px;object-fit:contain;border:1px solid var(--border);border-radius:8px;background:#fff;margin-bottom:7px"></sc-if>
                   <div style="font-size:12.5px;font-weight:600;overflow-wrap:anywhere">{{ a.name }}</div>
                   <div style="font-size:11px;color:var(--muted);font-family:'IBM Plex Mono'">sim {{ a.sim }}</div>
-                  <sc-if value="{{ a.rankNone }}"><button onClick="{{ a.doRank }}" style="margin-top:8px;height:28px;padding:0 10px;border:1px solid var(--border);border-radius:8px;background:#fff;color:var(--ink);font-family:'IBM Plex Sans';font-size:11.5px;font-weight:600;cursor:pointer">Pocket-fit?</button></sc-if>
+                  <sc-if value="{{ a.rankNone }}"><button onClick="{{ a.doRank }}" disabled="{{ a.pocketRankDisabled }}" title="{{ a.pocketRankDisabledReason }}" style="margin-top:8px;height:28px;padding:0 10px;border:1px solid var(--border);border-radius:8px;background:#fff;color:var(--ink);font-family:'IBM Plex Sans';font-size:11.5px;font-weight:600;cursor:pointer">Pocket-fit?</button></sc-if>
                   <sc-if value="{{ a.rankLoading }}"><div style="font-size:11.5px;color:var(--muted);margin-top:6px">⏳ ranking…</div></sc-if>
                   <sc-if value="{{ a.hasRank }}">
                     <div style="margin-top:6px;font-size:11.5px">
@@ -741,7 +768,7 @@
                     <div style="font-size:11.5px;color:var(--muted);margin-top:8px;line-height:1.5">Measured at the conserved pocket across orthologs (seed = reference). Compare, but don't over-read — bigger or different may or may not change substrate scope.</div>
 
                     <!-- INTERPRETATION (LLM, user-triggered) -->
-                    <sc-if value="{{ b.interpNone }}"><button onClick="{{ b.genInterp }}" style="margin-top:10px;height:32px;padding:0 14px;border:1px solid var(--border);border-radius:9px;background:#fff;color:var(--ink);font-family:'IBM Plex Sans';font-size:12.5px;font-weight:600;cursor:pointer">Interpretation of this information</button></sc-if>
+                    <sc-if value="{{ b.interpNone }}"><button onClick="{{ b.genInterp }}" disabled="{{ b.interpretationDisabled }}" title="{{ b.interpretationDisabledReason }}" style="margin-top:10px;height:32px;padding:0 14px;border:1px solid var(--border);border-radius:9px;background:#fff;color:var(--ink);font-family:'IBM Plex Sans';font-size:12.5px;font-weight:600;cursor:pointer">Interpretation of this information</button></sc-if>
                     <sc-if value="{{ b.interpLoading }}"><div style="font-size:12.5px;color:var(--muted);margin-top:10px">⏳ Generating interpretation…</div></sc-if>
                     <sc-if value="{{ b.hasInterp }}">
                       <div style="margin-top:12px;border:1px solid var(--border);border-left:3px solid var(--accent);border-radius:10px;background:#fbfbfd;padding:14px">
@@ -931,6 +958,9 @@ class Component extends DCLogic {
     loading: false, loadingText: '', error: null,
     dossier: null, rank: null, ranking: false,
     guide: null,
+    // auth / quota
+    user: null, idToken: null, quota: null, authError: null, _authWired: false,
+    rankError: null, pocketRankError: null, interpretationError: null, discoveryReasonError: null,
     // page-local state
     hb: {},   // Homologues: per-reaction branch state, keyed by rhea_id
     disc: null, discName: 'pinocembrin', discLoading: false, discReason: {}, discOpen: {},
@@ -943,15 +973,64 @@ class Component extends DCLogic {
 
   async componentDidMount() {
     const api = await import('./webapp/frontend/src/api.js');
-    // To go LIVE against the FastAPI backend, uncomment:
-    api.configure({ baseUrl: 'http://localhost:8000/api/v1' });
+    api.configure({ baseUrl: 'auto' });
     this.setState({ api });
     this.loadGuide(api);
     this.run();                       // populate Mode 1 on first load
+    // window.__ksAuth is set ASYNCHRONOUSLY by the module script in <head> (dynamic import of the
+    // Firebase SDK resolves after this runs). Try now in case it already landed, and again once the
+    // "ksauth-ready" event fires. wireAuth() is idempotent so double-calling is harmless.
+    this.wireAuth();
+    window.addEventListener('ksauth-ready', () => this.wireAuth());
+  }
+
+  // Subscribes to Firebase auth state once __ksAuth exists. No-ops (and can be called again later)
+  // if Firebase isn't configured yet — see the <head> loader.
+  wireAuth() {
+    if (this.state._authWired) return;
+    const fb = window.__ksAuth;
+    if (!fb) return;
+    this.setState({ _authWired: true });
+    fb.onAuthStateChanged(fb.auth, async (user) => {
+      const api = this.state.api;
+      if (user) {
+        const idToken = await user.getIdToken();
+        if (api) api.setIdToken(idToken);
+        this.setState({ user: { name: user.displayName, email: user.email, photo: user.photoURL }, idToken, authError: null });
+        this.refreshQuota();
+      } else {
+        if (api) api.setIdToken(null);
+        this.setState({ user: null, idToken: null, quota: null });
+      }
+    });
+  }
+
+  async signIn() {
+    const fb = window.__ksAuth;
+    if (!fb) { this.setState({ authError: 'Sign-in is not configured yet.' }); return; }
+    try { await fb.signInWithPopup(fb.auth, fb.provider); }
+    catch (e) { this.setState({ authError: e.message }); }
+  }
+  async signOutUser() {
+    const fb = window.__ksAuth;
+    if (fb) await fb.signOut(fb.auth);
+  }
+  async refreshQuota() {
+    const api = this.state.api;
+    if (!api) return;
+    try { this.setState({ quota: await api.meQuota() }); } catch (e) { /* non-fatal */ }
   }
 
   async loadGuide(api) {
     try { this.setState({ guide: await api.guide() }); } catch (e) { /* start page degrades */ }
+  }
+
+  // ---------- quota-gating helper (shared by the 4 paid buttons) ----------
+  paidGate(type) {
+    if (!this.state.user) return 'Sign in to use reasoning';
+    const q = this.state.quota;
+    if (q && q.usage && q.usage[type] >= q.limit) return `Used ${q.limit}/${q.limit}`;
+    return '';
   }
 
   async run() {
@@ -973,12 +1052,16 @@ class Component extends DCLogic {
   async rankNow() {
     const api = this.state.api;
     if (!api) return;
-    this.setState({ ranking: true });
+    const gate = this.paidGate('rank');
+    if (gate) { this.setState({ rankError: gate }); return; }
+    this.setState({ ranking: true, rankError: null });
     try {
       const { job_id } = await api.startRank(this.state.name.trim(), this.state.backend);
       const result = await api.pollUntilDone(job_id);
       this.setState({ rank: result, ranking: false });
+      this.refreshQuota();
     } catch (e) {
+      if (e.status === 402) { this.setState({ ranking: false, rankError: e.message }); return; }
       this.setState({ ranking: false, rank: { ranking_error: e.message } });
     }
   }
@@ -1019,14 +1102,23 @@ class Component extends DCLogic {
     this.setHb(b.rheaId, { expanded });
     if (expanded && !cur.blast && !cur.blastLoading) this.loadBranchBlast(b);
   }
-  async _job(b, patchKey, start) {
+  async _job(b, patchKey, start, paidType) {
     const api = this.state.api; if (!api) return;
+    if (paidType) {
+      const gate = this.paidGate(paidType);
+      if (gate) { this.setHb(b.rheaId, { [patchKey]: { err: gate } }); return; }
+    }
     this.setHb(b.rheaId, { [patchKey + 'Loading']: true });
     try {
       const { job_id } = await start(api);
       const res = await api.pollUntilDone(job_id);
       this.setHb(b.rheaId, { [patchKey]: res, [patchKey + 'Loading']: false });
-    } catch (e) { this.setHb(b.rheaId, { [patchKey]: { err: e.message }, [patchKey + 'Loading']: false }); }
+      if (paidType) this.refreshQuota();
+    } catch (e) {
+      // 402 (quota exhausted) lands here too — the backend's message is already friendly, so no
+      // special-casing needed; it just renders via the same {err} path as any other job failure.
+      this.setHb(b.rheaId, { [patchKey]: { err: e.message }, [patchKey + 'Loading']: false });
+    }
   }
   loadBranchBlast(b) { return this._job(b, 'blast', (api) => api.startBlast({ seed_accession: b.seedAcc })); }
   loadMsa(b)        { return this._job(b, 'msa', (api) => api.startMsa({ seed_accession: b.seedAcc, members: (this.hb(b.rheaId).blast || {}).members })); }
@@ -1034,7 +1126,7 @@ class Component extends DCLogic {
   loadSubstrate(b)  { return this._job(b, 'substrate', (api) => api.startSubstrate({ seed_accession: b.seedAcc, members: (this.hb(b.rheaId).blast || {}).members })); }
   loadInterp(b) {
     const rows = ((this.hb(b.rheaId).volumes || {}).descriptors || []).map((r) => ({ accession: r.organism, organism: r.organism, descriptors: r }));
-    return this._job(b, 'interp', (api) => api.startInterpretation({ backend: this.state.backend, table_rows: rows, context: { ec: b.ec, seed_name: b.seedName } }));
+    return this._job(b, 'interp', (api) => api.startInterpretation({ backend: this.state.backend, table_rows: rows, context: { ec: b.ec, seed_name: b.seedName } }), 'interpretation');
   }
   async loadLit(b) {
     const api = this.state.api; if (!api) return;
@@ -1078,6 +1170,7 @@ class Component extends DCLogic {
           toggle: (e) => { e.preventDefault(); this.setState({ discOpen: { ...open, [key]: !open[key] } }); } };
       }),
       rankNone: !rk.loading && !res, rankLoading: !!rk.loading, doRank: () => this.rankAnalog(a),
+      pocketRankDisabled: !!this.paidGate('pocketRank'), pocketRankDisabledReason: this.paidGate('pocketRank') || 'Rank family pockets by predicted fit',
       hasRank: !!(res && res.ok), rankFailed: !!(res && !res.ok), rankMsg: res ? (res.message || 'ranking unavailable') : '',
       rankModel: res ? res.model : '', rankReasoning: res ? (res.reasoning || '') : '',
       rankRows: (res && res.rows ? res.rows : []).map((row) => ({
@@ -1115,8 +1208,9 @@ class Component extends DCLogic {
       descriptors: (vol.descriptors || []).map((x) => ({ organism: x.organism, seedTag: x.is_seed ? ' · seed' : '', accession: x.accession || '—',
         volume: this._n(x.volume, 1), hydrophobicity: this._n(x.hydrophobicity, 1), polarity: this._n(x.polarity, 1), druggability: this._n(x.druggability, 2),
         polarSasa: this._n(x.polar_sasa, 1), apolarSasa: this._n(x.apolar_sasa, 1), anchored: x.anchored, source: x.source || '—' })),
-      // Interpretation
+      // Interpretation (paid — gated on sign-in + quota)
       interpNone: !!(s.volumes && !vol.err && (vol.descriptors || []).length && !s.interp && !s.interpLoading), interpLoading: !!s.interpLoading, genInterp: () => this.loadInterp(b),
+      interpretationDisabled: !!this.paidGate('interpretation'), interpretationDisabledReason: this.paidGate('interpretation') || 'Interpret the measured pocket descriptors',
       hasInterp: !!(interp && interp.ok), interpModel: interp ? interp.model : '', interpMeans: interp ? interp.what_it_means : '', interpShows: interp ? interp.what_family_shows : '', interpWhere: interp ? interp.where_to_look : '',
       interpFailed: !!(interp && !interp.ok), interpMsg: interp ? (interp.message || interp.err || 'interpretation unavailable') : '',
       // Substrate scope
@@ -1168,13 +1262,19 @@ class Component extends DCLogic {
   _drKey(analog, rhea, kind) { return `${analog}::${rhea}::${kind}`; }
   async loadDiscReason(analog, rhea, sub, kind) {
     const api = this.state.api; if (!api) return;
-    const target = this.state.disc && this.state.disc.target_smiles;
     const key = this._drKey(analog, rhea, kind);
+    const gate = this.paidGate('discoveryReason');
+    if (gate) {
+      this.setState({ discReason: { ...(this.state.discReason || {}), [key]: { result: { ok: false, message: gate } } } });
+      return;
+    }
+    const target = this.state.disc && this.state.disc.target_smiles;
     this.setState({ discReason: { ...(this.state.discReason || {}), [key]: { loading: true } } });
     try {
       const { job_id } = await api.startDiscoveryReason({ kind, substrate_smiles: sub, analog_smiles: analog, target_smiles: target, backend: this.state.backend });
       const result = await api.pollUntilDone(job_id);
       this.setState({ discReason: { ...(this.state.discReason || {}), [key]: { result } } });
+      this.refreshQuota();
     } catch (e) {
       this.setState({ discReason: { ...(this.state.discReason || {}), [key]: { result: { ok: false, message: e.message } } } });
     }
@@ -1222,11 +1322,13 @@ class Component extends DCLogic {
     // product side
     const img = (api && r.substrate_smiles) ? api.depictReactionCore(r.substrate_smiles, analog) : null;
     const dr = this.state.discReason || {};
+    const discReasonGate = this.paidGate('discoveryReason');
     const view = (kind, sub) => {
       const st = dr[this._drKey(analog, r.rhea_id, kind)];
       const res = st && st.result;
       const v = { showBtn: !st, loading: !!(st && st.loading), hasResult: !!res,
-        run: () => this.loadDiscReason(analog, r.rhea_id, r.substrate_smiles, kind) };
+        run: () => this.loadDiscReason(analog, r.rhea_id, r.substrate_smiles, kind),
+        disabled: !!discReasonGate, disabledReason: discReasonGate || 'Ask the model for a grounded read on this step' };
       if (!res) return v;
       v.ok = !!res.ok; v.err = !res.ok; v.message = res.message || 'unavailable';
       if (res.ok && kind === 'opinion') {
@@ -1397,6 +1499,8 @@ class Component extends DCLogic {
   }
   async rankAnalog(analog) {
     const api = this.state.api; const key = analog.smiles;
+    const gate = this.paidGate('pocketRank');
+    if (gate) { this.setState({ m2Rank: { ...this.state.m2Rank, [key]: { loading: false, result: { ok: false, message: gate } } } }); return; }
     this.setState({ m2Rank: { ...this.state.m2Rank, [key]: { loading: true } } });
     try {
       const fam = await this._ensureFam();
@@ -1404,6 +1508,7 @@ class Component extends DCLogic {
       const { job_id } = await api.startPocketRank({ analog_smiles: analog.smiles, native_smiles: analog.native_smiles, member_rows: rows, backend: this.state.backend });
       const res = await api.pollUntilDone(job_id);
       this.setState({ m2Rank: { ...this.state.m2Rank, [key]: { loading: false, result: res } } });
+      this.refreshQuota();
     } catch (e) { this.setState({ m2Rank: { ...this.state.m2Rank, [key]: { loading: false, result: { ok: false, message: e.message } } } }); }
   }
 
@@ -1671,6 +1776,8 @@ class Component extends DCLogic {
 
     return {
       nav, liveBadge,
+      user: this.state.user, noUser: !this.state.user,
+      signIn: () => this.signIn(), signOutUser: () => this.signOutUser(),
       isStart: page === 'start', isMode1: page === 'mode1',
       isHomologues: page === 'homologues', isDiscovery: page === 'discovery',
       isPocket: page === 'pocket', isEnzyme: page === 'enzyme',
@@ -1689,6 +1796,8 @@ class Component extends DCLogic {
         toggleAuto: () => this.setState({ autoRank: !this.state.autoRank }),
         toggleTrack: { width: '38px', height: '22px', borderRadius: '999px', background: this.state.autoRank ? 'var(--accent)' : '#cbd0da', position: 'relative', flex: 'none', transition: 'background .15s' },
         toggleKnob: { position: 'absolute', top: '2px', left: this.state.autoRank ? '18px' : '2px', width: '18px', height: '18px', borderRadius: '50%', background: '#fff', boxShadow: '0 1px 2px rgba(0,0,0,.2)', transition: 'left .15s' },
+        rankDisabled: !!this.paidGate('rank'), rankDisabledReason: this.paidGate('rank') || 'Rank producing reactions by relevance (uses the reasoning model)',
+        hasRankError: !!this.state.rankError, rankErrorMsg: this.state.rankError || '',
         loading: this.state.loading, loadingText: this.state.loadingText,
         error: this.state.error,
         showResults: !this.state.loading && !this.state.error && !!d,
