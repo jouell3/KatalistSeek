@@ -1,0 +1,1717 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="./support.js?v=4"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root{ --accent:#4f46e5; --border:#e7e9ee; --canvas:#f6f7f9; --ink:#1b1e26; --muted:#69707f; }
+  *{ box-sizing:border-box; }
+  body{ margin:0; background:var(--canvas); color:var(--ink); font-family:"IBM Plex Sans",system-ui,sans-serif; -webkit-font-smoothing:antialiased; }
+  a{ color:var(--accent); text-decoration:none; }
+  a:hover{ text-decoration:underline; }
+  @keyframes ks-spin{ to{ transform:rotate(360deg); } }
+</style>
+</helmet>
+<div style="min-height:100vh">
+
+  <!-- ===== Top app bar ===== -->
+  <header style="position:sticky;top:0;z-index:20;background:rgba(255,255,255,.86);backdrop-filter:saturate(180%) blur(12px);border-bottom:1px solid var(--border)">
+    <div style="max-width:1160px;margin:0 auto;padding:9px 28px;display:flex;align-items:center;gap:24px">
+      <div onClick="{{ nav.start.click }}" title="Start here" style="display:flex;align-items:center;gap:9px;font-weight:700;font-size:15.5px;letter-spacing:-.01em;cursor:pointer;flex:none">
+        <span style="width:22px;height:22px;border-radius:6px;background:var(--accent);display:inline-flex;align-items:center;justify-content:center;color:#fff;font-size:11px;transform:rotate(45deg)"><span style="transform:rotate(-45deg)">◆</span></span>
+        KatalistSeek
+      </div>
+      <nav style="display:flex;align-items:center;gap:0;flex:1">
+        <!-- Mode 1 group -->
+        <div style="display:flex;flex-direction:column;align-items:center;gap:4px">
+          <div style="font-size:9.5px;font-weight:700;letter-spacing:.07em;text-transform:uppercase;color:var(--muted)">Mode 1 · from a molecule</div>
+          <div style="display:flex;gap:2px">
+            <a onClick="{{ nav.mode1.click }}" style="{{ nav.mode1.style }}">Small molecule</a>
+            <a onClick="{{ nav.homologues.click }}" style="{{ nav.homologues.style }}">Homologues</a>
+            <a onClick="{{ nav.discovery.click }}" style="{{ nav.discovery.style }}">Discovery</a>
+            <a onClick="{{ nav.pocket.click }}" style="{{ nav.pocket.style }}">Pocket</a>
+          </div>
+        </div>
+        <div style="width:1px;height:42px;background:var(--border);margin:0 18px"></div>
+        <!-- Mode 2 group -->
+        <div style="display:flex;flex-direction:column;align-items:center;gap:4px">
+          <div style="font-size:9.5px;font-weight:700;letter-spacing:.07em;text-transform:uppercase;color:var(--muted)">Mode 2 · from an enzyme</div>
+          <div style="display:flex;gap:2px">
+            <a onClick="{{ nav.enzyme.click }}" style="{{ nav.enzyme.style }}">Enzyme</a>
+            <a onClick="{{ nav.m2disc.click }}" style="{{ nav.m2disc.style }}">Discovery</a>
+            <a onClick="{{ nav.m2pocket.click }}" style="{{ nav.m2pocket.style }}">Pocket</a>
+          </div>
+        </div>
+      </nav>
+      <div style="{{ liveBadge.style }}">
+        <span style="width:6px;height:6px;border-radius:50%;background:{{ liveBadge.dot }}"></span>
+        {{ liveBadge.text }}
+      </div>
+    </div>
+  </header>
+
+  <main style="max-width:1120px;margin:0 auto;padding:26px 28px 64px">
+
+    <!-- ==================== START ==================== -->
+    <sc-if value="{{ isStart }}">
+    <div style="max-width:840px;margin:0 auto">
+      <h1 style="font-size:30px;font-weight:700;letter-spacing:-.02em;margin:8px 0 6px">KatalistSeek</h1>
+      <p style="font-size:16px;line-height:1.5;color:var(--muted);margin:0 0 22px;max-width:680px">{{ start.tagline }}</p>
+      <div style="border:1px solid #cfe8d9;background:linear-gradient(180deg,#f2faf5,#eef7f1);border-left:5px solid #1a7f37;border-radius:12px;padding:16px 18px">
+        <div style="font-weight:700;letter-spacing:.02em;color:#14532d;margin-bottom:4px;font-size:13.5px">THE ONE RULE — grounded, never invented</div>
+        <div style="font-size:13.5px;line-height:1.55;color:#215c3a">{{ start.oneRule }}</div>
+      </div>
+      <h2 style="font-size:17px;font-weight:700;margin:30px 0 4px;letter-spacing:-.01em">Grounded data sources</h2>
+      <p style="font-size:13px;color:var(--muted);margin:0 0 14px">Every fact comes from one of these live databases — nothing is generated from the model's memory.</p>
+      <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px">
+        <sc-for list="{{ start.sources }}" as="s" hint-placeholder-count="6">
+          <div style="border:1px solid var(--border);border-radius:10px;padding:13px 15px;background:#fff">
+            <a href="{{ s.url }}">{{ s.name }} ↗</a>
+            <div style="font-size:12.5px;color:var(--muted);margin-top:3px">{{ s.provides }}</div>
+          </div>
+        </sc-for>
+      </div>
+      <h2 style="font-size:17px;font-weight:700;margin:30px 0 12px;letter-spacing:-.01em">Badge legend</h2>
+      <div style="display:flex;flex-direction:column;gap:9px">
+        <sc-for list="{{ start.badges }}" as="b" hint-placeholder-count="3">
+          <div style="font-size:13px"><span style="{{ b.style }}"><span style="width:6px;height:6px;border-radius:50%;background:{{ b.dot }}"></span>{{ b.label }}</span> — {{ b.meaning }}</div>
+        </sc-for>
+      </div>
+    </div>
+    </sc-if>
+
+    <!-- ==================== MODE 1 ==================== -->
+    <sc-if value="{{ isMode1 }}" hint-placeholder-val="{{ true }}">
+    <div>
+      <!-- Command card -->
+      <section style="background:#fff;border:1px solid var(--border);border-radius:14px;padding:20px;box-shadow:0 1px 2px rgba(16,24,40,.04)">
+        <div style="display:flex;gap:14px;align-items:flex-end;flex-wrap:wrap">
+          <label style="flex:1;min-width:280px;display:block">
+            <span style="display:block;font-size:12px;font-weight:600;color:var(--muted);margin-bottom:6px">Target molecule</span>
+            <input value="{{ m1.name }}" onInput="{{ m1.onName }}" onKeyDown="{{ m1.onKey }}" placeholder="e.g. naringenin" style="width:100%;height:44px;padding:0 14px;border:1px solid var(--border);border-radius:10px;font-family:'IBM Plex Sans';font-size:15.5px;color:var(--ink);background:#fff;outline:none">
+          </label>
+          <div>
+            <span style="display:block;font-size:12px;font-weight:600;color:var(--muted);margin-bottom:6px">Reasoning model</span>
+            <div style="display:inline-flex;padding:3px;background:#eef0f4;border-radius:10px;gap:2px">
+              <span onClick="{{ m1.setLocal }}" style="{{ m1.localStyle }}">local</span>
+              <span onClick="{{ m1.setCloud }}" style="{{ m1.cloudStyle }}">cloud</span>
+            </div>
+          </div>
+          <button onClick="{{ m1.run }}" style="height:44px;padding:0 26px;border:none;border-radius:10px;background:var(--accent);color:#fff;font-family:'IBM Plex Sans';font-size:14.5px;font-weight:600;cursor:pointer;box-shadow:0 1px 2px rgba(16,24,40,.12)">Run ▸</button>
+        </div>
+        <div style="display:flex;align-items:center;gap:16px;margin-top:16px;padding-top:15px;border-top:1px solid var(--border);flex-wrap:wrap">
+          <label onClick="{{ m1.toggleAuto }}" style="display:inline-flex;align-items:center;gap:10px;cursor:pointer">
+            <span style="{{ m1.toggleTrack }}"><span style="{{ m1.toggleKnob }}"></span></span>
+            <span style="font-size:13.5px;color:var(--ink)">Auto-rank candidates by relevance on Run</span>
+          </label>
+        </div>
+      </section>
+
+      <!-- Loading -->
+      <sc-if value="{{ m1.loading }}">
+        <div style="display:flex;align-items:center;gap:12px;margin-top:16px;padding:16px 18px;background:#fff;border:1px solid var(--border);border-radius:12px;color:var(--muted);font-size:14px">
+          <span style="width:18px;height:18px;border:2px solid #e2e4ea;border-top-color:var(--accent);border-radius:50%;display:inline-block;animation:ks-spin .7s linear infinite"></span>
+          {{ m1.loadingText }}
+        </div>
+      </sc-if>
+
+      <!-- Error -->
+      <sc-if value="{{ m1.error }}">
+        <div style="display:flex;align-items:flex-start;gap:11px;margin-top:16px;padding:13px 17px;background:#fdece0;border:1px solid #f2c8ab;border-radius:12px">
+          <span style="width:20px;height:20px;border-radius:50%;background:#b35900;color:#fff;display:inline-flex;align-items:center;justify-content:center;font-size:13px;flex:none">!</span>
+          <span style="font-size:13.5px;color:#7c3f00;line-height:1.5">{{ m1.error }}</span>
+        </div>
+      </sc-if>
+
+      <!-- Results -->
+      <sc-if value="{{ m1.showResults }}">
+      <div>
+        <!-- grounded / refusal banner -->
+        <sc-if value="{{ m1.grounded }}">
+          <div style="display:flex;align-items:center;gap:11px;margin-top:16px;padding:13px 17px;background:#eef7f1;border:1px solid #cfe8d9;border-radius:12px">
+            <span style="width:20px;height:20px;border-radius:50%;background:#1a7f37;color:#fff;display:inline-flex;align-items:center;justify-content:center;font-size:12px;flex:none">✓</span>
+            <span style="font-size:13.5px;color:#14532d">{{ m1.message }}</span>
+          </div>
+        </sc-if>
+        <sc-if value="{{ m1.refused }}">
+          <div style="display:flex;align-items:center;gap:11px;margin-top:16px;padding:13px 17px;background:#fdf4e7;border:1px solid #f2ddbb;border-radius:12px">
+            <span style="width:20px;height:20px;border-radius:50%;background:#bf8700;color:#fff;display:inline-flex;align-items:center;justify-content:center;font-size:12px;flex:none">!</span>
+            <span style="font-size:13.5px;color:#7c3f00"><strong>Not grounded.</strong> {{ m1.message }}</span>
+          </div>
+        </sc-if>
+
+        <!-- target dossier -->
+        <sc-if value="{{ m1.grounded }}">
+        <div>
+          <section style="background:#fff;border:1px solid var(--border);border-radius:14px;padding:20px;margin-top:16px;box-shadow:0 1px 2px rgba(16,24,40,.04);display:grid;grid-template-columns:232px 1fr;gap:26px">
+            <div>
+              <sc-if value="{{ m1.hasMolImg }}"><img data-src="{{ m1.molImg }}" alt="2D structure" style="width:100%;height:186px;object-fit:contain;border:1px solid var(--border);border-radius:10px;background:#fff"></sc-if>
+              <sc-if value="{{ m1.noMolImg }}"><div style="height:186px;border:1px solid var(--border);border-radius:10px;background:repeating-linear-gradient(45deg,#f4f5f8,#f4f5f8 8px,#eceef3 8px,#eceef3 16px);display:flex;align-items:center;justify-content:center;color:#9aa1b0;font-family:'IBM Plex Mono';font-size:11px;text-align:center;padding:10px">2D structure<br>· RDKit render ·</div></sc-if>
+              <div style="text-align:center;margin-top:8px;font-family:'IBM Plex Mono';font-size:11.5px;color:var(--muted)">{{ m1.target }}</div>
+            </div>
+            <div>
+              <h1 style="margin:2px 0 4px;font-size:26px;font-weight:700;letter-spacing:-.02em;text-transform:capitalize">{{ m1.target }}</h1>
+              <div style="display:flex;align-items:center;gap:9px;margin:12px 0 3px;flex-wrap:wrap">
+                <span style="font-size:12px;font-weight:600;color:var(--muted);flex:none">SMILES</span>
+                <code style="font-family:'IBM Plex Mono';font-size:12.5px;color:var(--ink);background:#f4f5f8;border:1px solid var(--border);border-radius:7px;padding:5px 10px;overflow-x:auto;white-space:nowrap">{{ m1.smilesValue }}</code>
+              </div>
+              <div style="font-size:12px;color:var(--muted);font-family:'IBM Plex Mono'">source: <a href="{{ m1.smilesUrl }}">{{ m1.smilesSource }} ↗</a></div>
+              <sc-if value="{{ m1.hasNat }}">
+                <div style="height:1px;background:var(--border);margin:16px 0"></div>
+                <div style="display:flex;align-items:center;gap:11px;flex-wrap:wrap">
+                  <span style="font-size:12px;font-weight:600;color:var(--muted)">Natural-product signal</span>
+                  <span style="{{ m1.natStyle }}"><span style="width:6px;height:6px;border-radius:50%;background:{{ m1.natDot }}"></span>{{ m1.natLabel }}</span>
+                </div>
+                <div style="font-size:12.5px;color:var(--muted);margin-top:9px;line-height:1.5">{{ m1.npNote }}</div>
+              </sc-if>
+            </div>
+          </section>
+
+          <div style="display:flex;align-items:baseline;justify-content:space-between;gap:16px;margin:34px 2px 14px;flex-wrap:wrap">
+            <h2 style="margin:0;font-size:18px;font-weight:700;letter-spacing:-.01em">Producing reactions</h2>
+            <span style="font-size:12.5px;color:var(--muted)">{{ m1.rankNote }}</span>
+          </div>
+
+          <!-- reaction groups -->
+          <div style="display:flex;flex-direction:column;gap:16px">
+          <sc-for list="{{ m1.groups }}" as="g" hint-placeholder-count="2">
+            <section style="background:#fff;border:1px solid var(--border);border-radius:14px;padding:20px;box-shadow:0 1px 2px rgba(16,24,40,.04)">
+              <sc-if value="{{ g.hasRel }}">
+                <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:14px">
+                  <span style="{{ g.tierStyle }}"><span style="width:6px;height:6px;border-radius:50%;background:{{ g.tierDot }}"></span>{{ g.tierText }}</span>
+                  <span style="font-size:13px;color:var(--muted)">· {{ g.role }}</span>
+                </div>
+              </sc-if>
+              <sc-if value="{{ g.hasRxnImg }}"><img data-src="{{ g.rxnImg }}" alt="reaction" style="max-width:100%;height:auto;margin-bottom:10px;background:#fff"></sc-if>
+              <div style="font-size:15px;font-weight:600">{{ g.eqn }}</div>
+              <div style="font-size:12px;color:var(--muted);font-family:'IBM Plex Mono';margin-top:4px"><a href="{{ g.rheaUrl }}">{{ g.rheaId }} ↗</a></div>
+              <sc-if value="{{ g.rationale }}">
+                <div style="font-size:13px;color:var(--muted);font-style:italic;line-height:1.55;margin-top:11px;padding-left:12px;border-left:2px solid #e2e4ea">{{ g.rationale }} <span style="font-style:normal;font-family:'IBM Plex Mono';font-size:11.5px">— {{ g.model }}</span></div>
+              </sc-if>
+              <div style="display:flex;flex-direction:column;gap:9px;margin-top:16px">
+                <sc-for list="{{ g.members }}" as="c" hint-placeholder-count="2">
+                  <div style="border:1px solid var(--border);border-radius:10px;padding:13px 15px;background:#fcfcfd">
+                    <div style="display:flex;align-items:center;gap:9px;flex-wrap:wrap">
+                      <strong style="font-size:14px">{{ c.name }}</strong>
+                      <span style="font-size:13px;color:var(--muted)">— {{ c.organism }}</span>
+                      <span style="{{ c.badgeStyle }}"><span style="width:5px;height:5px;border-radius:50%;background:{{ c.badgeDot }}"></span>{{ c.badgeText }}</span>
+                      <span style="{{ c.reviewedStyle }}">{{ c.reviewedText }}</span>
+                    </div>
+                    <div style="font-family:'IBM Plex Mono';font-size:12px;color:var(--muted);margin-top:7px">Accession <a href="{{ c.accUrl }}">{{ c.accValue }} ↗</a> &nbsp;·&nbsp; EC <a href="{{ c.ecUrl }}">{{ c.ecValue }} ↗</a></div>
+                  </div>
+                </sc-for>
+              </div>
+            </section>
+          </sc-for>
+          </div>
+
+          <!-- enzymeless -->
+          <sc-if value="{{ m1.hasEnzymeless }}">
+          <div>
+            <div style="display:flex;align-items:flex-start;gap:11px;margin-top:24px;padding:13px 17px;background:#fdf4e7;border:1px solid #f2ddbb;border-radius:12px">
+              <span style="width:20px;height:20px;border-radius:50%;background:#b35900;color:#fff;display:inline-flex;align-items:center;justify-content:center;font-size:13px;flex:none">!</span>
+              <span style="font-size:13.5px;color:#7c3f00;line-height:1.5">{{ m1.enzymelessNote }}</span>
+            </div>
+            <div style="display:flex;flex-direction:column;gap:12px;margin-top:12px">
+              <sc-for list="{{ m1.enzymeless }}" as="m" hint-placeholder-count="1">
+                <section style="background:#fff;border:1px solid var(--border);border-radius:14px;padding:20px;box-shadow:0 1px 2px rgba(16,24,40,.04)">
+                  <div style="font-size:15px;font-weight:600">{{ m.eqn }}</div>
+                  <div style="font-size:12px;color:var(--muted);font-family:'IBM Plex Mono';margin-top:4px"><a href="{{ m.rheaUrl }}">{{ m.rheaId }} ↗</a></div>
+                  <div style="display:flex;align-items:center;gap:10px;margin-top:12px;flex-wrap:wrap">
+                    <span style="display:inline-flex;align-items:center;gap:6px;padding:3px 11px;border-radius:999px;font-size:12px;font-weight:600;background:#fdece0;color:#b35900"><span style="width:6px;height:6px;border-radius:50%;background:#b35900"></span>no grounded enzyme sequence</span>
+                    <span style="font-family:'IBM Plex Mono';font-size:12px;color:var(--muted)">EC <a href="{{ m.ecUrl }}">{{ m.ecValue }} ↗</a></span>
+                  </div>
+                </section>
+              </sc-for>
+            </div>
+          </div>
+          </sc-if>
+        </div>
+        </sc-if>
+      </div>
+      </sc-if>
+    </div>
+    </sc-if>
+
+    <!-- ==================== HOMOLOGUES ==================== -->
+    <sc-if value="{{ isHomologues }}">
+    <div>
+      <sc-if value="{{ homolo.needsRun }}">
+        <div style="display:flex;align-items:center;gap:11px;padding:14px 17px;background:#fff;border:1px solid var(--border);border-radius:12px;color:var(--muted);font-size:14px">Run Mode 1 first — homologue expansion widens a grounded seed enzyme to its sequence relatives.</div>
+      </sc-if>
+      <sc-if value="{{ homolo.ready }}">
+      <div>
+        <h2 style="margin:0 0 4px;font-size:18px;font-weight:700;letter-spacing:-.01em">Homologue expansion (BLAST)</h2>
+        <p style="font-size:13px;color:var(--muted);margin:0 0 16px;max-width:720px;line-height:1.5">One Swiss-Prot BLAST per grounded producing reaction — no model needed. Expand a reaction to search; alignment, pocket measurement, substrate scope and literature are each run on demand.</p>
+        <div style="display:flex;flex-direction:column;gap:12px">
+        <sc-for list="{{ homolo.branches }}" as="b" hint-placeholder-count="2">
+          <sc-include name="familyBranch"></sc-include>
+        </sc-for>
+        </div>
+      </div>
+      </sc-if>
+    </div>
+    </sc-if>
+
+
+    <!-- ==================== DISCOVERY ==================== -->
+    <sc-if value="{{ isDiscovery }}">
+    <div>
+      <section style="background:#fff;border:1px solid var(--border);border-radius:14px;padding:20px;box-shadow:0 1px 2px rgba(16,24,40,.04)">
+        <div style="display:flex;gap:14px;align-items:flex-end;flex-wrap:wrap">
+          <label style="flex:1;min-width:280px;display:block">
+            <span style="display:block;font-size:12px;font-weight:600;color:var(--muted);margin-bottom:6px">Novel target molecule</span>
+            <input value="{{ disc.name }}" onInput="{{ disc.onName }}" onKeyDown="{{ disc.onKey }}" placeholder="e.g. pinocembrin" style="width:100%;height:44px;padding:0 14px;border:1px solid var(--border);border-radius:10px;font-family:'IBM Plex Sans';font-size:15.5px;color:var(--ink);background:#fff;outline:none">
+          </label>
+          <button onClick="{{ disc.run }}" style="height:44px;padding:0 26px;border:none;border-radius:10px;background:var(--accent);color:#fff;font-family:'IBM Plex Sans';font-size:14.5px;font-weight:600;cursor:pointer;box-shadow:0 1px 2px rgba(16,24,40,.12)">Survey ▸</button>
+        </div>
+      </section>
+      <sc-if value="{{ disc.loading }}">
+        <div style="display:flex;align-items:center;gap:12px;margin-top:16px;padding:16px 18px;background:#fff;border:1px solid var(--border);border-radius:12px;color:var(--muted);font-size:14px"><span style="width:18px;height:18px;border:2px solid #e2e4ea;border-top-color:var(--accent);border-radius:50%;display:inline-block;animation:ks-spin .7s linear infinite"></span> Surveying analogs (Rhea reactions)…</div>
+      </sc-if>
+      <sc-if value="{{ disc.hasData }}">
+      <div>
+        <div style="display:flex;align-items:center;gap:11px;margin-top:16px;margin-bottom:16px;padding:13px 17px;background:#eef2fb;border:1px solid #cdd9f5;border-radius:12px">
+          <span style="width:20px;height:20px;border-radius:50%;background:var(--accent);color:#fff;display:inline-flex;align-items:center;justify-content:center;font-size:12px;flex:none">↔</span>
+          <span style="font-size:13.5px;color:#1e2a5a;line-height:1.5"><strong>Bridged to documented analogs.</strong> {{ disc.message }}</span>
+        </div>
+        <h2 style="margin:0 0 12px;font-size:18px;font-weight:700;letter-spacing:-.01em">Rhea reaction identified</h2>
+        <div style="display:flex;flex-direction:column;gap:14px">
+          <sc-for list="{{ disc.section1 }}" as="c" hint-placeholder-count="2">
+            <section style="background:#fff;border:1px solid var(--border);border-radius:14px;padding:20px;box-shadow:0 1px 2px rgba(16,24,40,.04)">
+              <!-- header: name · sim · Δ · oligomer -->
+              <div style="display:flex;align-items:baseline;gap:10px;flex-wrap:wrap">
+                <a href="{{ c.analog_url }}" target="_blank" style="font-size:15px;font-weight:700;color:var(--accent)">{{ c.analog_label }}</a>
+                <span style="display:inline-flex;align-items:center;gap:5px;padding:2px 9px;border-radius:999px;font-size:11.5px;font-weight:600;background:#e7f4ec;color:#1a7f37"><span style="width:5px;height:5px;border-radius:50%;background:#1a7f37"></span>grounded analog</span>
+                <span style="font-family:'IBM Plex Mono';font-size:12px;color:var(--muted)">sim {{ c.sim }} · Δ {{ c.delta_label }}</span>
+                <sc-if value="{{ c.oligomer }}"><span style="font-family:'IBM Plex Mono';font-size:12px;color:#b35900">· oligomer</span></sc-if>
+              </div>
+              <!-- side-by-side analog vs target so a non-chemist can see the difference -->
+              <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:14px">
+                <div style="text-align:center">
+                  <sc-if value="{{ c.hasAnalogImg }}"><img data-src="{{ c.analogImg }}" alt="analog" style="width:100%;height:170px;object-fit:contain;border:1px solid var(--border);border-radius:10px;background:#fff"></sc-if>
+                  <sc-if value="{{ c.noImg }}"><div style="height:170px;border:1px solid var(--border);border-radius:10px;background:repeating-linear-gradient(45deg,#f4f5f8,#f4f5f8 8px,#eceef3 8px,#eceef3 16px);display:flex;align-items:center;justify-content:center;color:#9aa1b0;font-family:'IBM Plex Mono';font-size:11px">· RDKit ·</div></sc-if>
+                  <div style="margin-top:7px;font-family:'IBM Plex Mono';font-size:11.5px;color:var(--muted)">analog (documented)</div>
+                </div>
+                <div style="text-align:center">
+                  <sc-if value="{{ disc.hasTargetImg }}"><img data-src="{{ c.targetImg }}" alt="target" style="width:100%;height:170px;object-fit:contain;border:1px solid var(--border);border-radius:10px;background:#fff"></sc-if>
+                  <sc-if value="{{ disc.noTargetImg }}"><div style="height:170px;border:1px solid var(--border);border-radius:10px;background:repeating-linear-gradient(45deg,#f4f5f8,#f4f5f8 8px,#eceef3 8px,#eceef3 16px);display:flex;align-items:center;justify-content:center;color:#9aa1b0;font-family:'IBM Plex Mono';font-size:11px">· RDKit ·</div></sc-if>
+                  <div style="margin-top:7px;font-family:'IBM Plex Mono';font-size:11.5px;color:var(--muted)">target — Δ highlighted</div>
+                </div>
+              </div>
+              <!-- product-side reactions -->
+              <sc-if value="{{ c.hasProd }}">
+              <div style="margin-top:16px">
+                <div style="font-size:13.5px;font-weight:700;margin-bottom:8px"><strong>Analog is the product</strong> — could this reaction yield the target instead?</div>
+                <sc-for list="{{ c.productReactions }}" as="r" hint-placeholder-count="1">
+                  <details open="{{ r.detOpen }}" style="border:1px solid var(--border);border-radius:10px;margin-bottom:8px;background:#fbfbfd">
+                    <summary onClick="{{ r.toggle }}" style="cursor:pointer;padding:10px 13px;font-size:13px;list-style:none;display:flex;align-items:center;gap:8px">
+                      <span style="display:inline-flex;align-items:center;gap:5px;padding:2px 9px;border-radius:999px;font-size:11.5px;font-weight:600;background:{{ r.badgeBg }};color:{{ r.det_color }}"><span style="width:5px;height:5px;border-radius:50%;background:{{ r.det_color }}"></span>{{ r.det_label }}</span>
+                      <span style="font-family:'IBM Plex Mono';font-size:12px;color:var(--muted)">{{ r.rhea_id }}</span>
+                    </summary>
+                    <div style="padding:2px 15px 15px">
+                      <div style="font-family:'IBM Plex Mono';font-size:12px;color:var(--muted);margin-bottom:9px">EC {{ r.ecText }}<sc-if value="{{ r.ec_from_enzyme }}"> <span style="color:#9aa1b0">(enzyme-annotated)</span></sc-if></div>
+                      <sc-if value="{{ r.hasReactionImg }}"><img data-src="{{ r.reactionImg }}" alt="reaction" style="max-width:100%;border:1px solid var(--border);border-radius:10px;background:#fff"><div style="font-family:'IBM Plex Mono';font-size:11px;color:var(--muted);margin:5px 0 10px">core reaction (cofactors omitted) — native substrate → this product</div></sc-if>
+                      <sc-if value="{{ r.hasEquation }}"><div style="font-size:12px;color:var(--muted);margin-bottom:9px">reaction (Rhea): {{ r.equation }}</div></sc-if>
+                      <sc-if value="{{ r.hasEnzymes }}"><div style="font-size:12px;color:var(--muted);margin-bottom:6px">enzymes: <sc-for list="{{ r.enzymes }}" as="e"><a href="{{ e.url }}" target="_blank" style="color:var(--accent)">{{ e.label }}</a><span style="color:#c7ccd6">&nbsp;&nbsp;</span></sc-for></div></sc-if>
+                      <sc-if value="{{ r.hasNote }}"><div style="font-size:12px;color:#9a6700;margin-bottom:6px">{{ r.note }}</div></sc-if>
+                      <sc-if value="{{ r.isTarget }}"><div style="font-size:12px;color:#1f77b4;margin-top:4px">This reaction's native substrate IS the target — it acts ON the target (its downstream / metabolic fate), not a way to make it.</div></sc-if>
+                      <!-- on-demand reasoning: precursor + model opinion (pocket-fit dropped — not conclusive on known enzymes) -->
+                      <sc-if value="{{ r.canReason }}">
+                      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px">
+                        <sc-if value="{{ r.pc.showBtn }}"><button onClick="{{ r.pc.run }}" style="height:32px;padding:0 14px;border:1px solid var(--border);border-radius:8px;background:#fff;font-size:12.5px;font-weight:600;cursor:pointer">Find required precursor</button></sc-if>
+                        <sc-if value="{{ r.op.showBtn }}"><button onClick="{{ r.op.run }}" style="height:32px;padding:0 14px;border:1px solid var(--border);border-radius:8px;background:#fff;font-size:12.5px;font-weight:600;cursor:pointer">Get the model's opinion</button></sc-if>
+                      </div>
+                      <!-- precursor result -->
+                      <sc-if value="{{ r.pc.loading }}"><div style="display:flex;align-items:center;gap:9px;color:var(--muted);font-size:12.5px;margin-top:10px"><span style="width:14px;height:14px;border:2px solid #e2e4ea;border-top-color:var(--accent);border-radius:50%;display:inline-block;animation:ks-spin .7s linear infinite"></span> deriving + grounding the required precursor…</div></sc-if>
+                      <sc-if value="{{ r.pc.hasResult }}">
+                        <div style="margin-top:11px;padding:11px 13px;border:1px solid var(--border);border-radius:10px;background:#fff">
+                          <sc-if value="{{ r.pc.err }}"><div style="font-size:12.5px;color:var(--muted)">{{ r.pc.message }}</div></sc-if>
+                          <sc-if value="{{ r.pc.ok }}">
+                            <div style="font-size:12.5px;font-weight:700;margin-bottom:7px">Required precursor — what this reaction would consume to make the target:</div>
+                            <sc-if value="{{ r.pc.hasImg }}"><img data-src="{{ r.pc.img }}" alt="precursor" style="max-width:240px;border:1px solid var(--border);border-radius:8px;background:#fff"><div style="font-family:'IBM Plex Mono';font-size:11px;color:var(--muted);margin:4px 0 8px">proposed precursor S′ (inferred)</div></sc-if>
+                            <div style="font-size:12.5px;color:{{ r.pc.bioColor }};font-weight:600">{{ r.pc.bioLabel }}</div>
+                            <sc-if value="{{ r.pc.hasRationale }}"><div style="font-size:12px;color:var(--muted);font-style:italic;margin-top:6px">{{ r.pc.rationale }}</div></sc-if>
+                            <sc-if value="{{ r.pc.warn }}"><div style="font-size:11.5px;color:#9a6700;margin-top:5px">⚠ the proposed precursor may not match this reaction's net atom change — treat as low-confidence.</div></sc-if>
+                            <sc-if value="{{ r.pc.hasModel }}"><div style="font-family:'IBM Plex Mono';font-size:11px;color:#9aa1b0;margin-top:5px">precursor proposed by {{ r.pc.model }}</div></sc-if>
+                          </sc-if>
+                        </div>
+                      </sc-if>
+                      <!-- opinion result -->
+                      <sc-if value="{{ r.op.loading }}"><div style="display:flex;align-items:center;gap:9px;color:var(--muted);font-size:12.5px;margin-top:10px"><span style="width:14px;height:14px;border:2px solid #e2e4ea;border-top-color:var(--accent);border-radius:50%;display:inline-block;animation:ks-spin .7s linear infinite"></span> model reasoning…</div></sc-if>
+                      <sc-if value="{{ r.op.hasResult }}">
+                        <div style="margin-top:11px;padding:11px 13px;border:1px solid var(--border);border-radius:10px;background:#fff">
+                          <sc-if value="{{ r.op.err }}"><div style="font-size:12.5px;color:var(--muted)">{{ r.op.message }}</div></sc-if>
+                          <sc-if value="{{ r.op.ok }}">
+                            <div style="font-size:12.5px"><strong style="color:{{ r.op.color }}">{{ r.op.source }} model: {{ r.op.verdict }}</strong> <span style="color:var(--muted)">(confidence {{ r.op.confidence }})</span></div>
+                            <sc-if value="{{ r.op.hasRationale }}"><div style="font-size:12px;color:var(--muted);font-style:italic;margin-top:6px">{{ r.op.rationale }}</div></sc-if>
+                          </sc-if>
+                        </div>
+                      </sc-if>
+                      </sc-if>
+                      <sc-if value="{{ r.noReason }}"><div style="font-size:12px;color:var(--muted);margin-top:8px">native substrate not resolvable — no model opinion available</div></sc-if>
+                    </div>
+                  </details>
+                </sc-for>
+              </div>
+              </sc-if>
+              <!-- substrate-side reactions (Route B) -->
+              <sc-if value="{{ c.hasSub }}">
+              <div style="margin-top:14px">
+                <div style="font-size:13.5px;font-weight:700;margin-bottom:8px"><strong>Analog is the substrate</strong> — Route B (deeper reasoning coming next)</div>
+                <sc-for list="{{ c.substrateReactions }}" as="r" hint-placeholder-count="1">
+                  <details open="{{ r.detOpen }}" style="border:1px solid var(--border);border-radius:10px;margin-bottom:8px;background:#fbfbfd">
+                    <summary onClick="{{ r.toggle }}" style="cursor:pointer;padding:10px 13px;font-size:13px;list-style:none"><span style="font-family:'IBM Plex Mono';font-size:12px;color:var(--muted)">{{ r.rhea_id }}</span> · EC {{ r.ecText }}</summary>
+                    <div style="padding:2px 15px 15px">
+                      <sc-if value="{{ r.hasReactionImg }}"><img data-src="{{ r.reactionImg }}" alt="reaction" style="max-width:100%;border:1px solid var(--border);border-radius:10px;background:#fff"><div style="font-family:'IBM Plex Mono';font-size:11px;color:var(--muted);margin:5px 0 10px">core reaction (cofactors omitted) — analogue → main product</div></sc-if>
+                      <sc-if value="{{ r.hasEquation }}"><div style="font-size:12px;color:var(--muted);margin-bottom:9px">{{ r.equation }}</div></sc-if>
+                      <sc-if value="{{ r.hasEnzymes }}"><div style="font-size:12px;color:var(--muted)">enzymes: <sc-for list="{{ r.enzymes }}" as="e"><a href="{{ e.url }}" target="_blank" style="color:var(--accent)">{{ e.label }}</a><span style="color:#c7ccd6">&nbsp;&nbsp;</span></sc-for></div></sc-if>
+                    </div>
+                  </details>
+                </sc-for>
+              </div>
+              </sc-if>
+            </section>
+          </sc-for>
+        </div>
+        <sc-if value="{{ disc.hasSection2 }}">
+        <div>
+          <h2 style="margin:28px 0 6px;font-size:18px;font-weight:700;letter-spacing:-.01em">No enzymatic reaction identified yet</h2>
+          <p style="font-size:13px;color:var(--muted);margin:0 0 14px">Documented natural products, so an enzyme must produce them — that biosynthesis simply isn't recorded in Rhea yet.</p>
+          <div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px">
+            <sc-for list="{{ disc.section2 }}" as="t" hint-placeholder-count="3">
+              <div style="border:1px solid var(--border);border-radius:10px;padding:13px 15px;background:#fff;min-width:0">
+                <sc-if value="{{ t.hasAnalogImg }}"><img data-src="{{ t.analogImg }}" alt="analog" style="width:100%;height:96px;object-fit:contain;border:1px solid var(--border);border-radius:8px;background:#fff;margin-bottom:9px"></sc-if>
+                <sc-if value="{{ t.noAnalogImg }}"><div style="height:96px;border:1px solid var(--border);border-radius:8px;background:repeating-linear-gradient(45deg,#f4f5f8,#f4f5f8 8px,#eceef3 8px,#eceef3 16px);margin-bottom:9px"></div></sc-if>
+                <a href="{{ t.url }}" target="_blank" title="{{ t.analog_name }}" style="display:block;font-size:13px;font-weight:600;color:var(--accent);overflow-wrap:anywhere;word-break:break-word;line-height:1.35">{{ t.analog_name }}</a>
+                <div style="font-size:11.5px;color:var(--muted);font-family:'IBM Plex Mono';margin-top:2px">sim {{ t.sim }}</div>
+              </div>
+            </sc-for>
+          </div>
+        </div>
+        </sc-if>
+      </div>
+      </sc-if>
+    </div>
+    </sc-if>
+
+    <!-- ==================== POCKET ==================== -->
+    <sc-if value="{{ isPocket }}">
+    <div>
+      <sc-if value="{{ pocket.needsRun }}">
+        <div style="display:flex;align-items:center;gap:11px;padding:14px 17px;background:#fff;border:1px solid var(--border);border-radius:12px;color:var(--muted);font-size:14px">Run Mode 1 first — pocket resolution needs grounded candidates.</div>
+      </sc-if>
+      <sc-if value="{{ pocket.ready }}">
+      <div>
+        <h2 style="margin:0 0 12px;font-size:18px;font-weight:700;letter-spacing:-.01em">Pocket / fit-discrimination</h2>
+        <sc-if value="{{ pocket.loading }}">
+          <div style="display:flex;align-items:center;gap:12px;padding:16px 18px;background:#fff;border:1px solid var(--border);border-radius:12px;color:var(--muted);font-size:14px"><span style="width:18px;height:18px;border:2px solid #e2e4ea;border-top-color:var(--accent);border-radius:50%;display:inline-block;animation:ks-spin .7s linear infinite"></span> Resolving pockets (AlphaFold + fpocket)…</div>
+        </sc-if>
+        <div style="display:flex;flex-direction:column;gap:16px">
+        <sc-for list="{{ pocket.groups }}" as="g" hint-placeholder-count="1">
+          <sc-include name="pocketGroup"></sc-include>
+        </sc-for>
+        </div>
+      </div>
+      </sc-if>
+    </div>
+    </sc-if>
+
+    <!-- ==================== ENZYME SCOPE (Mode 2) ==================== -->
+    <sc-if value="{{ isEnzyme }}">
+    <div>
+      <h1 style="font-size:24px;font-weight:700;letter-spacing:-.02em;margin:4px 0 6px">Enzyme scope <span style="font-size:15px;font-weight:500;color:var(--muted)">(Mode 2)</span></h1>
+      <p style="font-size:13.5px;color:var(--muted);margin:0 0 18px;max-width:640px;line-height:1.5">Search a UniProt / Swiss-Prot enzyme (name, gene, EC, or accession), pick one, and get its identity and grounded reactions.</p>
+      <section style="background:#fff;border:1px solid var(--border);border-radius:14px;padding:20px;box-shadow:0 1px 2px rgba(16,24,40,.04)">
+        <div style="display:flex;gap:12px;align-items:flex-end;flex-wrap:wrap">
+          <label style="flex:1;min-width:280px">
+            <span style="display:block;font-size:12px;font-weight:600;color:var(--muted);margin-bottom:6px">Enzyme</span>
+            <input value="{{ enz.query }}" onInput="{{ enz.onQuery }}" onKeyDown="{{ enz.onKey }}" placeholder="e.g. chalcone isomerase, or an accession like P41088" style="width:100%;height:44px;padding:0 14px;border:1px solid var(--border);border-radius:10px;font-family:'IBM Plex Sans';font-size:15px;color:var(--ink);background:#fff;outline:none">
+          </label>
+          <button onClick="{{ enz.search }}" style="height:44px;padding:0 26px;border:none;border-radius:10px;background:var(--accent);color:#fff;font-family:'IBM Plex Sans';font-size:14.5px;font-weight:600;cursor:pointer;box-shadow:0 1px 2px rgba(16,24,40,.12)">Search</button>
+        </div>
+      </section>
+      <sc-if value="{{ enz.hasCandidates }}">
+        <section style="background:#fff;border:1px solid var(--border);border-radius:14px;padding:20px;margin-top:16px;box-shadow:0 1px 2px rgba(16,24,40,.04)">
+          <div style="font-size:12px;font-weight:600;color:var(--muted);margin-bottom:10px">{{ enz.candCount }} match(es) — pick one</div>
+          <div style="display:flex;flex-direction:column;gap:9px">
+            <sc-for list="{{ enz.candidates }}" as="c" hint-placeholder-count="2">
+              <div onClick="{{ c.pick }}" style="border:1px solid var(--border);border-radius:10px;padding:13px 15px;background:#fcfcfd;cursor:pointer;display:flex;align-items:center;gap:9px;flex-wrap:wrap">
+                <strong style="font-size:14px">{{ c.protein_name }}</strong>
+                <span style="font-size:13px;color:var(--muted)">— <em>{{ c.organism }}</em></span>
+                <span style="flex:1"></span>
+                <span style="font-family:'IBM Plex Mono';font-size:12px;color:var(--muted)">{{ c.accession }} · EC {{ c.ec }}</span>
+              </div>
+            </sc-for>
+          </div>
+        </section>
+      </sc-if>
+      <sc-if value="{{ enz.hasDossier }}">
+        <section style="background:#fff;border:1px solid var(--border);border-radius:14px;padding:20px;margin-top:16px;box-shadow:0 1px 2px rgba(16,24,40,.04)">
+          <h2 style="margin:0 0 4px;font-size:18px;font-weight:700">{{ enz.d_name }}</h2>
+          <div style="font-family:'IBM Plex Mono';font-size:12.5px;color:var(--muted)"><a href="{{ enz.d_url }}">{{ enz.d_accession }}</a> · <em>{{ enz.d_organism }}</em> · EC {{ enz.d_ec }} · {{ enz.d_len }} aa · {{ enz.d_reviewed }}</div>
+          <div style="font-size:13.5px;font-weight:600;margin:16px 0 8px">Catalysed reactions (grounded)</div>
+          <div style="display:flex;flex-direction:column;gap:7px">
+            <sc-for list="{{ enz.reactions }}" as="r" hint-placeholder-count="2">
+              <div style="font-size:13.5px;line-height:1.5;padding-left:14px;position:relative"><span style="position:absolute;left:0;color:var(--muted)">–</span>{{ r.equation }} <sc-if value="{{ r.hasRhea }}"><span>&nbsp;(<a href="{{ r.url }}">{{ r.rhea_id }}</a>)</span></sc-if></div>
+            </sc-for>
+          </div>
+          <sc-if value="{{ enz.hasRxnDraw }}">
+            <div style="margin-top:14px">
+              <img data-src="{{ enz.rxnDrawUrl }}" alt="enzyme reaction" style="max-width:100%;border:1px solid var(--border);border-radius:10px;background:#fff">
+              <div style="font-size:11.5px;color:var(--muted);margin-top:5px;line-height:1.5">{{ enz.rxnDrawCaption }}</div>
+            </div>
+          </sc-if>
+        </section>
+        <!-- Family analysis: the SAME panel as Mode-1 Homologues, seeded on this enzyme -->
+        <div style="margin-top:16px">
+          <sc-for list="{{ enzFamily.branches }}" as="b">
+            <sc-include name="familyBranch"></sc-include>
+          </sc-for>
+        </div>
+      </sc-if>
+    </div>
+    </sc-if>
+
+    <!-- ==================== MODE 2 DISCOVERY ==================== -->
+    <sc-if value="{{ isM2disc }}">
+    <div>
+      <h1 style="font-size:24px;font-weight:700;letter-spacing:-.02em;margin:4px 0 6px">Mode 2 Discovery <span style="font-size:15px;font-weight:500;color:var(--muted)">— candidate substrates</span></h1>
+      <p style="font-size:13.5px;color:var(--muted);margin:0 0 18px;max-width:680px;line-height:1.5">Structurally-similar natural products for the searched enzyme's substrate, from COCONUT. These are HYPOTHESES, not evidence of activity.</p>
+      <sc-if value="{{ m2.noEnzyme }}"><div style="display:flex;align-items:center;gap:11px;padding:14px 17px;background:#fff;border:1px solid var(--border);border-radius:12px;color:var(--muted);font-size:14px">Pick an enzyme on the <strong>&nbsp;Enzyme scope&nbsp;</strong> page first — this proposes analogue substrates for it.</div></sc-if>
+      <sc-if value="{{ m2.enabled }}">
+      <section style="background:#fff;border:1px solid var(--border);border-radius:14px;padding:20px;box-shadow:0 1px 2px rgba(16,24,40,.04)">
+        <div style="font-size:15px;font-weight:700;margin-bottom:2px">Candidate substrates for {{ m2.enzName }} <span style="font-family:'IBM Plex Mono';font-weight:400;color:var(--muted);font-size:12px">{{ m2.enzAcc }}</span></div>
+        <p style="font-size:12px;color:var(--muted);margin:0 0 8px;line-height:1.5">Structural similarity + measured pocket geometry — HYPOTHESES, not evidence of activity.</p>
+        <sc-if value="{{ m2.discLoading }}"><div style="display:flex;align-items:center;gap:10px;color:var(--muted);font-size:13px;margin-top:8px"><span style="width:16px;height:16px;border:2px solid #e2e4ea;border-top-color:var(--accent);border-radius:50%;display:inline-block;animation:ks-spin .7s linear infinite"></span> Resolving native substrate → COCONUT analogues → Rhea cross-check…</div></sc-if>
+        <sc-if value="{{ m2.discErr }}"><div style="font-size:13px;color:#7c3f00;background:#fdf4e7;border:1px solid #f2ddbb;border-radius:10px;padding:10px 13px;margin-top:8px">{{ m2.discErr }}</div></sc-if>
+        <sc-if value="{{ m2.hasDisc }}">
+        <div style="margin-top:8px">
+          <sc-if value="{{ m2.hasSection1 }}">
+            <div style="font-size:13.5px;font-weight:700;margin:10px 0 8px">Analogues with a Rhea reference</div>
+            <div style="display:flex;flex-direction:column;gap:12px">
+              <sc-for list="{{ m2.section1 }}" as="a" hint-placeholder-count="2">
+                <div style="border:1px solid var(--border);border-radius:12px;padding:16px">
+                  <!-- header: analogue name · grounded · sim · Δ -->
+                  <div style="display:flex;align-items:baseline;gap:10px;flex-wrap:wrap">
+                    <a href="{{ a.url }}" target="_blank" style="font-size:15px;font-weight:700;color:var(--accent)">{{ a.name }}</a>
+                    <span style="display:inline-flex;align-items:center;gap:5px;padding:2px 9px;border-radius:999px;font-size:11.5px;font-weight:600;background:#e7f4ec;color:#1a7f37"><span style="width:5px;height:5px;border-radius:50%;background:#1a7f37"></span>grounded analog</span>
+                    <span style="font-family:'IBM Plex Mono';font-size:12px;color:var(--muted)">sim {{ a.sim }} · Δ {{ a.deltaLabel }}</span>
+                  </div>
+                  <!-- side-by-side: candidate substrate (left) vs the enzyme's native substrate (right, Δ highlighted) -->
+                  <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:13px">
+                    <div style="text-align:center">
+                      <sc-if value="{{ a.hasAnalogImg }}"><img data-src="{{ a.analogImg }}" alt="analog" style="width:100%;height:170px;object-fit:contain;border:1px solid var(--border);border-radius:10px;background:#fff"></sc-if>
+                      <sc-if value="{{ a.noAnalogImg }}"><div style="height:170px;border:1px solid var(--border);border-radius:10px;background:repeating-linear-gradient(45deg,#f4f5f8,#f4f5f8 8px,#eceef3 8px,#eceef3 16px)"></div></sc-if>
+                      <div style="margin-top:7px;font-family:'IBM Plex Mono';font-size:11.5px;color:var(--muted)">analogue (candidate substrate)</div>
+                    </div>
+                    <div style="text-align:center">
+                      <sc-if value="{{ a.hasTargetImg }}"><img data-src="{{ a.targetImg }}" alt="native substrate" style="width:100%;height:170px;object-fit:contain;border:1px solid var(--border);border-radius:10px;background:#fff"></sc-if>
+                      <sc-if value="{{ a.noTargetImg }}"><div style="height:170px;border:1px solid var(--border);border-radius:10px;background:repeating-linear-gradient(45deg,#f4f5f8,#f4f5f8 8px,#eceef3 8px,#eceef3 16px)"></div></sc-if>
+                      <div style="margin-top:7px;font-family:'IBM Plex Mono';font-size:11.5px;color:var(--muted)">native substrate — Δ highlighted</div>
+                    </div>
+                  </div>
+                  <div>
+                    <sc-if value="{{ a.hasOrganisms }}"><div style="font-size:12px;color:var(--muted);margin:12px 0 4px">Reported in: {{ a.organisms }}</div></sc-if>
+                    <!-- one expander per Rhea reaction: banner = enzyme name(s); body = full Rhea reaction drawn -->
+                    <sc-if value="{{ a.hasReactions }}">
+                    <div style="font-size:13px;font-weight:700;margin:12px 0 8px">Documented reactions</div>
+                    <sc-for list="{{ a.reactions }}" as="rx" hint-placeholder-count="1">
+                      <details open="{{ rx.detOpen }}" style="border:1px solid var(--border);border-radius:10px;margin-bottom:8px;background:#fbfbfd">
+                        <summary onClick="{{ rx.toggle }}" style="cursor:pointer;padding:10px 13px;font-size:13px;list-style:none;display:flex;align-items:center;gap:8px;flex-wrap:wrap"><strong>{{ rx.banner }}</strong><span style="flex:1"></span><span style="font-family:'IBM Plex Mono';font-size:12px;color:var(--muted)">{{ rx.rhea_id }}</span></summary>
+                        <div style="padding:2px 15px 15px">
+                          <sc-if value="{{ rx.hasRxnImg }}"><img data-src="{{ rx.rxnImg }}" alt="reaction" style="max-width:100%;border:1px solid var(--border);border-radius:10px;background:#fff"><div style="font-family:'IBM Plex Mono';font-size:11px;color:var(--muted);margin:5px 0 9px">full Rhea reaction (<a href="{{ rx.url }}" target="_blank">{{ rx.rhea_id }} ↗</a>, cofactors as drawn)</div></sc-if>
+                          <sc-if value="{{ rx.hasEquation }}"><div style="font-size:12px;color:var(--muted);margin-bottom:7px">{{ rx.equation }}</div></sc-if>
+                          <sc-if value="{{ rx.hasEnzymes }}"><div style="font-size:12px;color:var(--muted)">enzymes: <sc-for list="{{ rx.enzymes }}" as="e" hint-placeholder-count="2"><a href="{{ e.url }}" target="_blank" style="color:var(--accent)">{{ e.name }}</a> <em style="color:var(--muted)">{{ e.organism }}</em><span style="color:#c7ccd6">&nbsp;&nbsp;</span></sc-for></div></sc-if>
+                        </div>
+                      </details>
+                    </sc-for>
+                    </sc-if>
+                    <div style="margin-top:10px;padding-top:10px;border-top:1px solid var(--border)">
+                      <sc-if value="{{ a.rankNone }}"><button onClick="{{ a.doRank }}" style="height:32px;padding:0 14px;border:1px solid var(--border);border-radius:9px;background:#fff;color:var(--ink);font-family:'IBM Plex Sans';font-size:12.5px;font-weight:600;cursor:pointer">Which homologue could accept this?</button></sc-if>
+                      <sc-if value="{{ a.rankLoading }}"><div style="font-size:12.5px;color:var(--muted)">⏳ Measuring family pockets + ranking…</div></sc-if>
+                      <sc-if value="{{ a.rankFailed }}"><div style="font-size:12px;color:var(--muted)">{{ a.rankMsg }}</div></sc-if>
+                      <sc-if value="{{ a.hasRank }}">
+                      <div>
+                        <div style="border:1px solid var(--border);border-radius:9px;overflow:auto;max-height:240px">
+                          <table style="width:100%;font-size:12px;border-collapse:collapse;min-width:420px">
+                            <thead><tr style="background:#f8f9fb;position:sticky;top:0">
+                              <th style="text-align:left;padding:7px 10px;font-size:10px;text-transform:uppercase;color:var(--muted);font-weight:600">Enzyme</th>
+                              <th style="text-align:right;padding:7px 10px;font-size:10px;text-transform:uppercase;color:var(--muted);font-weight:600">Vol Å³</th>
+                              <th style="text-align:center;padding:7px 10px;font-size:10px;text-transform:uppercase;color:var(--muted);font-weight:600">Fit 1–5</th>
+                              <th style="text-align:left;padding:7px 10px;font-size:10px;text-transform:uppercase;color:var(--muted);font-weight:600">Why</th>
+                            </tr></thead>
+                            <tbody>
+                              <sc-for list="{{ a.rankRows }}" as="rr" hint-placeholder-count="2">
+                                <tr style="border-top:1px solid #f0f1f4"><td style="padding:7px 10px"><span style="font-weight:600">{{ rr.name }}</span> <span style="font-family:'IBM Plex Mono';color:var(--muted)">{{ rr.accession }}</span></td><td style="padding:7px 10px;text-align:right;font-family:'IBM Plex Mono'">{{ rr.volume }}</td><td style="padding:7px 10px;text-align:center;font-weight:700">{{ rr.score }}</td><td style="padding:7px 10px;color:var(--muted)">{{ rr.rationale }}</td></tr>
+                              </sc-for>
+                            </tbody>
+                          </table>
+                        </div>
+                        <div style="font-size:11px;color:#b35900;margin-top:8px;line-height:1.5">⚠️ Measure-only reasoning by {{ a.rankModel }} — geometry, not activity. A hypothesis to test. {{ a.rankReasoning }}</div>
+                      </div>
+                      </sc-if>
+                    </div>
+                  </div>
+                </div>
+              </sc-for>
+            </div>
+          </sc-if>
+          <sc-if value="{{ m2.hasSection2 }}">
+            <div style="font-size:13.5px;font-weight:700;margin:18px 0 8px">Structural analogues — no Rhea reaction yet</div>
+            <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px">
+              <sc-for list="{{ m2.section2 }}" as="a" hint-placeholder-count="3">
+                <div style="border:1px solid var(--border);border-radius:10px;padding:12px;background:#fff;min-width:0">
+                  <sc-if value="{{ a.hasAnalogImg }}"><img data-src="{{ a.analogImg }}" alt="analog" style="width:100%;height:96px;object-fit:contain;border:1px solid var(--border);border-radius:8px;background:#fff;margin-bottom:7px"></sc-if>
+                  <div style="font-size:12.5px;font-weight:600;overflow-wrap:anywhere">{{ a.name }}</div>
+                  <div style="font-size:11px;color:var(--muted);font-family:'IBM Plex Mono'">sim {{ a.sim }}</div>
+                  <sc-if value="{{ a.rankNone }}"><button onClick="{{ a.doRank }}" style="margin-top:8px;height:28px;padding:0 10px;border:1px solid var(--border);border-radius:8px;background:#fff;color:var(--ink);font-family:'IBM Plex Sans';font-size:11.5px;font-weight:600;cursor:pointer">Pocket-fit?</button></sc-if>
+                  <sc-if value="{{ a.rankLoading }}"><div style="font-size:11.5px;color:var(--muted);margin-top:6px">⏳ ranking…</div></sc-if>
+                  <sc-if value="{{ a.hasRank }}">
+                    <div style="margin-top:6px;font-size:11.5px">
+                      <sc-for list="{{ a.rankRows }}" as="rr" hint-placeholder-count="2">
+                        <div style="display:flex;justify-content:space-between;gap:6px;border-top:1px solid #f4f5f7;padding:3px 0"><span>{{ rr.name }}</span><span style="font-weight:700">{{ rr.score }}/5</span></div>
+                      </sc-for>
+                    </div>
+                  </sc-if>
+                </div>
+              </sc-for>
+            </div>
+          </sc-if>
+        </div>
+        </sc-if>
+      </section>
+      </sc-if>
+    </div>
+    </sc-if>
+
+    <!-- ==================== MODE 2 POCKET ==================== -->
+    <sc-if value="{{ isM2pocket }}">
+    <div>
+      <h1 style="font-size:24px;font-weight:700;letter-spacing:-.02em;margin:4px 0 6px">Mode 2 Pocket <span style="font-size:15px;font-weight:500;color:var(--muted)">— 3D binding pocket + closest homologues</span></h1>
+      <p style="font-size:13.5px;color:var(--muted);margin:0 0 18px;max-width:680px;line-height:1.5">The searched enzyme's grounded binding pocket, with measured geometry. Build the pocket for up to five close homologues to compare.</p>
+      <sc-if value="{{ m2pocket.noEnzyme }}"><div style="display:flex;align-items:center;gap:11px;padding:14px 17px;background:#fff;border:1px solid var(--border);border-radius:12px;color:var(--muted);font-size:14px">Pick an enzyme on the <strong>&nbsp;Enzyme scope&nbsp;</strong> page first.</div></sc-if>
+      <sc-if value="{{ m2pocket.loading }}"><div style="display:flex;align-items:center;gap:12px;padding:16px 18px;background:#fff;border:1px solid var(--border);border-radius:12px;color:var(--muted);font-size:14px"><span style="width:18px;height:18px;border:2px solid #e2e4ea;border-top-color:var(--accent);border-radius:50%;display:inline-block;animation:ks-spin .7s linear infinite"></span> Resolving pocket (AlphaFold + fpocket)…</div></sc-if>
+      <sc-if value="{{ m2pocket.err }}"><div style="font-size:13px;color:#7c3f00;background:#fdf4e7;border:1px solid #f2ddbb;border-radius:10px;padding:10px 13px">{{ m2pocket.err }}</div></sc-if>
+      <sc-if value="{{ m2pocket.hasGroup }}">
+      <div style="display:flex;flex-direction:column;gap:16px">
+        <sc-for list="{{ m2pocket.groups }}" as="g" hint-placeholder-count="1">
+          <sc-include name="pocketGroup"></sc-include>
+        </sc-for>
+      </div>
+      </sc-if>
+    </div>
+    </sc-if>
+
+    <div style="text-align:center;margin-top:40px;font-size:12px;color:var(--muted);font-family:'IBM Plex Mono'">KatalistSeek · retrieves and reasons — it does not predict</div>
+  </main>
+</div>
+
+  <!-- Shared family-analysis branch (Mode-1 Homologues AND Mode-2 Enzyme scope) -->
+  <sc-template name="familyBranch">
+<section style="background:#fff;border:1px solid var(--border);border-radius:14px;box-shadow:0 1px 2px rgba(16,24,40,.04);overflow:hidden">
+            <div onClick="{{ b.toggle }}" style="display:flex;align-items:center;gap:10px;padding:15px 18px;cursor:pointer;flex-wrap:wrap">
+              <strong style="font-size:14px">{{ b.seedName }}</strong>
+              <span style="font-family:'IBM Plex Mono';font-size:12px;color:var(--muted)">EC {{ b.ec }}</span>
+              <span style="flex:1"></span>
+              <span style="font-size:12.5px;color:var(--muted)">{{ b.headCount }}</span>
+              <span style="font-size:13px;color:var(--muted)">{{ b.chevron }}</span>
+            </div>
+            <sc-if value="{{ b.expanded }}">
+            <div style="padding:0 18px 18px">
+              <div style="font-size:12px;color:var(--muted);font-family:'IBM Plex Mono';margin-bottom:10px">{{ b.equation }}</div>
+              <sc-if value="{{ b.blastLoading }}"><div style="display:flex;align-items:center;gap:10px;color:var(--muted);font-size:13.5px;padding:8px 0"><span style="width:16px;height:16px;border:2px solid #e2e4ea;border-top-color:var(--accent);border-radius:50%;display:inline-block;animation:ks-spin .7s linear infinite"></span> Searching Swiss-Prot…</div></sc-if>
+              <sc-if value="{{ b.hitsErr }}"><div style="font-size:13px;color:#7c3f00;background:#fdf4e7;border:1px solid #f2ddbb;border-radius:10px;padding:10px 13px;display:flex;align-items:center;gap:12px;flex-wrap:wrap"><span style="flex:1;min-width:200px">{{ b.hitsErr }}</span><button onClick="{{ b.retryBlast }}" style="height:30px;padding:0 14px;border:1px solid #e0b483;border-radius:8px;background:#fff;color:#7c3f00;font-family:'IBM Plex Sans';font-size:12.5px;font-weight:600;cursor:pointer">↻ Retry</button></div></sc-if>
+
+              <sc-if value="{{ b.hasHits }}">
+              <div>
+                <div style="font-size:13px;font-weight:600;margin-bottom:8px">{{ b.hitsTitle }}</div>
+                <div style="border:1px solid var(--border);border-radius:10px;overflow:auto;max-height:320px">
+                  <table style="width:100%;font-size:12.5px;min-width:640px;border-collapse:collapse">
+                    <thead><tr style="background:#f8f9fb;position:sticky;top:0">
+                      <th style="text-align:left;font-size:10.5px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);font-weight:600;padding:9px 12px">Accession</th>
+                      <th style="text-align:center;font-size:10.5px;text-transform:uppercase;color:var(--muted);font-weight:600;padding:9px 12px">Rev.</th>
+                      <th style="text-align:right;font-size:10.5px;text-transform:uppercase;color:var(--muted);font-weight:600;padding:9px 12px">Identity %</th>
+                      <th style="text-align:right;font-size:10.5px;text-transform:uppercase;color:var(--muted);font-weight:600;padding:9px 12px;white-space:nowrap">e-value</th>
+                      <th style="text-align:left;font-size:10.5px;text-transform:uppercase;color:var(--muted);font-weight:600;padding:9px 12px">Protein</th>
+                      <th style="text-align:left;font-size:10.5px;text-transform:uppercase;color:var(--muted);font-weight:600;padding:9px 12px">Organism</th>
+                    </tr></thead>
+                    <tbody>
+                      <sc-for list="{{ b.hits }}" as="h" hint-placeholder-count="5">
+                        <tr style="border-top:1px solid #f0f1f4"><td style="padding:9px 12px;font-family:'IBM Plex Mono'"><a href="{{ h.url }}">{{ h.accession }}</a></td><td style="padding:9px 12px;text-align:center;color:{{ h.revColor }}">{{ h.rev }}</td><td style="padding:9px 12px;text-align:right;font-family:'IBM Plex Mono'">{{ h.identity }}</td><td style="padding:9px 12px;text-align:right;font-family:'IBM Plex Mono';color:var(--muted);white-space:nowrap">{{ h.evalue }}</td><td style="padding:9px 12px">{{ h.protein_name }}</td><td style="padding:9px 12px;color:var(--muted);max-width:160px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"><em>{{ h.organism }}</em></td></tr>
+                      </sc-for>
+                    </tbody>
+                  </table>
+                </div>
+
+                <sc-if value="{{ b.incoherentNote }}"><div style="font-size:12.5px;color:var(--muted);margin-top:12px;line-height:1.5">{{ b.incoherentNote }} Alignment and pocket comparison aren't biologically meaningful here.</div></sc-if>
+
+                <!-- ALIGNMENT (user-triggered) -->
+                <sc-if value="{{ b.msaNone }}">
+                  <div style="margin-top:16px;padding-top:14px;border-top:1px solid var(--border)">
+                    <div style="font-size:12.5px;color:var(--muted);margin-bottom:8px;line-height:1.5">Build a multiple-sequence alignment of the closest homologues to see how the grounded pocket residues are conserved, and download the full alignment.</div>
+                    <button onClick="{{ b.buildMsa }}" style="height:34px;padding:0 16px;border:1px solid var(--border);border-radius:9px;background:#fff;color:var(--ink);font-family:'IBM Plex Sans';font-size:13px;font-weight:600;cursor:pointer">Build family alignment</button>
+                  </div>
+                </sc-if>
+                <sc-if value="{{ b.msaLoading }}"><div style="display:flex;align-items:center;gap:10px;color:var(--muted);font-size:13px;margin-top:14px"><span style="width:16px;height:16px;border:2px solid #e2e4ea;border-top-color:var(--accent);border-radius:50%;display:inline-block;animation:ks-spin .7s linear infinite"></span> Aligning the family (Clustal-Omega)…</div></sc-if>
+                <sc-if value="{{ b.msaErr }}"><div style="font-size:13px;color:#7c3f00;background:#fdf4e7;border:1px solid #f2ddbb;border-radius:10px;padding:10px 13px;margin-top:12px;display:flex;align-items:center;gap:12px;flex-wrap:wrap"><span style="flex:1;min-width:200px">Alignment failed: {{ b.msaErr }}</span><button onClick="{{ b.retryMsa }}" style="height:30px;padding:0 14px;border:1px solid #e0b483;border-radius:8px;background:#fff;color:#7c3f00;font-family:'IBM Plex Sans';font-size:12.5px;font-weight:600;cursor:pointer">↻ Retry</button></div></sc-if>
+
+                <sc-if value="{{ b.hasMsa }}">
+                <div style="margin-top:16px;padding-top:14px;border-top:1px solid var(--border)">
+                  <sc-if value="{{ b.hasConserved }}">
+                    <details style="margin-bottom:6px">
+                      <summary style="cursor:pointer;font-size:13px;font-weight:600;display:inline-block;padding:7px 13px;border:1px solid var(--border);border-radius:9px;background:#fff;list-style:none">Conserved pocket residues</summary>
+                      <div style="margin-top:10px">
+                        <div style="font-size:11.5px;color:var(--muted);margin-bottom:8px;line-height:1.5">Each column is a seed binding residue (±3 neighbours); the centre residue is bold — green if conserved, red if it diverges. The last row counts conserved orthologs.</div>
+                        <div style="border:1px solid var(--border);border-radius:10px;overflow:auto;max-height:360px">
+                          <table style="border-collapse:collapse;font-size:12px;min-width:100%">
+                            <thead><tr style="background:#f8f9fb;position:sticky;top:0">
+                              <th style="text-align:left;padding:8px 11px;font-size:10.5px;text-transform:uppercase;color:var(--muted);font-weight:600;position:sticky;left:0;background:#f8f9fb;max-width:140px">organism</th>
+                              <th style="text-align:left;padding:8px 11px;font-size:10.5px;text-transform:uppercase;color:var(--muted);font-weight:600">accession</th>
+                              <sc-for list="{{ b.cons.labels }}" as="lab" hint-placeholder-count="4">
+                                <th style="text-align:center;padding:8px 11px;font-family:'IBM Plex Mono';font-size:11px;color:var(--ink);font-weight:600;white-space:nowrap">{{ lab }}</th>
+                              </sc-for>
+                            </tr></thead>
+                            <tbody>
+                              <sc-for list="{{ b.cons.rows }}" as="cr" hint-placeholder-count="4">
+                                <tr style="border-top:1px solid #f4f5f7"><td style="padding:6px 11px;position:sticky;left:0;background:#fff;white-space:nowrap;max-width:140px;overflow:hidden;text-overflow:ellipsis"><em>{{ cr.organism }}</em></td><td style="padding:6px 11px;font-family:'IBM Plex Mono';color:var(--muted)">{{ cr.accession }}</td>
+                                  <sc-for list="{{ cr.cells }}" as="cell" hint-placeholder-count="4">
+                                    <td style="padding:6px 14px;text-align:center;font-family:'IBM Plex Mono';white-space:nowrap"><span style="font-size:10px;color:var(--muted)">{{ cell.left }}</span><span style="font-size:14px;font-weight:700;color:{{ cell.color }};padding:0 4px">{{ cell.center }}</span><span style="font-size:10px;color:var(--muted)">{{ cell.right }}</span></td>
+                                  </sc-for>
+                                </tr>
+                              </sc-for>
+                              <tr style="border-top:2px solid var(--border);background:#fbfbfc"><td style="padding:6px 11px;font-weight:700;position:sticky;left:0;background:#fbfbfc">conserved</td><td></td>
+                                <sc-for list="{{ b.cons.summary }}" as="sm" hint-placeholder-count="4">
+                                  <td style="padding:6px 11px;text-align:center;font-family:'IBM Plex Mono';color:var(--muted)">{{ sm }}</td>
+                                </sc-for>
+                              </tr>
+                            </tbody>
+                          </table>
+                        </div>
+                      </div>
+                    </details>
+                  </sc-if>
+                  <div style="margin-top:10px;display:flex;gap:14px;align-items:center;flex-wrap:wrap">
+                    <sc-if value="{{ b.hasAln }}"><a href="{{ b.alnHref }}" download="family.aln" style="font-size:12.5px;font-weight:600">Download alignment (.aln)</a></sc-if>
+                    <span style="font-size:11.5px;color:var(--muted)">Alignment computed by <a href="{{ b.alignUrl }}">{{ b.alignSource }} ↗</a></span>
+                  </div>
+
+                  <!-- POCKET DESCRIPTORS (user-triggered) -->
+                  <sc-if value="{{ b.volNone }}">
+                    <div style="margin-top:16px;padding-top:14px;border-top:1px solid var(--border)">
+                      <div style="font-size:12.5px;color:var(--muted);margin-bottom:8px;line-height:1.5">Measure each family member's binding-pocket geometry with fpocket — volume, hydrophobicity, polarity, druggability — anchored on the aligned pocket residues.</div>
+                      <button onClick="{{ b.measureVol }}" style="height:34px;padding:0 16px;border:1px solid var(--border);border-radius:9px;background:#fff;color:var(--ink);font-family:'IBM Plex Sans';font-size:13px;font-weight:600;cursor:pointer">Measure pocket descriptors</button>
+                    </div>
+                  </sc-if>
+                  <sc-if value="{{ b.volLoading }}"><div style="display:flex;align-items:center;gap:10px;color:var(--muted);font-size:13px;margin-top:14px"><span style="width:16px;height:16px;border:2px solid #e2e4ea;border-top-color:var(--accent);border-radius:50%;display:inline-block;animation:ks-spin .7s linear infinite"></span> Measuring pockets (AlphaFold + fpocket)…</div></sc-if>
+                  <sc-if value="{{ b.volErr }}"><div style="font-size:13px;color:#7c3f00;background:#fdf4e7;border:1px solid #f2ddbb;border-radius:10px;padding:10px 13px;margin-top:12px;display:flex;align-items:center;gap:12px;flex-wrap:wrap"><span style="flex:1;min-width:200px">Pocket measurement failed: {{ b.volErr }}</span><button onClick="{{ b.retryVol }}" style="height:30px;padding:0 14px;border:1px solid #e0b483;border-radius:8px;background:#fff;color:#7c3f00;font-family:'IBM Plex Sans';font-size:12.5px;font-weight:600;cursor:pointer">↻ Retry</button></div></sc-if>
+
+                  <sc-if value="{{ b.hasVol }}">
+                  <div style="margin-top:14px">
+                    <div style="font-size:13px;font-weight:600;margin-bottom:8px">Measured pocket descriptors</div>
+                    <div style="border:1px solid var(--border);border-radius:10px;overflow:auto;max-height:320px">
+                      <table style="font-size:12.5px;min-width:100%;border-collapse:collapse">
+                        <thead><tr style="background:#f8f9fb;position:sticky;top:0">
+                          <th style="text-align:left;padding:9px 12px;font-size:10.5px;text-transform:uppercase;color:var(--muted);font-weight:600;position:sticky;left:0;background:#f8f9fb">Organism</th>
+                          <th style="text-align:left;padding:9px 12px;font-size:10.5px;text-transform:uppercase;color:var(--muted);font-weight:600">Accession</th>
+                          <th style="text-align:right;padding:9px 12px;font-size:10.5px;text-transform:uppercase;color:var(--muted);font-weight:600;white-space:nowrap">Volume Å³</th>
+                          <th style="text-align:right;padding:9px 12px;font-size:10.5px;text-transform:uppercase;color:var(--muted);font-weight:600">Hydrophob.</th>
+                          <th style="text-align:right;padding:9px 12px;font-size:10.5px;text-transform:uppercase;color:var(--muted);font-weight:600">Polarity</th>
+                          <th style="text-align:right;padding:9px 12px;font-size:10.5px;text-transform:uppercase;color:var(--muted);font-weight:600">Drugg.</th>
+                          <th style="text-align:right;padding:9px 12px;font-size:10.5px;text-transform:uppercase;color:var(--muted);font-weight:600;white-space:nowrap">Polar SASA</th>
+                          <th style="text-align:right;padding:9px 12px;font-size:10.5px;text-transform:uppercase;color:var(--muted);font-weight:600;white-space:nowrap">Apolar SASA</th>
+                          <th style="text-align:center;padding:9px 12px;font-size:10.5px;text-transform:uppercase;color:var(--muted);font-weight:600;white-space:nowrap">Anchored-on</th>
+                          <th style="text-align:left;padding:9px 12px;font-size:10.5px;text-transform:uppercase;color:var(--muted);font-weight:600">Source</th>
+                        </tr></thead>
+                        <tbody>
+                          <sc-for list="{{ b.descriptors }}" as="d" hint-placeholder-count="3">
+                            <tr style="border-top:1px solid #f0f1f4"><td style="padding:9px 12px;position:sticky;left:0;background:#fff;max-width:160px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"><em>{{ d.organism }}</em>{{ d.seedTag }}</td><td style="padding:9px 12px;font-family:'IBM Plex Mono';color:var(--muted)">{{ d.accession }}</td><td style="padding:9px 12px;text-align:right;font-family:'IBM Plex Mono'">{{ d.volume }}</td><td style="padding:9px 12px;text-align:right;font-family:'IBM Plex Mono'">{{ d.hydrophobicity }}</td><td style="padding:9px 12px;text-align:right;font-family:'IBM Plex Mono'">{{ d.polarity }}</td><td style="padding:9px 12px;text-align:right;font-family:'IBM Plex Mono'">{{ d.druggability }}</td><td style="padding:9px 12px;text-align:right;font-family:'IBM Plex Mono'">{{ d.polarSasa }}</td><td style="padding:9px 12px;text-align:right;font-family:'IBM Plex Mono'">{{ d.apolarSasa }}</td><td style="padding:9px 12px;text-align:center;font-family:'IBM Plex Mono';color:var(--muted)">{{ d.anchored }}</td><td style="padding:9px 12px;font-family:'IBM Plex Mono';color:var(--muted);white-space:nowrap">{{ d.source }}</td></tr>
+                          </sc-for>
+                        </tbody>
+                      </table>
+                    </div>
+                    <div style="font-size:11.5px;color:var(--muted);margin-top:8px;line-height:1.5">Measured at the conserved pocket across orthologs (seed = reference). Compare, but don't over-read — bigger or different may or may not change substrate scope.</div>
+
+                    <!-- INTERPRETATION (LLM, user-triggered) -->
+                    <sc-if value="{{ b.interpNone }}"><button onClick="{{ b.genInterp }}" style="margin-top:10px;height:32px;padding:0 14px;border:1px solid var(--border);border-radius:9px;background:#fff;color:var(--ink);font-family:'IBM Plex Sans';font-size:12.5px;font-weight:600;cursor:pointer">Interpretation of this information</button></sc-if>
+                    <sc-if value="{{ b.interpLoading }}"><div style="font-size:12.5px;color:var(--muted);margin-top:10px">⏳ Generating interpretation…</div></sc-if>
+                    <sc-if value="{{ b.hasInterp }}">
+                      <div style="margin-top:12px;border:1px solid var(--border);border-left:3px solid var(--accent);border-radius:10px;background:#fbfbfd;padding:14px">
+                        <div style="font-size:13px;font-weight:600;margin-bottom:7px">Interpretation by {{ b.interpModel }}</div>
+                        <div style="font-size:12.5px;line-height:1.55;margin-bottom:6px">{{ b.interpMeans }}</div>
+                        <div style="font-size:12.5px;line-height:1.55;margin-bottom:6px">{{ b.interpShows }}</div>
+                        <div style="font-size:12.5px;line-height:1.55">{{ b.interpWhere }}</div>
+                        <div style="font-size:11px;color:#b35900;margin-top:9px;line-height:1.5">⚠️ Model reading of the measured numbers — a starting point, not a result. Nothing here is experimentally validated.</div>
+                      </div>
+                    </sc-if>
+                    <sc-if value="{{ b.interpFailed }}"><div style="font-size:12px;color:var(--muted);margin-top:10px">{{ b.interpMsg }}</div></sc-if>
+                  </div>
+                  </sc-if>
+                </div>
+                </sc-if>
+
+                <!-- SUBSTRATE SCOPE (user-triggered) -->
+                <sc-if value="{{ b.subNone }}">
+                  <div style="margin-top:16px;padding-top:14px;border-top:1px solid var(--border)">
+                    <div style="font-size:12.5px;color:var(--muted);margin-bottom:8px">Each homologue's own annotated reaction, from UniProt.</div>
+                    <button onClick="{{ b.showSub }}" style="height:34px;padding:0 16px;border:1px solid var(--border);border-radius:9px;background:#fff;color:var(--ink);font-family:'IBM Plex Sans';font-size:13px;font-weight:600;cursor:pointer">Show substrate scope</button>
+                  </div>
+                </sc-if>
+                <sc-if value="{{ b.subLoading }}"><div style="display:flex;align-items:center;gap:10px;color:var(--muted);font-size:13px;margin-top:14px"><span style="width:16px;height:16px;border:2px solid #e2e4ea;border-top-color:var(--accent);border-radius:50%;display:inline-block;animation:ks-spin .7s linear infinite"></span> Reading annotated reactions across the family…</div></sc-if>
+                <sc-if value="{{ b.subErr }}"><div style="font-size:13px;color:#7c3f00;background:#fdf4e7;border:1px solid #f2ddbb;border-radius:10px;padding:10px 13px;margin-top:14px;display:flex;align-items:center;gap:12px;flex-wrap:wrap"><span style="flex:1;min-width:200px">Substrate scope failed: {{ b.subErr }}</span><button onClick="{{ b.retrySub }}" style="height:30px;padding:0 14px;border:1px solid #e0b483;border-radius:8px;background:#fff;color:#7c3f00;font-family:'IBM Plex Sans';font-size:12.5px;font-weight:600;cursor:pointer">↻ Retry</button></div></sc-if>
+                <sc-if value="{{ b.hasSub }}">
+                <div style="margin-top:16px">
+                  <div style="font-size:13px;font-weight:600;margin-bottom:8px">Substrate scope across the family</div>
+                  <div style="border:1px solid var(--border);border-radius:10px;overflow:auto;max-height:320px">
+                    <table style="width:100%;font-size:12.5px;min-width:560px;border-collapse:collapse">
+                      <thead><tr style="background:#f8f9fb;position:sticky;top:0">
+                        <th style="padding:9px 12px;text-align:left;font-size:10.5px;text-transform:uppercase;color:var(--muted);font-weight:600;width:80px"></th>
+                        <th style="padding:9px 12px;text-align:left;font-size:10.5px;text-transform:uppercase;color:var(--muted);font-weight:600">Organism</th>
+                        <th style="padding:9px 12px;text-align:left;font-size:10.5px;text-transform:uppercase;color:var(--muted);font-weight:600">Reaction</th>
+                        <th style="padding:9px 12px;text-align:left;font-size:10.5px;text-transform:uppercase;color:var(--muted);font-weight:600">EC</th>
+                      </tr></thead>
+                      <tbody>
+                        <sc-for list="{{ b.scope }}" as="s" hint-placeholder-count="3">
+                          <tr style="border-top:1px solid #f0f1f4"><td style="padding:9px 12px;font-size:11.5px;color:{{ s.relColor }}">{{ s.relLabel }}</td><td style="padding:9px 12px"><em>{{ s.organism }}</em></td><td style="padding:9px 12px;color:var(--muted)">{{ s.reaction }}</td><td style="padding:9px 12px;font-family:'IBM Plex Mono'">{{ s.ec }}</td></tr>
+                        </sc-for>
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+                </sc-if>
+
+                <!-- LITERATURE — full search form (term / keywords / patents) -->
+                <sc-if value="{{ b.litShow }}">
+                <div style="margin-top:16px;padding-top:14px;border-top:1px solid var(--border)">
+                  <div style="font-size:14px;font-weight:700;margin-bottom:10px">Search the literature <span style="font-weight:400;color:var(--muted);font-size:12px">— Europe PMC</span></div>
+                  <label style="display:block;margin-bottom:10px"><span style="display:block;font-size:11.5px;font-weight:600;color:var(--muted);margin-bottom:4px">Search term</span>
+                    <input value="{{ b.litTerm }}" onInput="{{ b.onLitTerm }}" onKeyDown="{{ b.onLitKey }}" style="width:100%;max-width:520px;height:38px;padding:0 12px;border:1px solid var(--border);border-radius:9px;font-family:'IBM Plex Sans';font-size:13.5px;background:#fff;outline:none"></label>
+                  <label style="display:block;margin-bottom:10px"><span style="display:block;font-size:11.5px;font-weight:600;color:var(--muted);margin-bottom:4px">Narrow with keywords (optional)</span>
+                    <input value="{{ b.litKeywords }}" onInput="{{ b.onLitKeywords }}" onKeyDown="{{ b.onLitKey }}" placeholder="e.g. structure kinetics" style="width:100%;max-width:520px;height:38px;padding:0 12px;border:1px solid var(--border);border-radius:9px;font-family:'IBM Plex Sans';font-size:13.5px;background:#fff;outline:none"></label>
+                  <label onClick="{{ b.toggleLitPatents }}" style="display:inline-flex;align-items:center;gap:8px;cursor:pointer;margin-bottom:12px">
+                    <span style="width:16px;height:16px;border:1px solid var(--border);border-radius:4px;background:{{ b.litPatentsBox }};color:#fff;display:inline-flex;align-items:center;justify-content:center;font-size:11px">{{ b.litPatentsMark }}</span>
+                    <span style="font-size:13px">Include patents</span>
+                  </label>
+                  <div><button onClick="{{ b.searchLit }}" style="height:34px;padding:0 18px;border:1px solid var(--border);border-radius:9px;background:#fff;color:var(--ink);font-family:'IBM Plex Sans';font-size:13px;font-weight:600;cursor:pointer">Search</button></div>
+                  <sc-if value="{{ b.litLoading }}"><div style="font-size:13px;color:var(--muted);margin-top:12px">Searching Europe PMC…</div></sc-if>
+                  <sc-if value="{{ b.hasLit }}">
+                  <div style="margin-top:14px">
+                    <div style="font-size:13px;font-weight:600;margin-bottom:4px">Papers &amp; preprints <span style="font-weight:400;color:var(--muted);font-size:12px">— {{ b.litTotal }} result(s), showing newest {{ b.litShown }}</span></div>
+                    <sc-if value="{{ b.litManyHint }}"><div style="font-size:11.5px;color:var(--muted);margin-bottom:8px">Lots of results — add keywords above to narrow (e.g. an organism, 'structure', 'kinetics').</div></sc-if>
+                    <sc-if value="{{ b.litEmpty }}"><div style="font-size:12.5px;color:var(--muted)">No results — try a broader term.</div></sc-if>
+                    <div style="display:flex;flex-direction:column;gap:11px;margin-top:6px">
+                      <sc-for list="{{ b.literature }}" as="p" hint-placeholder-count="3">
+                        <div style="border-bottom:1px solid #f0f1f4;padding-bottom:10px">
+                          <div style="font-size:13px;line-height:1.5"><a href="{{ p.url }}">{{ p.title }}</a> {{ p.oaBadge }}</div>
+                          <div style="font-size:11.5px;color:var(--muted);margin-top:2px">{{ p.authors }} · <em>{{ p.journal }}</em> · {{ p.year }}</div>
+                          <sc-if value="{{ p.hasAbstract }}"><details style="margin-top:5px"><summary style="cursor:pointer;font-size:12px;color:var(--accent);display:inline-block;list-style:none">Abstract ▾</summary><div style="font-size:12.5px;color:var(--ink);line-height:1.55;margin-top:6px;max-width:720px">{{ p.abstract }}</div></details></sc-if>
+                        </div>
+                      </sc-for>
+                    </div>
+                  </div>
+                  </sc-if>
+                </div>
+                </sc-if>
+              </div>
+              </sc-if>
+            </div>
+            </sc-if>
+          </section>
+  </sc-template>
+
+  <!-- Shared pocket group (Mode-1 Pocket AND Mode-2 Pocket) -->
+  <sc-template name="pocketGroup">
+<section style="background:#fff;border:1px solid var(--border);border-radius:14px;padding:20px;box-shadow:0 1px 2px rgba(16,24,40,.04)">
+            <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:14px">
+              <h3 style="margin:0;font-size:16px;font-weight:700">EC {{ g.ec }} · {{ g.protein_name }}</h3>
+              <span style="display:inline-flex;align-items:center;gap:5px;padding:2px 9px;border-radius:999px;font-size:11.5px;font-weight:600;background:#e7f4ec;color:#1a7f37"><span style="width:5px;height:5px;border-radius:50%;background:#1a7f37"></span>grounded</span>
+              <span style="flex:1"></span>
+              <span style="font-family:'IBM Plex Mono';font-size:12px;color:var(--muted)">AF-{{ g.accession }}-F1</span>
+            </div>
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:22px">
+              <div>
+                <iframe srcDoc="{{ g.viewerDoc }}" style="width:100%;height:360px;border:1px solid var(--border);border-radius:12px;background:#fff" title="3D pocket viewer"></iframe>
+              </div>
+              <div>
+                <div style="font-size:12px;color:var(--muted);margin-bottom:9px;line-height:1.5">Structure drawn from <a href="{{ g.accUrl }}" target="_blank" style="color:var(--accent);font-family:'IBM Plex Mono'">{{ g.accession }}</a> · <sc-if value="{{ g.hasAf }}"><a href="{{ g.afUrl }}" target="_blank" style="color:var(--accent)">AlphaFold {{ g.afRecord }}</a></sc-if><sc-if value="{{ g.noAf }}">AlphaFold AF-{{ g.accession }}-F1</sc-if></div>
+                <div style="font-size:13.5px;font-weight:600;margin-bottom:9px">Binding-pocket residues</div>
+                <div style="border:1px solid var(--border);border-radius:10px;overflow:hidden;overflow-x:auto">
+                  <table style="width:100%;font-size:12.5px;min-width:340px;border-collapse:collapse">
+                    <thead><tr style="background:#f8f9fb">
+                      <th style="text-align:left;padding:9px 12px;font-size:10.5px;text-transform:uppercase;color:var(--muted);font-weight:600">Residue</th>
+                      <th style="text-align:left;padding:9px 12px;font-size:10.5px;text-transform:uppercase;color:var(--muted);font-weight:600">Role</th>
+                      <th style="text-align:right;padding:9px 12px;font-size:10.5px;text-transform:uppercase;color:var(--muted);font-weight:600">pLDDT</th>
+                      <th style="text-align:left;padding:9px 12px;font-size:10.5px;text-transform:uppercase;color:var(--muted);font-weight:600">Tier</th>
+                    </tr></thead>
+                    <tbody>
+                      <sc-for list="{{ g.residues }}" as="r" hint-placeholder-count="4">
+                        <tr style="border-top:1px solid #f0f1f4"><td style="padding:9px 12px;font-family:'IBM Plex Mono'">{{ r.name }}</td><td style="padding:9px 12px">{{ r.role }}</td><td style="padding:9px 12px;text-align:right;font-family:'IBM Plex Mono';color:{{ r.plddtColor }}">{{ r.plddt }}</td><td style="padding:9px 12px"><span style="{{ r.tierStyle }}"><span style="width:5px;height:5px;border-radius:50%;background:{{ r.tierDot }}"></span>{{ r.tierText }}</span></td></tr>
+                      </sc-for>
+                    </tbody>
+                  </table>
+                </div>
+                <div style="display:flex;gap:22px;margin-top:16px;flex-wrap:wrap">
+                  <div><div style="font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.04em">fpocket volume</div><div style="font-size:15px;font-weight:600;margin-top:2px;font-family:'IBM Plex Mono'">{{ g.volume }} Å³</div></div>
+                  <div><div style="font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.04em">Hydrophobicity</div><div style="font-size:15px;font-weight:600;margin-top:2px;font-family:'IBM Plex Mono'">{{ g.hydrophobicity }}</div></div>
+                  <div><div style="font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.04em">Druggability</div><div style="font-size:15px;font-weight:600;margin-top:2px;font-family:'IBM Plex Mono'">{{ g.druggability }}</div></div>
+                </div>
+                <div style="font-size:12px;color:var(--muted);margin-top:12px;line-height:1.5">{{ g.note }}</div>
+              </div>
+            </div>
+            <!-- related-homologue pockets (BLAST) — build the same section for a close homologue -->
+            <div style="margin-top:18px;border-top:1px solid var(--border);padding-top:16px">
+              <sc-if value="{{ g.homIdle }}">
+                <button onClick="{{ g.findHom }}" style="height:36px;padding:0 16px;border:1px solid var(--border);border-radius:9px;background:#fff;color:var(--ink);font-family:'IBM Plex Sans';font-size:13px;font-weight:600;cursor:pointer">Compare a closely-related homologue (BLAST) ▸</button>
+              </sc-if>
+              <sc-if value="{{ g.homLoading }}"><div style="display:flex;align-items:center;gap:10px;color:var(--muted);font-size:13px"><span style="width:16px;height:16px;border:2px solid #e2e4ea;border-top-color:var(--accent);border-radius:50%;display:inline-block;animation:ks-spin .7s linear infinite"></span> Searching Swiss-Prot for homologues…</div></sc-if>
+              <sc-if value="{{ g.homErr }}"><div style="display:flex;align-items:center;gap:12px;font-size:12.5px;color:#7c3f00;background:#fdf4e7;border:1px solid #f2ddbb;border-radius:10px;padding:10px 13px"><span style="flex:1;min-width:200px">{{ g.homErr }}</span><button onClick="{{ g.findHom }}" style="height:30px;padding:0 12px;border:1px solid #e6c98f;border-radius:8px;background:#fff;font-size:12px;font-weight:600;cursor:pointer">↻ Retry</button></div></sc-if>
+              <sc-if value="{{ g.noHits }}"><div style="font-size:13px;color:var(--muted)">No family homologues found for this enzyme.</div></sc-if>
+              <sc-if value="{{ g.hasHits }}">
+                <div style="font-size:13.5px;font-weight:700;margin-bottom:9px">Related homologues <span style="font-weight:400;color:var(--muted);font-size:12px">— build a pocket to compare with the seed above</span></div>
+                <sc-for list="{{ g.homologues }}" as="h" hint-placeholder-count="2">
+                  <div style="border:1px solid var(--border);border-radius:10px;margin-bottom:9px;padding:12px 15px;background:#fbfbfd">
+                    <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+                      <strong style="font-size:13.5px">{{ h.protein_name }}</strong>
+                      <span style="font-family:'IBM Plex Mono';font-size:11.5px;color:var(--muted)">{{ h.accession }} · {{ h.organism }} · {{ h.identity }} identity</span>
+                      <span style="flex:1"></span>
+                      <sc-if value="{{ h.buildIdle }}"><button onClick="{{ h.build }}" style="height:30px;padding:0 14px;border:1px solid var(--border);border-radius:8px;background:#fff;font-size:12px;font-weight:600;cursor:pointer">Build pocket</button></sc-if>
+                      <sc-if value="{{ h.building }}"><span style="display:inline-flex;align-items:center;gap:8px;color:var(--muted);font-size:12.5px"><span style="width:14px;height:14px;border:2px solid #e2e4ea;border-top-color:var(--accent);border-radius:50%;display:inline-block;animation:ks-spin .7s linear infinite"></span> Resolving pocket…</span></sc-if>
+                    </div>
+                    <sc-if value="{{ h.buildErr }}"><div style="font-size:12px;color:#7c3f00;background:#fdf4e7;border:1px solid #f2ddbb;border-radius:8px;padding:8px 11px;margin-top:9px">{{ h.buildErr }}</div></sc-if>
+                    <sc-if value="{{ h.hasPocket }}">
+                    <div style="display:grid;grid-template-columns:1fr 1fr;gap:18px;margin-top:13px">
+                      <iframe srcDoc="{{ h.p.viewerDoc }}" style="width:100%;height:300px;border:1px solid var(--border);border-radius:12px;background:#fff" title="3D pocket viewer"></iframe>
+                      <div>
+                        <div style="font-size:12px;color:var(--muted);margin-bottom:8px;line-height:1.5">Structure drawn from <a href="{{ h.p.accUrl }}" target="_blank" style="color:var(--accent);font-family:'IBM Plex Mono'">{{ h.p.accession }}</a> · <sc-if value="{{ h.p.hasAf }}"><a href="{{ h.p.afUrl }}" target="_blank" style="color:var(--accent)">AlphaFold {{ h.p.afRecord }}</a></sc-if><sc-if value="{{ h.p.noAf }}">AlphaFold AF-{{ h.p.accession }}-F1</sc-if></div>
+                        <div style="font-size:13px;font-weight:600;margin-bottom:8px">Binding-pocket residues</div>
+                        <div style="border:1px solid var(--border);border-radius:10px;overflow:auto;max-height:210px">
+                          <table style="width:100%;font-size:12px;min-width:320px;border-collapse:collapse">
+                            <thead><tr style="background:#f8f9fb;position:sticky;top:0">
+                              <th style="text-align:left;padding:8px 11px;font-size:10px;text-transform:uppercase;color:var(--muted);font-weight:600">Residue</th>
+                              <th style="text-align:left;padding:8px 11px;font-size:10px;text-transform:uppercase;color:var(--muted);font-weight:600">Role</th>
+                              <th style="text-align:right;padding:8px 11px;font-size:10px;text-transform:uppercase;color:var(--muted);font-weight:600">pLDDT</th>
+                              <th style="text-align:left;padding:8px 11px;font-size:10px;text-transform:uppercase;color:var(--muted);font-weight:600">Tier</th>
+                            </tr></thead>
+                            <tbody>
+                              <sc-for list="{{ h.p.residues }}" as="r" hint-placeholder-count="3">
+                                <tr style="border-top:1px solid #f0f1f4"><td style="padding:8px 11px;font-family:'IBM Plex Mono'">{{ r.name }}</td><td style="padding:8px 11px">{{ r.role }}</td><td style="padding:8px 11px;text-align:right;font-family:'IBM Plex Mono';color:{{ r.plddtColor }}">{{ r.plddt }}</td><td style="padding:8px 11px"><span style="{{ r.tierStyle }}"><span style="width:5px;height:5px;border-radius:50%;background:{{ r.tierDot }}"></span>{{ r.tierText }}</span></td></tr>
+                              </sc-for>
+                            </tbody>
+                          </table>
+                        </div>
+                        <div style="display:flex;gap:20px;margin-top:13px;flex-wrap:wrap">
+                          <div><div style="font-size:10.5px;color:var(--muted);text-transform:uppercase">fpocket volume</div><div style="font-size:14px;font-weight:600;font-family:'IBM Plex Mono'">{{ h.p.volume }} Å³</div></div>
+                          <div><div style="font-size:10.5px;color:var(--muted);text-transform:uppercase">Hydrophobicity</div><div style="font-size:14px;font-weight:600;font-family:'IBM Plex Mono'">{{ h.p.hydrophobicity }}</div></div>
+                          <div><div style="font-size:10.5px;color:var(--muted);text-transform:uppercase">Druggability</div><div style="font-size:14px;font-weight:600;font-family:'IBM Plex Mono'">{{ h.p.druggability }}</div></div>
+                        </div>
+                        <div style="font-size:12px;color:var(--muted);margin-top:10px;line-height:1.5">{{ h.p.note }}</div>
+                      </div>
+                    </div>
+                    </sc-if>
+                  </div>
+                </sc-for>
+              </sc-if>
+            </div>
+          </section>
+  </sc-template>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props="{}">
+class Component extends DCLogic {
+  state = {
+    page: 'mode1', api: null,
+    name: 'naringenin', backend: 'local', autoRank: true,
+    loading: false, loadingText: '', error: null,
+    dossier: null, rank: null, ranking: false,
+    guide: null,
+    // page-local state
+    hb: {},   // Homologues: per-reaction branch state, keyed by rhea_id
+    disc: null, discName: 'pinocembrin', discLoading: false, discReason: {}, discOpen: {},
+    pocket: null, pocketLoading: false, pocketHom: {},
+    enzQuery: 'chalcone isomerase', enzCands: null, enzDossier: null, enzLit: null, enzLitLoading: false,
+    // Mode 2 (per selected enzyme): 3D pocket + candidate substrates + per-analog pocket-fit
+    m2Pocket: null, m2PocketLoading: false, m2pk: null, m2pkLoading: false, m2Disc: null, m2DiscLoading: false,
+    m2Fam: null, m2FamLoading: false, m2Rank: {},
+  };
+
+  async componentDidMount() {
+    const api = await import('./webapp/frontend/src/api.js');
+    // To go LIVE against the FastAPI backend, uncomment:
+    api.configure({ baseUrl: 'http://localhost:8000/api/v1' });
+    this.setState({ api });
+    this.loadGuide(api);
+    this.run();                       // populate Mode 1 on first load
+  }
+
+  async loadGuide(api) {
+    try { this.setState({ guide: await api.guide() }); } catch (e) { /* start page degrades */ }
+  }
+
+  async run() {
+    const api = this.state.api || (await import('./webapp/frontend/src/api.js'));
+    const name = (this.state.name || '').trim();
+    if (!name) return;
+    this.setState({ loading: true, loadingText: `Grounding “${name}” across PubChem / COCONUT / Rhea / UniProt…`, error: null, dossier: null, rank: null });
+    try {
+      const dossier = await api.runMode1(name);
+      this.setState({ dossier, loading: false });
+      if (dossier.grounded && this.state.autoRank && (dossier.candidates || []).length) {
+        this.rankNow();
+      }
+    } catch (e) {
+      this.setState({ loading: false, error: `Couldn’t reach the grounding service — ${e.message}. Check the API is running, or stay in mock mode.` });
+    }
+  }
+
+  async rankNow() {
+    const api = this.state.api;
+    if (!api) return;
+    this.setState({ ranking: true });
+    try {
+      const { job_id } = await api.startRank(this.state.name.trim(), this.state.backend);
+      const result = await api.pollUntilDone(job_id);
+      this.setState({ rank: result, ranking: false });
+    } catch (e) {
+      this.setState({ ranking: false, rank: { ranking_error: e.message } });
+    }
+  }
+
+  // ---------- page loaders ----------
+  onEnter(p) {
+    // Homologues no longer auto-loads — each reaction branch searches on expand (no model needed).
+    if (p === 'pocket' && this.state.dossier && this.state.dossier.grounded && !this.state.pocket && !this.state.pocketLoading) this.loadPocket();
+    if (p === 'discovery' && !this.state.disc && !this.state.discLoading) this.loadDiscovery();
+    // Mode-2 pages auto-load off the picked enzyme (like Streamlit's per-page render).
+    if (p === 'm2disc' && this._enzAcc() && !this.state.m2Disc && !this.state.m2DiscLoading) this.loadMode2Disc();
+    if (p === 'm2pocket' && this._enzAcc() && !this.state.m2pk && !this.state.m2pkLoading) this.loadM2Pocket();
+  }
+
+  // ---------- Homologues: one branch per grounded producing reaction, all steps on demand ----------
+  homoloBranchList() {
+    const d = this.state.dossier;
+    if (!d || !d.grounded) return [];
+    const order = [], byId = {};
+    (d.candidates || []).forEach((c) => {
+      if (!byId[c.rhea_id]) { byId[c.rhea_id] = []; order.push(c.rhea_id); }
+      byId[c.rhea_id].push(c);
+    });
+    return order.map((id) => {
+      const cands = byId[id];
+      const seed = cands.find((c) => c.reviewed) || cands[0];
+      return { rheaId: id, seedAcc: this.claimVal(seed.accession),
+        seedName: seed.protein_name || '(unnamed)', ec: this.claimVal(seed.ec),
+        equation: seed.reaction_equation || id };
+    });
+  }
+  hb(id) { return (this.state.hb || {})[id] || {}; }
+  setHb(id, patch) { this.setState({ hb: { ...(this.state.hb || {}), [id]: { ...this.hb(id), ...patch } } }); }
+
+  toggleBranch(b) {
+    const cur = this.hb(b.rheaId);
+    const expanded = !cur.expanded;
+    this.setHb(b.rheaId, { expanded });
+    if (expanded && !cur.blast && !cur.blastLoading) this.loadBranchBlast(b);
+  }
+  async _job(b, patchKey, start) {
+    const api = this.state.api; if (!api) return;
+    this.setHb(b.rheaId, { [patchKey + 'Loading']: true });
+    try {
+      const { job_id } = await start(api);
+      const res = await api.pollUntilDone(job_id);
+      this.setHb(b.rheaId, { [patchKey]: res, [patchKey + 'Loading']: false });
+    } catch (e) { this.setHb(b.rheaId, { [patchKey]: { err: e.message }, [patchKey + 'Loading']: false }); }
+  }
+  loadBranchBlast(b) { return this._job(b, 'blast', (api) => api.startBlast({ seed_accession: b.seedAcc })); }
+  loadMsa(b)        { return this._job(b, 'msa', (api) => api.startMsa({ seed_accession: b.seedAcc, members: (this.hb(b.rheaId).blast || {}).members })); }
+  loadVolumes(b)    { return this._job(b, 'volumes', (api) => api.startVolumes({ seed_accession: b.seedAcc, members: (this.hb(b.rheaId).blast || {}).members, msa: ((this.hb(b.rheaId).msa || {}).msa) })); }
+  loadSubstrate(b)  { return this._job(b, 'substrate', (api) => api.startSubstrate({ seed_accession: b.seedAcc, members: (this.hb(b.rheaId).blast || {}).members })); }
+  loadInterp(b) {
+    const rows = ((this.hb(b.rheaId).volumes || {}).descriptors || []).map((r) => ({ accession: r.organism, organism: r.organism, descriptors: r }));
+    return this._job(b, 'interp', (api) => api.startInterpretation({ backend: this.state.backend, table_rows: rows, context: { ec: b.ec, seed_name: b.seedName } }));
+  }
+  async loadLit(b) {
+    const api = this.state.api; if (!api) return;
+    const s = this.hb(b.rheaId);
+    const term = (s.litTerm != null ? s.litTerm : b.seedName) || '';
+    if (!term.trim()) return;
+    this.setHb(b.rheaId, { litLoading: true, litSearched: true });
+    try { this.setHb(b.rheaId, { lit: await api.literature(term.trim(), (s.litKeywords || '').trim(), !!s.litPatents), litLoading: false }); }
+    catch (e) { this.setHb(b.rheaId, { lit: { total: 0, results: [] }, litLoading: false }); }
+  }
+  _n(v, d) { return (typeof v === 'number') ? v.toFixed(d) : '—'; }
+
+  _m2Analog(a) {
+    const api = this.state.api;
+    const rk = (this.state.m2Rank || {})[a.smiles] || {};
+    const res = rk.result;
+    const mcs = a.mcs_smarts || '';
+    const analogImg = api ? api.depictMolecule(a.smiles, 240, 180, mcs) : null;
+    const target = a.native_smiles;
+    const targetImg = (api && target) ? api.depictMolecule(target, 240, 180, mcs) : null;
+    const open = this.state.discOpen || {};
+    return {
+      name: a.label || a.name || a.smiles, url: a.coconut_url || '#', smiles: a.smiles, sim: a.sim + '%',
+      deltaLabel: a.delta_label || '',
+      analogImg, hasAnalogImg: !!analogImg, noAnalogImg: !analogImg,
+      targetImg, hasTargetImg: !!targetImg, noTargetImg: !targetImg,
+      organisms: (a.organisms || []).join(', '), hasOrganisms: !!(a.organisms && a.organisms.length),
+      hasReactions: !!(a.reactions && a.reactions.length),
+      reactions: (a.reactions || []).map((r, i) => {
+        const rimg = api ? api.depictReaction(r.rhea_id) : null;
+        const enzymes = (r.enzymes || []).map((e) => ({ name: e.name || '?', accession: e.accession || '',
+          url: e.accession ? 'https://www.uniprot.org/uniprotkb/' + e.accession + '/entry' : '#', organism: e.organism || '' }));
+        const named = enzymes.map((e) => e.name).filter((n) => n && n !== '?');
+        const banner = named.length ? (named.slice(0, 2).join(', ') + (named.length > 2 ? ' +' + (named.length - 2) : '')) : (r.rhea_id || 'reaction');
+        const key = 'm2disc::' + a.smiles + '::' + (r.rhea_id || i);
+        return { rhea_id: r.rhea_id, equation: r.equation || '', hasEquation: !!r.equation,
+          url: r.rhea_id ? 'https://www.rhea-db.org/rhea/' + String(r.rhea_id).split(':').pop() : '#',
+          banner, enzymes, hasEnzymes: !!enzymes.length,
+          rxnImg: rimg, hasRxnImg: !!rimg,
+          detOpen: open[key] ? 'open' : '',
+          toggle: (e) => { e.preventDefault(); this.setState({ discOpen: { ...open, [key]: !open[key] } }); } };
+      }),
+      rankNone: !rk.loading && !res, rankLoading: !!rk.loading, doRank: () => this.rankAnalog(a),
+      hasRank: !!(res && res.ok), rankFailed: !!(res && !res.ok), rankMsg: res ? (res.message || 'ranking unavailable') : '',
+      rankModel: res ? res.model : '', rankReasoning: res ? (res.reasoning || '') : '',
+      rankRows: (res && res.rows ? res.rows : []).map((row) => ({
+        name: (row.protein_name || row.accession || '?') + (row.is_seed ? ' ★' : ''), accession: row.accession, organism: row.organism || '',
+        volume: (row.descriptors && row.descriptors.volume != null) ? row.descriptors.volume.toFixed(0) : '—',
+        score: row.score, rationale: row.rationale || '' })),
+    };
+  }
+
+  _branchVals(b) {
+    const s = this.hb(b.rheaId), bl = s.blast || {}, msa = s.msa || {}, vol = s.volumes || {}, sub = s.substrate || {}, interp = s.interp, lit = s.lit;
+    const coherent = !!bl.coherent;
+    const hits = (bl.hits || []).map((h) => ({ ...h,
+      url: 'https://www.uniprot.org/uniprotkb/' + h.accession + '/entry',
+      rev: h.reviewed ? '✓' : '', revColor: h.reviewed ? '#1a7f37' : 'var(--muted)',
+      identity: (typeof h.identity === 'number' ? h.identity.toFixed(1) : h.identity) }));
+    return {
+      rheaId: b.rheaId, seedName: b.seedName, ec: b.ec || '—', equation: b.equation,
+      rxnImg: b.noRxnImg ? null : this.rxnImg(b.rheaId), hasRxnImg: !b.noRxnImg && !!this.rxnImg(b.rheaId),
+      expanded: !!s.expanded, toggle: () => this.toggleBranch(b), chevron: s.expanded ? '▲' : '▾',
+      headCount: s.blastLoading ? '⏳ searching…' : (bl.err ? '⚠ failed' : (bl.hits ? `${bl.hits.length} homologue(s)` : 'expand to search')),
+      blastLoading: !!s.blastLoading, hasHits: hits.length > 0, hits, hitsErr: bl.err || '', retryBlast: () => this.loadBranchBlast(b),
+      hitsTitle: bl.hits ? `${bl.hits.length} Swiss-Prot BLAST hits` : '',
+      incoherentNote: (bl.hits && !coherent) ? `No coherent homologue family — best non-seed identity ${Math.round(bl.best_identity || 0)}%, need ≥${bl.min_members || 6} members ≥${bl.min_identity || 50}%.` : '',
+      // Alignment
+      msaNone: coherent && !s.msa && !s.msaLoading, msaLoading: !!s.msaLoading, buildMsa: () => this.loadMsa(b),
+      hasMsa: !!(s.msa && !msa.err), msaErr: msa.err || '', retryMsa: () => this.loadMsa(b),
+      hasConserved: !!(msa.conservation && (msa.conservation.labels || []).length),
+      cons: this._consTable(msa.conservation),
+      alignUrl: msa.alignment_url || '#', alignSource: msa.alignment_source || 'Clustal Omega',
+      hasAln: !!msa.raw, alnHref: msa.raw ? 'data:text/plain;charset=utf-8,' + encodeURIComponent(msa.raw) : '#',
+      // Pocket descriptors
+      volNone: !!(s.msa && !msa.err && msa.has_pocket && !s.volumes && !s.volumesLoading), volLoading: !!s.volumesLoading, measureVol: () => this.loadVolumes(b),
+      hasVol: !!(s.volumes && !vol.err && (vol.descriptors || []).length), volErr: vol.err || '', retryVol: () => this.loadVolumes(b),
+      descriptors: (vol.descriptors || []).map((x) => ({ organism: x.organism, seedTag: x.is_seed ? ' · seed' : '', accession: x.accession || '—',
+        volume: this._n(x.volume, 1), hydrophobicity: this._n(x.hydrophobicity, 1), polarity: this._n(x.polarity, 1), druggability: this._n(x.druggability, 2),
+        polarSasa: this._n(x.polar_sasa, 1), apolarSasa: this._n(x.apolar_sasa, 1), anchored: x.anchored, source: x.source || '—' })),
+      // Interpretation
+      interpNone: !!(s.volumes && !vol.err && (vol.descriptors || []).length && !s.interp && !s.interpLoading), interpLoading: !!s.interpLoading, genInterp: () => this.loadInterp(b),
+      hasInterp: !!(interp && interp.ok), interpModel: interp ? interp.model : '', interpMeans: interp ? interp.what_it_means : '', interpShows: interp ? interp.what_family_shows : '', interpWhere: interp ? interp.where_to_look : '',
+      interpFailed: !!(interp && !interp.ok), interpMsg: interp ? (interp.message || interp.err || 'interpretation unavailable') : '',
+      // Substrate scope
+      subNone: !!(bl.hits && !s.substrate && !s.substrateLoading), subLoading: !!s.substrateLoading, showSub: () => this.loadSubstrate(b), retrySub: () => this.loadSubstrate(b),
+      subErr: (s.substrate && sub.err && !(sub.rows || []).length) ? sub.err : '',
+      hasSub: !!(s.substrate && (sub.rows || []).length),
+      scope: (sub.rows || []).map((r) => ({ relLabel: r.relation === 'seed' ? '★ seed' : (r.relation === 'same' ? '= same' : '✦ differs'),
+        relColor: r.relation === 'seed' ? 'var(--muted)' : (r.relation === 'same' ? '#1a7f37' : '#9a6700'), organism: r.organism, reaction: r.reaction, ec: r.ec })),
+      // Literature — a real search form (term / keywords / patents), mirroring the Streamlit panel
+      litShow: coherent || !!b.alwaysLit, litTerm: (s.litTerm != null ? s.litTerm : b.seedName),
+      onLitTerm: (e) => this.setHb(b.rheaId, { litTerm: e.target.value }),
+      litKeywords: s.litKeywords || '', onLitKeywords: (e) => this.setHb(b.rheaId, { litKeywords: e.target.value }),
+      litPatents: !!s.litPatents, toggleLitPatents: () => this.setHb(b.rheaId, { litPatents: !s.litPatents }),
+      litPatentsBox: s.litPatents ? '#4f46e5' : '#fff', litPatentsMark: s.litPatents ? '✓' : '',
+      searchLit: () => this.loadLit(b), onLitKey: (e) => { if (e.key === 'Enter') this.loadLit(b); },
+      litLoading: !!s.litLoading, litSearched: !!s.litSearched,
+      hasLit: !!s.lit, litTotal: lit ? lit.total : 0, litShown: lit ? ((lit.results || []).length) : 0,
+      litManyHint: !!(lit && (lit.total || 0) > 40),
+      litEmpty: !!(s.lit && !((lit || {}).results || []).length),
+      literature: lit ? (lit.results || []).map((p) => ({ title: p.title, url: p.url || '#', authors: p.authors, journal: p.journal, year: p.year,
+        oaBadge: p.open_access ? '🟢 OA' : '', abstract: p.abstract || '', hasAbstract: !!p.abstract })) : [],
+    };
+  }
+
+  _consTable(c) {
+    c = c || {}; const labels = c.labels || [], counts = c.counts || [];
+    return {
+      labels, n_members: c.n_members || 0,
+      summary: labels.map((l, i) => `${counts[i] || 0} / ${c.n_members || 0}`),
+      rows: (c.rows || []).map((r) => ({ organism: r.organism, accession: r.accession,
+        cells: (r.cells || []).map((cell) => ({ left: cell.left, center: cell.center, right: cell.right,
+          color: cell.conserved ? '#1a7f37' : '#cf222e' })) })),
+    };
+  }
+
+  async loadDiscovery() {
+    const api = this.state.api || (await import('./webapp/frontend/src/api.js'));
+    const name = (this.state.discName || '').trim(); if (!name) return;
+    this.setState({ discLoading: true, disc: null });
+    try {
+      const { job_id } = await api.startDiscovery(name, this.state.backend);
+      const result = await api.pollUntilDone(job_id);
+      this.setState({ disc: result, discLoading: false, discReason: {} });
+    } catch (e) { this.setState({ discLoading: false, error: e.message }); }
+  }
+
+  // On-demand per-reaction reasoning (precursor grounding / model opinion). Keyed by analog+rhea+kind
+  // so each reaction remembers its own results across re-renders.
+  _drKey(analog, rhea, kind) { return `${analog}::${rhea}::${kind}`; }
+  async loadDiscReason(analog, rhea, sub, kind) {
+    const api = this.state.api; if (!api) return;
+    const target = this.state.disc && this.state.disc.target_smiles;
+    const key = this._drKey(analog, rhea, kind);
+    this.setState({ discReason: { ...(this.state.discReason || {}), [key]: { loading: true } } });
+    try {
+      const { job_id } = await api.startDiscoveryReason({ kind, substrate_smiles: sub, analog_smiles: analog, target_smiles: target, backend: this.state.backend });
+      const result = await api.pollUntilDone(job_id);
+      this.setState({ discReason: { ...(this.state.discReason || {}), [key]: { result } } });
+    } catch (e) {
+      this.setState({ discReason: { ...(this.state.discReason || {}), [key]: { result: { ok: false, message: e.message } } } });
+    }
+  }
+
+  // Build one section-1 analog card: side-by-side analog/target images (Δ-highlighted) + the
+  // product-side and substrate-side reaction views.
+  _discCard(c, target, api) {
+    const mcs = c.mcs_smarts || '';
+    const aImg = api ? api.depictMolecule(c.analog_smiles, 240, 180, mcs) : null;
+    const tImg = (api && target) ? api.depictMolecule(target, 240, 180, mcs) : null;
+    const prs = c.product_reactions || [];
+    const srs = c.substrate_reactions || [];
+    return {
+      analog_label: c.analog_label || c.analog_name, analog_url: c.analog_url || '#',
+      sim: Math.round((c.core_fraction || 0) * 100) + '%', delta_label: c.delta_label || '',
+      oligomer: !!c.oligomer,
+      analogImg: aImg, hasAnalogImg: !!aImg, noImg: !aImg, targetImg: tImg,
+      hasProd: !!prs.length, hasSub: !!srs.length,
+      productReactions: prs.map((r) => this._discReactionView(c, r, 'product', api)),
+      substrateReactions: srs.map((r) => this._discReactionView(c, r, 'substrate', api)),
+    };
+  }
+
+  _discReactionView(c, r, side, api) {
+    const analog = c.analog_smiles;
+    const enzList = (r.enzymes || []).map((e) => ({ url: e.url || '#', label: e.name ? `${e.name} (${e.accession})` : e.accession }));
+    // Expander open-state is tracked in state so a setState re-render (e.g. a reasoning result
+    // landing) doesn't collapse the reaction the user is reading.
+    const openKey = `${analog}::${r.rhea_id}::${side}`;
+    const open = this.state.discOpen || {};
+    const base = {
+      rhea_id: r.rhea_id, ecText: r.ec || '—', ec_from_enzyme: !!r.ec_from_enzyme,
+      hasEquation: !!r.equation, equation: r.equation,
+      hasEnzymes: !!enzList.length, enzymes: enzList,
+      detOpen: open[openKey] ? 'open' : '',
+      // preventDefault so the native <details> toggle doesn't fight the state-driven `open` attr —
+      // open-state lives in state, surviving setState re-renders (reasoning results, spinners).
+      toggle: (e) => { e.preventDefault(); this.setState({ discOpen: { ...open, [openKey]: !open[openKey] } }); },
+    };
+    if (side === 'substrate') {
+      const img = (api && r.product_smiles) ? api.depictReactionCore(analog, r.product_smiles) : null;
+      return { ...base, hasReactionImg: !!img, reactionImg: img };
+    }
+    // product side
+    const img = (api && r.substrate_smiles) ? api.depictReactionCore(r.substrate_smiles, analog) : null;
+    const dr = this.state.discReason || {};
+    const view = (kind, sub) => {
+      const st = dr[this._drKey(analog, r.rhea_id, kind)];
+      const res = st && st.result;
+      const v = { showBtn: !st, loading: !!(st && st.loading), hasResult: !!res,
+        run: () => this.loadDiscReason(analog, r.rhea_id, r.substrate_smiles, kind) };
+      if (!res) return v;
+      v.ok = !!res.ok; v.err = !res.ok; v.message = res.message || 'unavailable';
+      if (res.ok && kind === 'opinion') {
+        const vmap = { compatible: '#1a7f37', incompatible: '#b35900', uncertain: '#57606a' };
+        v.verdict = res.compatible || 'uncertain'; v.color = vmap[v.verdict] || '#57606a';
+        v.source = (res.backend === 'anthropic' || res.model) ? 'cloud' : 'local';
+        v.confidence = res.confidence || '—';
+        v.hasRationale = !!res.rationale; v.rationale = res.rationale;
+      } else if (res.ok && kind === 'precursor') {
+        const ex = res.existence || {};
+        v.hasImg = !!(api && res.s_prime); v.img = v.hasImg ? api.depictMolecule(res.s_prime, 240, 180) : null;
+        if (ex.natural) { v.bioColor = '#1a7f37'; v.bioLabel = `Biosynthesizable — documented natural product ${ex.coconut_id || ''}${ex.name ? ' · ' + ex.name : ''}`; }
+        else { v.bioColor = '#b35900'; v.bioLabel = 'Not documented in COCONUT — this route would need to retro the precursor itself.'; }
+        v.warn = res.consistent === false; v.hasRationale = !!res.rationale; v.rationale = res.rationale;
+        v.hasModel = !!res.model; v.model = res.model;
+      }
+      return v;
+    };
+    return { ...base, badgeBg: this._badgeBg(r.det_color), det_color: r.det_color, det_label: r.det_label,
+      hasReactionImg: !!img, reactionImg: img, hasNote: !!r.note, note: r.note,
+      isTarget: !!r.substrate_is_target, canReason: !!r.can_reason, noReason: !r.can_reason && !r.substrate_is_target,
+      pc: view('precursor'), op: view('opinion') };
+  }
+
+  // light tint of a badge's foreground colour for the pill background
+  _badgeBg(color) {
+    const map = { '#1a7f37': '#e7f4ec', '#b35900': '#fdece0', '#57606a': '#eef0f3', '#1f77b4': '#e7f0fb', '#9a6700': '#fbf1dc' };
+    return map[color] || '#eef0f3';
+  }
+
+  async loadPocket() {
+    const api = this.state.api; const d = this.state.dossier;
+    if (!api || !d) return;
+    this.setState({ pocketLoading: true });
+    try {
+      const { job_id } = await api.startPocket(this.state.name.trim());
+      const result = await api.pollUntilDone(job_id);
+      this.setState({ pocket: result, pocketLoading: false });
+    } catch (e) { this.setState({ pocketLoading: false, error: e.message }); }
+  }
+
+  // ---- Pocket page: related-homologue pockets (mirrors Mode-2 enzyme_pocket) ----
+  _pocketHom(seed) { return (this.state.pocketHom || {})[seed] || {}; }
+  _setPocketHom(seed, patch) {
+    const ph = this.state.pocketHom || {};
+    this.setState({ pocketHom: { ...ph, [seed]: { ...(ph[seed] || {}), ...patch } } });
+  }
+  async loadPocketBlast(seed) {
+    const api = this.state.api; if (!api || !seed) return;
+    this._setPocketHom(seed, { loading: true, err: '' });
+    try {
+      const { job_id } = await api.startBlast({ seed_accession: seed });
+      const res = await api.pollUntilDone(job_id);
+      // top-5 non-seed hits by identity — same selection as the Mode-2 pocket viewer
+      const hits = (res.hits || []).filter((h) => h.accession !== seed)
+        .sort((a, b) => (b.identity || 0) - (a.identity || 0)).slice(0, 5);
+      this._setPocketHom(seed, { loading: false, hits });
+    } catch (e) { this._setPocketHom(seed, { loading: false, err: e.message }); }
+  }
+  async loadPocketHom(seed, acc, name) {
+    const api = this.state.api; if (!api) return;
+    const cur = this._pocketHom(seed);
+    this._setPocketHom(seed, { pockets: { ...(cur.pockets || {}), [acc]: { loading: true } } });
+    try {
+      const { job_id } = await api.startPocketHomolog({ accession: acc, protein_name: name });
+      const result = await api.pollUntilDone(job_id);
+      const c = this._pocketHom(seed);
+      this._setPocketHom(seed, { pockets: { ...(c.pockets || {}), [acc]: { result } } });
+    } catch (e) {
+      const c = this._pocketHom(seed);
+      this._setPocketHom(seed, { pockets: { ...(c.pockets || {}), [acc]: { err: e.message } } });
+    }
+  }
+
+  // Shared display builder for one resolved pocket_view (Mode-1 EC group OR a homologue): residues,
+  // 3D viewer, measured geometry, and the structure provenance line (clickable UniProt accession).
+  _pocketDisplay(pv) {
+    const p = pv.pocket || {};
+    const acc = pv.template_accession || pv.accession;
+    const tmap = { grounded: { text: 'grounded', color: '#1a7f37', bg: '#e7f4ec', dot: '#1a7f37' },
+      inferred: { text: 'by homology', color: '#9a6700', bg: '#fbf1dc', dot: '#bf8700' } };
+    return {
+      ec: pv.ec, protein_name: pv.protein_name, accession: acc,
+      accUrl: pv.accession_url || (acc ? `https://www.uniprot.org/uniprotkb/${acc}/entry` : '#'),
+      afUrl: pv.structure_url || '', hasAf: !!pv.structure_url, noAf: !pv.structure_url, afRecord: pv.structure_record || acc,
+      viewerDoc: this.viewerDoc(acc, p.residues || []),
+      residues: (p.residues || []).map((r) => {
+        const tp = tmap[r.tier] || tmap.grounded;
+        return { name: (r.amino_acid || '') + r.position, role: r.role,
+          plddt: r.plddt != null ? r.plddt.toFixed(1) : '—',
+          plddtColor: (r.plddt != null && r.plddt < 70) ? '#b35900' : 'var(--ink)',
+          tierText: tp.text, tierDot: tp.dot, tierStyle: this.pillStyle(tp, false) };
+      }),
+      volume: p.volume != null ? p.volume.toFixed(1) : '—',
+      hydrophobicity: p.hydrophobicity != null ? p.hydrophobicity.toFixed(1) : '—',
+      druggability: p.druggability != null ? p.druggability.toFixed(2) : '—',
+      note: p.note || '',
+    };
+  }
+
+  async enzymeSearch() {
+    const api = this.state.api || (await import('./webapp/frontend/src/api.js'));
+    const q = (this.state.enzQuery || '').trim(); if (!q) return;
+    this.setState({ enzCands: null, enzDossier: null, enzLit: null });
+    try {
+      const res = await api.enzymeSearch(q);
+      this.setState({ enzCands: res.candidates || [] });
+    } catch (e) { this.setState({ error: e.message }); }
+  }
+
+  async pickEnzyme(acc) {
+    const api = this.state.api;
+    // reset all Mode-2 state for the newly-picked enzyme
+    this.setState({ enzDossier: null, m2Pocket: null, m2PocketLoading: false, m2pk: null, m2pkLoading: false,
+      m2Disc: null, m2DiscLoading: false, m2Fam: null, m2FamLoading: false, m2Rank: {} });
+    try {
+      const d = await api.enzymeDossier(acc);
+      this.setState({ enzDossier: d, enzCands: null });
+      // Auto-run the family analysis (BLAST) on the enzyme — like Streamlit's render_seed_family.
+      const b = this._enzBranch(d);
+      this.setHb(b.rheaId, { expanded: true });
+      this.loadBranchBlast(b);
+    } catch (e) { this.setState({ error: e.message }); }
+  }
+
+  // The enzyme itself as a single family-analysis branch (reuses the Mode-1 Homologues machinery).
+  _enzBranch(d) {
+    return { rheaId: 'enzyme:' + d.accession, seedAcc: d.accession, seedName: d.protein_name || d.accession,
+      ec: d.ec || null, equation: null, alwaysLit: true, noRxnImg: true };
+  }
+  enzFamilyBranches() { const d = this.state.enzDossier; return d ? [this._enzBranch(d)] : []; }
+
+  // ---------- Mode 2: 3D binding pocket + candidate substrates (per selected enzyme) ----------
+  _enzAcc() { const d = this.state.enzDossier; return d ? d.accession : null; }
+  // Mode-2 Pocket page: resolve the enzyme's own pocket (with geometry) as ONE pocketGroup, reusing
+  // the Mode-1 pocket-homologue machinery (loadPocketBlast / loadPocketHom, keyed by accession).
+  async loadM2Pocket() {
+    const api = this.state.api, acc = this._enzAcc(); if (!api || !acc) return;
+    this.setState({ m2pkLoading: true, m2pk: null });
+    try {
+      const { job_id } = await api.startPocketHomolog({ accession: acc, protein_name: (this.state.enzDossier || {}).protein_name });
+      const result = await api.pollUntilDone(job_id);
+      this.setState({ m2pk: result, m2pkLoading: false });
+    } catch (e) { this.setState({ m2pkLoading: false, m2pk: { err: e.message } }); }
+  }
+  async loadEnzymePocket() {
+    const api = this.state.api, acc = this._enzAcc(); if (!api || !acc) return;
+    this.setState({ m2PocketLoading: true });
+    try { const { job_id } = await api.startEnzymePocket({ accession: acc });
+      this.setState({ m2Pocket: await api.pollUntilDone(job_id), m2PocketLoading: false });
+    } catch (e) { this.setState({ m2PocketLoading: false, m2Pocket: { err: e.message } }); }
+  }
+  async loadMode2Disc() {
+    const api = this.state.api, acc = this._enzAcc(); if (!api || !acc) return;
+    this.setState({ m2DiscLoading: true });
+    try { const { job_id } = await api.startMode2Discovery({ accession: acc });
+      this.setState({ m2Disc: await api.pollUntilDone(job_id), m2DiscLoading: false });
+    } catch (e) { this.setState({ m2DiscLoading: false, m2Disc: { err: e.message } }); }
+  }
+  async _ensureFam() {
+    if (this.state.m2Fam) return this.state.m2Fam;
+    const api = this.state.api, acc = this._enzAcc();
+    this.setState({ m2FamLoading: true });
+    const { job_id } = await api.startFamilyPockets({ accession: acc });
+    const res = await api.pollUntilDone(job_id);
+    this.setState({ m2Fam: res, m2FamLoading: false });
+    return res;
+  }
+  async rankAnalog(analog) {
+    const api = this.state.api; const key = analog.smiles;
+    this.setState({ m2Rank: { ...this.state.m2Rank, [key]: { loading: true } } });
+    try {
+      const fam = await this._ensureFam();
+      const rows = (fam && fam.members) || [];
+      const { job_id } = await api.startPocketRank({ analog_smiles: analog.smiles, native_smiles: analog.native_smiles, member_rows: rows, backend: this.state.backend });
+      const res = await api.pollUntilDone(job_id);
+      this.setState({ m2Rank: { ...this.state.m2Rank, [key]: { loading: false, result: res } } });
+    } catch (e) { this.setState({ m2Rank: { ...this.state.m2Rank, [key]: { loading: false, result: { ok: false, message: e.message } } } }); }
+  }
+
+  // Build the self-contained 3Dmol viewer document for one pocket (mirrors pocket3d.py).
+  viewerDoc(accession, residues) {
+    const roleColor = { binding: '#1a7f37', catalytic: '#4f46e5', site: '#bf8700' };
+    const cfg = JSON.stringify({ acc: accession, colors: roleColor,
+      residues: (residues || []).map((r) => ({ pos: r.position, role: r.role })) });
+    const S = '<' + 'script';
+    const SC = '</' + 'script>';
+    const lib = S + ' src="https://3Dmol.org/build/3Dmol-min.js">' + SC;
+    const js = "(function(){var CFG=" + cfg + ";var el=document.getElementById('v');function fail(m){el.innerHTML='<div class=\"f\">3D structure unavailable \u2014 '+m+'</div>';}if(typeof $3Dmol==='undefined'){fail('viewer did not load');return;}var viewer=$3Dmol.createViewer(el,{backgroundColor:'white'});function draw(pdb){viewer.addModel(pdb,'pdb');viewer.setStyle({},{cartoon:{color:'#cbd0da'}});var sel=[];CFG.residues.forEach(function(r){var c=CFG.colors[r.role]||'#4f46e5';viewer.setStyle({resi:r.pos},{cartoon:{color:c},stick:{color:c,radius:0.22}});sel.push(r.pos);});if(sel.length){viewer.addResLabels({resi:sel},{fontSize:10,fontColor:'#1b1e26',backgroundColor:'white',backgroundOpacity:0.65,showBackground:true});viewer.zoomTo({resi:sel});}else{viewer.zoomTo();}viewer.render();}fetch('https://alphafold.ebi.ac.uk/api/prediction/'+CFG.acc).then(function(r){if(!r.ok)throw new Error('API '+r.status);return r.json();}).then(function(a){if(!a||!a.length||!a[0].pdbUrl)throw new Error('no model');return fetch(a[0].pdbUrl).then(function(r){return r.text();});}).then(draw).catch(function(e){fail(String(e.message||e));});})();";
+    return '<!DOCTYPE html><html><head><meta charset="utf-8"><style>html,body{margin:0;height:100%;font-family:system-ui,sans-serif}#v{width:100%;height:100%;position:relative}.f{display:flex;height:100%;align-items:center;justify-content:center;color:#69707f;font-size:13px;text-align:center;padding:16px}</style></head><body><div id="v"></div>' + lib + S + '>' + js + SC + '</body></html>';
+  }
+
+  // ---------- style helpers ----------
+  groundingBadge(g) {
+    const rhea = { text: 'Rhea reaction', color: '#1a7f37', bg: '#e7f4ec', dot: '#1a7f37' };
+    const viaEc = { text: 'via EC', color: '#9a6700', bg: '#fbf1dc', dot: '#bf8700' };
+    const map = {
+      // core candidate-provenance vocabulary (live) …
+      'rhea-reaction': rhea, ec: viaEc, homology: { text: 'via homology', color: '#9a6700', bg: '#fbf1dc', dot: '#bf8700' },
+      // … and the claim-grounding vocabulary (mock / claims)
+      grounded: rhea, inferred: viaEc,
+      unknown:  { text: 'unknown', color: '#57606a', bg: '#eef0f3', dot: '#57606a' },
+    };
+    return map[g] || map.unknown;
+  }
+  tierBadge(t) {
+    const map = {
+      'on-pathway': { text: 'on-pathway biosynthesis', color: '#1a7f37', bg: '#e7f4ec', dot: '#1a7f37' },
+      'peripheral': { text: 'peripheral modification', color: '#9a6700', bg: '#fbf1dc', dot: '#9a6700' },
+      'incidental': { text: 'incidental', color: '#57606a', bg: '#eef0f3', dot: '#57606a' },
+      'unclear':    { text: 'unclear', color: '#57606a', bg: '#eef0f3', dot: '#57606a' },
+    };
+    return map[t] || map.unclear;
+  }
+  pillStyle(b, big) {
+    return { display: 'inline-flex', alignItems: 'center', gap: big ? '6px' : '5px',
+      padding: big ? '3px 11px' : '2px 9px', borderRadius: '999px',
+      fontSize: big ? '12px' : '11.5px', fontWeight: 600, background: b.bg, color: b.color };
+  }
+  reviewedChip(reviewed) {
+    return reviewed
+      ? { text: 'reviewed', style: { padding: '2px 9px', border: '1px solid #cfe8d9', borderRadius: '999px', fontSize: '11.5px', fontWeight: 600, color: '#1a7f37', background: '#fff' } }
+      : { text: 'TrEMBL', style: { padding: '2px 9px', border: '1px solid var(--border)', borderRadius: '999px', fontSize: '11.5px', fontWeight: 600, color: 'var(--muted)', background: '#fff' } };
+  }
+  provUrl(claim) { return (claim && claim.provenance && claim.provenance.url) || '#'; }
+  claimVal(claim) { return claim ? claim.value : '—'; }
+
+  mapMember(c) {
+    const b = this.groundingBadge(c.grounding);
+    const rev = this.reviewedChip(c.reviewed);
+    return {
+      name: c.protein_name || '(unnamed)', organism: c.organism || '?',
+      badgeText: b.text, badgeDot: b.dot, badgeStyle: this.pillStyle(b, false),
+      reviewedText: rev.text, reviewedStyle: rev.style,
+      accValue: this.claimVal(c.accession), accUrl: this.provUrl(c.accession),
+      ecValue: this.claimVal(c.ec), ecUrl: this.provUrl(c.ec),
+    };
+  }
+
+  rxnImg(rheaId) { const api = this.state.api; return api ? api.depictReaction(rheaId) : null; }
+
+  buildGroups(dossier, rank) {
+    if (rank && !rank.ranking_error && (rank.reactions || []).length) {
+      return rank.reactions.map((r) => {
+        const t = this.tierBadge(r.relevance.tier);
+        const head = r.members[0] || {};
+        const img = this.rxnImg(head.rhea_id);
+        return {
+          eqn: head.reaction_equation || head.rhea_id || '(reaction)',
+          rheaId: head.rhea_id, rheaUrl: head.rhea_url || '#', rxnImg: img, hasRxnImg: !!img,
+          hasRel: true, tierText: t.text, tierDot: t.dot, tierStyle: this.pillStyle(t, true),
+          role: r.relevance.role || '', rationale: r.relevance.rationale || '',
+          model: 'inferred by ' + ((r.relevance.reasoning && r.relevance.reasoning.model) || 'model'),
+          members: r.members.map((c) => this.mapMember(c)),
+        };
+      });
+    }
+    // group candidates by rhea_id
+    const order = [], byId = {};
+    (dossier.candidates || []).forEach((c) => {
+      if (!byId[c.rhea_id]) { byId[c.rhea_id] = []; order.push(c.rhea_id); }
+      byId[c.rhea_id].push(c);
+    });
+    return order.map((id) => {
+      const first = byId[id][0];
+      const img = this.rxnImg(id);
+      return {
+        eqn: first.reaction_equation || id, rheaId: id, rheaUrl: first.rhea_url || '#',
+        rxnImg: img, hasRxnImg: !!img,
+        hasRel: false, tierText: '', tierDot: '', tierStyle: {}, role: '', rationale: '', model: '',
+        members: byId[id].map((c) => this.mapMember(c)),
+      };
+    });
+  }
+
+  renderVals() {
+    const page = this.state.page;
+    const api = this.state.api;
+    const base = { padding: '0 11px', height: '32px', display: 'inline-flex', alignItems: 'center', fontSize: '13px', cursor: 'pointer', textDecoration: 'none', borderRadius: '7px', whiteSpace: 'nowrap' };
+    const nav = {};
+    ['start', 'mode1', 'homologues', 'discovery', 'pocket', 'enzyme', 'm2disc', 'm2pocket'].forEach((p) => {
+      nav[p] = {
+        click: () => { this.setState({ page: p }); window.scrollTo(0, 0); this.onEnter(p); },
+        style: p === page
+          ? { ...base, fontWeight: 600, color: 'var(--accent)', background: '#eef2fb' }
+          : { ...base, color: 'var(--muted)' },
+      };
+    });
+
+    const live = this.state.api ? this.state.api.isLive() : false;
+    const liveBadge = {
+      text: live ? 'Live · grounded' : 'Sample data',
+      dot: live ? '#1a7f37' : '#bf8700',
+      style: { display: 'inline-flex', alignItems: 'center', gap: '7px', padding: '5px 11px',
+        border: '1px solid var(--border)', borderRadius: '999px', fontSize: '11.5px',
+        color: 'var(--muted)', background: '#fff', whiteSpace: 'nowrap' },
+    };
+
+    const d = this.state.dossier;
+    const nat = d && d.natural_signal;
+    const natStyle = nat ? this.pillStyle({ bg: '#e7f4ec', color: nat.color || '#1a7f37' }, true) : {};
+    const groups = d && d.grounded ? this.buildGroups(d, this.state.rank) : [];
+    const enzymeless = (d && d.enzymeless_reactions) || [];
+
+    const seg = (active) => active
+      ? { padding: '7px 15px', borderRadius: '7px', fontSize: '13.5px', fontWeight: 600, background: '#fff', color: 'var(--ink)', boxShadow: '0 1px 2px rgba(16,24,40,.08)', cursor: 'pointer' }
+      : { padding: '7px 15px', borderRadius: '7px', fontSize: '13.5px', color: 'var(--muted)', cursor: 'pointer' };
+
+    const g = this.state.guide || {};
+    const start = {
+      tagline: g.tagline || '',
+      oneRule: g.one_rule || '',
+      sources: (g.sources || []).map((s) => ({ name: s.name, url: s.url || '#', provides: s.provides })),
+      badges: (g.badges || []).map((b) => ({
+        label: b.label, meaning: b.meaning, dot: b.color,
+        style: { display: 'inline-flex', alignItems: 'center', gap: '6px', padding: '1px 8px', borderRadius: '999px', fontWeight: 700, color: b.color, background: b.color + '1a' },
+      })),
+    };
+
+    // ---------- Homologues ----------
+    const homolo = {
+      needsRun: !(d && d.grounded),
+      ready: !!(d && d.grounded),
+      branches: this.homoloBranchList().map((b) => this._branchVals(b)),
+    };
+
+    // ---------- Discovery ----------
+    const dc = this.state.disc;
+    const target = dc ? dc.target_smiles : null;
+    const disc = {
+      name: this.state.discName,
+      onName: (e) => this.setState({ discName: e.target.value }),
+      onKey: (e) => { if (e.key === 'Enter') this.loadDiscovery(); },
+      run: () => this.loadDiscovery(),
+      loading: this.state.discLoading,
+      hasData: !!dc && !dc.refused,
+      message: dc ? dc.message : '',
+      hasTargetImg: !!(api && target),
+      noTargetImg: !(api && target),
+      section1: dc ? (dc.section1 || []).map((c) => this._discCard(c, target, api)) : [],
+      hasSection2: !!(dc && (dc.section2 || []).length),
+      section2: dc ? (dc.section2 || []).map((t) => { const img = api ? api.depictMolecule(t.analog_smiles, 200, 96) : null;
+        return { analog_name: t.analog_label || t.analog_name, url: t.analog_url || '#', analogImg: img, hasAnalogImg: !!img, noAnalogImg: !img, sim: Math.round((t.core_fraction || 0) * 100) + '%' }; }) : [],
+    };
+
+    // ---------- Pocket ----------
+    const pk = this.state.pocket;
+    const pocket = {
+      needsRun: !(d && d.grounded),
+      ready: !!(d && d.grounded),
+      loading: this.state.pocketLoading,
+      groups: pk ? pk.map((grp) => {
+        const seed = grp.accession || grp.template_accession;
+        const hs = this._pocketHom(seed);
+        const pockets = hs.pockets || {};
+        return { ...this._pocketDisplay(grp),
+          // related-homologue (BLAST) sub-section — build the same pocket for a close homologue
+          homSeed: seed,
+          homIdle: !hs.hits && !hs.loading && !hs.err,
+          homLoading: !!hs.loading, homErr: hs.err || '',
+          findHom: () => this.loadPocketBlast(seed),
+          hasHits: !!(hs.hits && hs.hits.length),
+          noHits: !!(hs.hits && !hs.hits.length),
+          homologues: (hs.hits || []).map((h) => {
+            const ps = pockets[h.accession] || {};
+            return { accession: h.accession, protein_name: h.protein_name || h.accession,
+              organism: h.organism || '?', identity: h.identity != null ? Math.round(h.identity) + '%' : '—',
+              buildIdle: !ps.result && !ps.loading && !ps.err,
+              building: !!ps.loading, buildErr: ps.err || '',
+              build: () => this.loadPocketHom(seed, h.accession, h.protein_name),
+              hasPocket: !!ps.result,
+              p: ps.result ? this._pocketDisplay(ps.result) : null };
+          }) };
+      }) : [],
+    };
+
+    // ---------- Enzyme scope (Mode 2) ----------
+    const ec2 = this.state.enzCands;
+    const ed = this.state.enzDossier;
+    const enz = {
+      query: this.state.enzQuery,
+      onQuery: (e) => this.setState({ enzQuery: e.target.value }),
+      onKey: (e) => { if (e.key === 'Enter') this.enzymeSearch(); },
+      search: () => this.enzymeSearch(),
+      hasCandidates: !!(ec2 && ec2.length),
+      candCount: ec2 ? ec2.length : 0,
+      candidates: ec2 ? ec2.map((c) => ({ protein_name: c.protein_name, organism: c.organism || '?',
+        accession: this.claimVal(c.accession), ec: c.ec ? this.claimVal(c.ec) : '?',
+        pick: () => this.pickEnzyme(this.claimVal(c.accession)) })) : [],
+      hasDossier: !!ed,
+      d_name: ed ? ed.protein_name : '', d_accession: ed ? ed.accession : '',
+      d_url: ed ? 'https://www.uniprot.org/uniprotkb/' + ed.accession + '/entry' : '#',
+      d_organism: ed ? ed.organism : '', d_ec: ed ? (ed.ec || '?') : '',
+      d_len: ed ? (ed.sequence_length || '?') : '', d_reviewed: ed ? (ed.reviewed ? 'reviewed' : 'unreviewed') : '',
+      reactions: ed ? (ed.reactions || []).map((r) => ({ equation: r.equation, rhea_id: r.rhea_id, hasRhea: !!r.rhea_id,
+        url: r.rhea_id ? 'https://www.rhea-db.org/rhea/' + String(r.rhea_id).split(':').pop() : '#' })) : [],
+      // Drawn enzyme reaction (grounded Rhea participants; EC-representative labelled as such).
+      hasRxnDraw: !!(api && ed && ed.reaction_drawing),
+      rxnDrawUrl: (api && ed && ed.reaction_drawing) ? api.depictEnzymeReaction(ed.accession) : null,
+      rxnDrawCaption: (ed && ed.reaction_drawing) ? (ed.reaction_drawing.representative
+        ? ('Representative concrete reaction for EC ' + (ed.reaction_drawing.ec || '?') + ' — the annotation above is the generic class; one grounded instance of it (cofactors omitted).')
+        : ('Reaction ' + (ed.reaction_drawing.rhea_id || '') + ' (cofactors omitted).')) : '',
+    };
+    const enzFamily = { branches: this.enzFamilyBranches().map((b) => this._branchVals(b)) };
+
+    // ---------- Mode 2 Discovery: candidate substrates (per selected enzyme) ----------
+    const md = this.state.m2Disc;
+    const m2 = {
+      enabled: !!ed, noEnzyme: !ed,
+      enzName: ed ? ed.protein_name : '', enzAcc: ed ? ed.accession : '',
+      discLoading: this.state.m2DiscLoading, loadDisc: () => this.loadMode2Disc(),
+      hasDisc: !!(md && !md.err && ((md.section1 || []).length || (md.section2 || []).length)),
+      discErr: (md && md.err) ? md.err : '', discSource: md ? (md.source || '') : '',
+      hasSection1: !!(md && (md.section1 || []).length), hasSection2: !!(md && (md.section2 || []).length),
+      section1: md ? (md.section1 || []).map((a) => this._m2Analog(a)) : [],
+      section2: md ? (md.section2 || []).map((a) => this._m2Analog(a)) : [],
+    };
+
+    // ---------- Mode 2 Pocket: enzyme pocket + 5 closest homologues (reuses pocketGroup) ----------
+    const m2pkRes = this.state.m2pk;
+    const m2pkOk = !!(m2pkRes && !m2pkRes.err);
+    const m2pocket = {
+      noEnzyme: !ed,
+      loading: !!this.state.m2pkLoading,
+      err: (m2pkRes && m2pkRes.err) ? m2pkRes.err : '',
+      hasGroup: m2pkOk,
+      groups: m2pkOk ? [(() => {
+        const seed = m2pkRes.accession || m2pkRes.template_accession;
+        const hs = this._pocketHom(seed); const pockets = hs.pockets || {};
+        return { ...this._pocketDisplay(m2pkRes),
+          homSeed: seed, homIdle: !hs.hits && !hs.loading && !hs.err,
+          homLoading: !!hs.loading, homErr: hs.err || '', findHom: () => this.loadPocketBlast(seed),
+          hasHits: !!(hs.hits && hs.hits.length), noHits: !!(hs.hits && !hs.hits.length),
+          homologues: (hs.hits || []).map((h) => { const ps = pockets[h.accession] || {};
+            return { accession: h.accession, protein_name: h.protein_name || h.accession,
+              organism: h.organism || '?', identity: h.identity != null ? Math.round(h.identity) + '%' : '—',
+              buildIdle: !ps.result && !ps.loading && !ps.err, building: !!ps.loading, buildErr: ps.err || '',
+              build: () => this.loadPocketHom(seed, h.accession, h.protein_name),
+              hasPocket: !!ps.result, p: ps.result ? this._pocketDisplay(ps.result) : null }; }) };
+      })()] : [],
+    };
+
+    return {
+      nav, liveBadge,
+      isStart: page === 'start', isMode1: page === 'mode1',
+      isHomologues: page === 'homologues', isDiscovery: page === 'discovery',
+      isPocket: page === 'pocket', isEnzyme: page === 'enzyme',
+      isM2disc: page === 'm2disc', isM2pocket: page === 'm2pocket',
+      homolo, disc, pocket, enz, enzFamily, m2, m2pocket,
+      start,
+      m1: {
+        name: this.state.name,
+        onName: (e) => this.setState({ name: e.target.value }),
+        onKey: (e) => { if (e.key === 'Enter') this.run(); },
+        run: () => this.run(),
+        setLocal: () => this.setState({ backend: 'local' }),
+        setCloud: () => this.setState({ backend: 'cloud' }),
+        localStyle: seg(this.state.backend === 'local'),
+        cloudStyle: seg(this.state.backend === 'cloud'),
+        toggleAuto: () => this.setState({ autoRank: !this.state.autoRank }),
+        toggleTrack: { width: '38px', height: '22px', borderRadius: '999px', background: this.state.autoRank ? 'var(--accent)' : '#cbd0da', position: 'relative', flex: 'none', transition: 'background .15s' },
+        toggleKnob: { position: 'absolute', top: '2px', left: this.state.autoRank ? '18px' : '2px', width: '18px', height: '18px', borderRadius: '50%', background: '#fff', boxShadow: '0 1px 2px rgba(0,0,0,.2)', transition: 'left .15s' },
+        loading: this.state.loading, loadingText: this.state.loadingText,
+        error: this.state.error,
+        showResults: !this.state.loading && !this.state.error && !!d,
+        grounded: !!(d && d.grounded), refused: !!(d && !d.grounded),
+        message: d ? d.message : '',
+        target: d ? d.target : '',
+        molImg: (d && d.smiles && api) ? api.depictMolecule(d.smiles.value, 232, 186) : null,
+        hasMolImg: !!(d && d.smiles && api && api.depictMolecule(d.smiles.value)),
+        noMolImg: !(d && d.smiles && api && api.depictMolecule(d.smiles.value)),
+        smilesValue: d && d.smiles ? d.smiles.value : '',
+        smilesUrl: d && d.smiles ? this.provUrl(d.smiles) : '#',
+        smilesSource: d && d.smiles && d.smiles.provenance ? (d.smiles.provenance.source + ' ' + (d.smiles.provenance.record_id || '')) : 'source',
+        hasNat: !!nat, natLabel: nat ? nat.label : '', natDot: nat ? nat.color : '#1a7f37', natStyle,
+        npNote: d ? d.np_note : '',
+        rankNote: this.state.ranking ? 'Ranking by relevance…' : (this.state.rank && !this.state.rank.ranking_error ? 'Ranked by relevance — advisory, never alters grounded identifiers' : 'Grounded order'),
+        groups,
+        hasEnzymeless: enzymeless.length > 0,
+        enzymelessNote: `${enzymeless.length} curated producing reaction(s) with no grounded enzyme sequence — documented in Rhea, but no UniProt protein is linked. The enzyme is unknown, never invented.`,
+        enzymeless: enzymeless.map((m) => ({ eqn: m.equation || m.rhea_id, rheaId: m.rhea_id, rheaUrl: m.rhea_url || '#', ecValue: this.claimVal(m.ec), ecUrl: this.provUrl(m.ec) })),
+      },
+    };
+  }
+}
+</script>
+</body>
+</html>

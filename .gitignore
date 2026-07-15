@@ -253,3 +253,6 @@ graphify-out/cache/
 /data/
 eval/data/
 eval/out/
+
+# macOS
+.DS_Store
