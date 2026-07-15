@@ -10,6 +10,8 @@ import os
 import threading
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
+from typing import Callable
+from fastapi import Depends, Header, HTTPException
 
 LIMIT = 2
 BUTTON_TYPES = frozenset({"rank", "pocketRank", "interpretation", "discoveryReason"})
@@ -57,3 +59,63 @@ class MemoryQuotaStore(QuotaStore):
         with self._lock:
             user = self._counts.get(uid, {})
             return {b: int(user.get(b, 0)) for b in sorted(BUTTON_TYPES)}
+
+
+# ---- token verifier seam -------------------------------------------------
+def _firebase_verify(authorization: str | None) -> dict:
+    if not authorization or not authorization.startswith("Bearer "):
+        raise HTTPException(401, "sign in required")
+    token = authorization.split(" ", 1)[1]
+    from firebase_admin import auth as fb_auth   # imported lazily so dev/tests need no firebase init
+    try:
+        decoded = fb_auth.verify_id_token(token)
+    except Exception:
+        raise HTTPException(401, "invalid or expired sign-in")
+    return {"uid": decoded["uid"], "email": decoded.get("email")}
+
+
+def _noop_verify(authorization: str | None) -> dict:
+    return {"uid": "local-dev", "email": None}
+
+
+def get_token_verifier() -> Callable[[str | None], dict]:
+    """FastAPI dependency provider. Returns the verify() callable. Overridable in tests via
+    app.dependency_overrides. When KS_REQUIRE_AUTH is unset/0, auth is a no-op (local dev)."""
+    return _firebase_verify if os.environ.get("KS_REQUIRE_AUTH") in ("1", "true", "yes") else _noop_verify
+
+
+# ---- quota store singleton ----------------------------------------------
+_STORE: QuotaStore | None = None
+
+
+def get_quota_store() -> QuotaStore:
+    """FastAPI dependency provider (singleton). Firestore in prod (Task 3), Memory otherwise."""
+    global _STORE
+    if _STORE is None:
+        _STORE = _build_store()
+    return _STORE
+
+
+def _build_store() -> QuotaStore:
+    # Task 3 replaces this with Firestore selection; for now, always Memory.
+    return MemoryQuotaStore()
+
+
+# ---- FastAPI dependencies ------------------------------------------------
+def require_quota(button_type: str):
+    _check_button(button_type)
+
+    def dep(authorization: str | None = Header(None),
+            verify: Callable = Depends(get_token_verifier),
+            store: QuotaStore = Depends(get_quota_store)) -> str:
+        claims = verify(authorization)
+        res = store.try_consume(claims["uid"], button_type, email=claims.get("email"))
+        if not res.ok:
+            raise HTTPException(402, f"You've used your {LIMIT} free tries for this feature.")
+        return claims["uid"]
+    return dep
+
+
+def require_user(authorization: str | None = Header(None),
+                 verify: Callable = Depends(get_token_verifier)) -> dict:
+    return verify(authorization)

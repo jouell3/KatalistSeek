@@ -46,8 +46,8 @@ def _err(code: str, message: str, status: int):
 
 @app.exception_handler(HTTPException)
 def http_exc(_req: Request, exc: HTTPException):
-    code = {400: "bad_request", 404: "not_found", 502: "upstream_unavailable"}.get(
-        exc.status_code, "error")
+    code = {400: "bad_request", 402: "payment_required", 404: "not_found",
+            502: "upstream_unavailable"}.get(exc.status_code, "error")
     return _err(code, str(exc.detail), exc.status_code)
 
 

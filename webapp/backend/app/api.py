@@ -22,12 +22,13 @@ the contract and frontend are unchanged):
      one-arg set_progress + a silent __getattr__ catch-all that would have swallowed failures).
 """
 from __future__ import annotations
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, HTTPException, Query, Depends
 from fastapi.responses import Response
 from .models import (ResolveResponse, Mode1Response, NameRequest, ReasonRequest,
                      JobCreated, JobStatus, CacheStatus)
 from .jobs import registry
 from . import depict as _depict
+from .auth import require_quota, require_user, get_quota_store, LIMIT
 
 # CORE: same modules the Streamlit app imports.
 from katalistseek.core import modes                       # run_mode1
@@ -590,7 +591,7 @@ def job_status(job_id: str):
 
 
 @router.post("/jobs/rank", response_model=JobCreated)
-def rank(req: ReasonRequest):
+def rank(req: ReasonRequest, uid: str = Depends(require_quota("rank"))):
     raw = modes.run_mode1(req.name.strip())               # CORE: re-ground (cheap; cached by http layer)
     backend = "ollama" if req.backend == "local" else "anthropic"
     job_id = registry.start(
@@ -649,7 +650,7 @@ def family_pockets(body: dict):
 
 
 @router.post("/jobs/pocket-rank", response_model=JobCreated)
-def pocket_rank(body: dict):
+def pocket_rank(body: dict, uid: str = Depends(require_quota("pocketRank"))):
     analog = body.get("analog_smiles")
     rows = body.get("member_rows") or []
     if not analog or not rows:
@@ -702,7 +703,7 @@ def substrate_scope(body: dict):
 
 
 @router.post("/jobs/interpretation", response_model=JobCreated)
-def interpretation(body: dict):
+def interpretation(body: dict, uid: str = Depends(require_quota("interpretation"))):
     rows = body.get("table_rows") or []
     if not rows:
         raise HTTPException(400, detail="table_rows required")
@@ -726,7 +727,7 @@ def discovery(req: ReasonRequest, max_analogues: int = 25):
 
 
 @router.post("/jobs/discovery/reason", response_model=JobCreated)
-def discovery_reason(body: dict):
+def discovery_reason(body: dict, uid: str = Depends(require_quota("discoveryReason"))):
     """On-demand per-reaction reasoning for a discovery card. kind='precursor' grounds the required
     precursor (does it exist in COCONUT?); kind='opinion' asks the model whether the reaction could
     yield the target. Both are advisory HYPOTHESES. CORE workers via `_discovery_reason_job`."""
@@ -852,6 +853,12 @@ def cache_status():
 def cache_clear():
     ks_http.clear_http_cache()                            # CORE
     return ks_http.cache_status()
+
+
+@router.get("/me/quota")
+def me_quota(claims: dict = Depends(require_user), store=Depends(get_quota_store)):
+    """Per-user remaining reasoning allowance. Free to call once signed in."""
+    return {"limit": LIMIT, "usage": store.usage(claims["uid"])}
 
 
 # ----------------------------------------------------------------------------- job-handle shim
