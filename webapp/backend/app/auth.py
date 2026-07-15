@@ -96,8 +96,51 @@ def get_quota_store() -> QuotaStore:
     return _STORE
 
 
+class FirestoreQuotaStore(QuotaStore):
+    """Durable per-user counters in Firestore `users/{uid}` (field `quota.{button_type}`).
+    Increments run in a transaction so two concurrent clicks can't both slip past LIMIT.
+    Writes go through the Admin SDK (bypasses security rules) — the client can never inflate its
+    own counter (firestore.rules denies client writes)."""
+    def __init__(self, client=None):
+        if client is None:
+            from google.cloud import firestore
+            client = firestore.Client()
+        self._db = client
+
+    def try_consume(self, uid: str, button_type: str, email: str | None = None) -> ConsumeResult:
+        _check_button(button_type)
+        from google.cloud import firestore
+        ref = self._db.collection("users").document(uid)
+
+        @firestore.transactional
+        def _txn(txn):
+            snap = ref.get(transaction=txn)
+            data = snap.to_dict() or {}
+            quota = dict(data.get("quota") or {})
+            used = int(quota.get(button_type, 0))
+            if used >= LIMIT:
+                return ConsumeResult(False, used, LIMIT)
+            quota[button_type] = used + 1
+            payload = {"quota": quota}
+            if not snap.exists:
+                payload["email"] = email
+                payload["createdAt"] = firestore.SERVER_TIMESTAMP
+            txn.set(ref, payload, merge=True)
+            return ConsumeResult(True, used + 1, LIMIT)
+
+        return _txn(self._db.transaction())
+
+    def usage(self, uid: str) -> dict:
+        snap = self._db.collection("users").document(uid).get()
+        quota = (snap.to_dict() or {}).get("quota") or {}
+        return {b: int(quota.get(b, 0)) for b in sorted(BUTTON_TYPES)}
+
+
 def _build_store() -> QuotaStore:
-    # Task 3 replaces this with Firestore selection; for now, always Memory.
+    """Firestore in prod (KS_REQUIRE_AUTH set), Memory otherwise. Firestore uses Application
+    Default Credentials — GOOGLE_APPLICATION_CREDENTIALS locally, or Cloud Run's runtime SA."""
+    if os.environ.get("KS_REQUIRE_AUTH") in ("1", "true", "yes"):
+        return FirestoreQuotaStore()
     return MemoryQuotaStore()
 
 

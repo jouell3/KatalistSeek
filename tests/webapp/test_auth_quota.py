@@ -116,3 +116,17 @@ def test_me_quota_shape():
     assert data["usage"] == {"rank": 0, "pocketRank": 0, "interpretation": 1, "discoveryReason": 0}
     from webapp.backend.app.main import app
     app.dependency_overrides.clear()
+
+
+def test_resolve_backend_forces_anthropic_in_prod(monkeypatch):
+    from webapp.backend.app.api import _resolve_backend
+    monkeypatch.setenv("KATALISTSEEK_MODEL_BACKEND", "anthropic")
+    assert _resolve_backend("local") == "anthropic"
+    assert _resolve_backend("cloud") == "anthropic"
+
+
+def test_resolve_backend_respects_client_when_not_forced(monkeypatch):
+    from webapp.backend.app.api import _resolve_backend
+    monkeypatch.delenv("KATALISTSEEK_MODEL_BACKEND", raising=False)
+    assert _resolve_backend("local") == "ollama"
+    assert _resolve_backend("cloud") == "anthropic"

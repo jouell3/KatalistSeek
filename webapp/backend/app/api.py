@@ -22,6 +22,7 @@ the contract and frontend are unchanged):
      one-arg set_progress + a silent __getattr__ catch-all that would have swallowed failures).
 """
 from __future__ import annotations
+import os
 from fastapi import APIRouter, HTTPException, Query, Depends
 from fastapi.responses import Response
 from .models import (ResolveResponse, Mode1Response, NameRequest, ReasonRequest,
@@ -38,6 +39,16 @@ from katalistseek.clients import uniprot
 from katalistseek import http as ks_http
 
 router = APIRouter()
+
+
+def _resolve_backend(client_backend: str | None) -> str:
+    """Which model backend a paid route uses. In the hosted deploy KATALISTSEEK_MODEL_BACKEND is
+    pinned to 'anthropic' so we always use Haiku (no Ollama in the container); locally it's unset,
+    so the client's choice ('local'->ollama, else anthropic) wins. THE ONE RULE untouched."""
+    forced = os.environ.get("KATALISTSEEK_MODEL_BACKEND")
+    if forced:
+        return forced
+    return "ollama" if client_backend == "local" else "anthropic"
 
 
 # ----------------------------------------------------------------------------- serialization seams
@@ -263,7 +274,7 @@ def _substrate_job(handle, seed, members):
 
 
 def _interpretation_job(handle, backend, table_rows, context):
-    engine = "ollama" if backend == "local" else "anthropic"
+    engine = backend  # backend is already the concrete engine (_resolve_backend resolved it upstream)
     res = _run(lambda h: workers.pocket_summary_worker(h, engine, table_rows, context)) or {}
     handle.set_result({"ok": bool(res.get("ok")), "model": res.get("model"),
                        "message": res.get("message"), "what_it_means": res.get("metrics_meaning"),
@@ -349,7 +360,7 @@ def _family_pockets_job(handle, seed):
 
 
 def _pocket_rank_job(handle, analog_smiles, native_smiles, member_rows, backend):
-    engine = "ollama" if backend == "local" else "anthropic"
+    engine = backend  # backend is already the concrete engine (_resolve_backend resolved it upstream)
     handle.set_result(_run(lambda h: workers.pocket_rank_worker(h, analog_smiles, native_smiles, member_rows, engine)))
 
 
@@ -555,8 +566,9 @@ def _discovery_job(handle, target, max_analogues):
 def _discovery_reason_job(handle, kind, sub, analog, target, backend):
     """One on-demand per-reaction reasoning step: 'precursor' (grounded retro — does the required
     precursor exist in COCONUT?) or 'opinion' (model's reaction-compatibility read). Advisory only;
-    failure-safe inside the worker. backend: 'local'→ollama, 'cloud'→anthropic."""
-    engine = "ollama" if backend == "local" else "anthropic"
+    failure-safe inside the worker. backend is already the concrete engine (_resolve_backend
+    resolved it upstream: 'ollama' or 'anthropic')."""
+    engine = backend
     if kind == "precursor":
         handle.set_result(_run(lambda h: workers.discovery_precursor_worker(h, sub, analog, target, engine)))
     else:
@@ -593,7 +605,7 @@ def job_status(job_id: str):
 @router.post("/jobs/rank", response_model=JobCreated)
 def rank(req: ReasonRequest, uid: str = Depends(require_quota("rank"))):
     raw = modes.run_mode1(req.name.strip())               # CORE: re-ground (cheap; cached by http layer)
-    backend = "ollama" if req.backend == "local" else "anthropic"
+    backend = _resolve_backend(req.backend)
     job_id = registry.start(
         "rank",
         lambda update: _rank_job(_Handle(update), raw, backend))   # CORE via wrapper (tier -> contract vocab)
@@ -655,7 +667,7 @@ def pocket_rank(body: dict, uid: str = Depends(require_quota("pocketRank"))):
     rows = body.get("member_rows") or []
     if not analog or not rows:
         raise HTTPException(400, detail="analog_smiles and member_rows required")
-    backend = body.get("backend", "local")
+    backend = _resolve_backend(body.get("backend"))
     native = body.get("native_smiles")
     return {"job_id": registry.start(
         "pocket_rank", lambda u: _pocket_rank_job(_Handle(u), analog, native, rows, backend))}
@@ -707,7 +719,7 @@ def interpretation(body: dict, uid: str = Depends(require_quota("interpretation"
     rows = body.get("table_rows") or []
     if not rows:
         raise HTTPException(400, detail="table_rows required")
-    backend = body.get("backend", "local")
+    backend = _resolve_backend(body.get("backend"))
     context = body.get("context") or {}
     return {"job_id": registry.start(
         "interpretation", lambda u: _interpretation_job(_Handle(u), backend, rows, context))}
@@ -737,7 +749,7 @@ def discovery_reason(body: dict, uid: str = Depends(require_quota("discoveryReas
     target = body.get("target_smiles")
     if kind not in ("precursor", "opinion") or not (sub and analog and target):
         raise HTTPException(400, detail="kind (precursor|opinion) + substrate/analog/target_smiles required")
-    backend = body.get("backend", "local")
+    backend = _resolve_backend(body.get("backend"))
     return {"job_id": registry.start(
         f"discovery_{kind}",
         lambda u: _discovery_reason_job(_Handle(u), kind, sub, analog, target, backend))}

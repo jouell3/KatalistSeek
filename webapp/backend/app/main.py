@@ -22,6 +22,14 @@ from .api import router
 from katalistseek.http import enable_http_cache
 enable_http_cache()
 
+# Firebase Admin (prod only): needed for ID-token verification on the paid routes. Uses Application
+# Default Credentials (GOOGLE_APPLICATION_CREDENTIALS locally, or Cloud Run's runtime service
+# account). Local dev leaves KS_REQUIRE_AUTH unset, so we skip init entirely.
+if os.environ.get("KS_REQUIRE_AUTH") in ("1", "true", "yes"):
+    import firebase_admin
+    if not firebase_admin._apps:
+        firebase_admin.initialize_app()
+
 app = FastAPI(title="KatalistSeek API", version="1.0.0",
               description="Grounded, provenance-tagged enzyme/reaction reasoning. "
                           "Retrieves and reasons — it does not predict.")
