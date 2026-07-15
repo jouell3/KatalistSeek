@@ -17,18 +17,31 @@
 
 let BASE = null;           // null => MOCK mode. Set to an /api/v1 origin for LIVE.
 let POLL_MS = 1500;
+let ID_TOKEN = null;   // Firebase ID token; attached to LIVE requests when present.
+
+// Set at deploy time (Task 7) to the Cloud Run service URL, e.g. "https://katalistseek-api-xxxx.run.app/api/v1".
+const PROD_API = "https://REPLACE_WITH_CLOUD_RUN_URL/api/v1";
 
 export function configure({ baseUrl = null, pollMs = 1500 } = {}) {
+  if (baseUrl === "auto") {
+    const h = location.hostname;
+    const local = h === "localhost" || h === "127.0.0.1" || location.protocol === "file:";
+    baseUrl = local ? "http://localhost:8000/api/v1" : PROD_API;
+  }
   BASE = baseUrl;
   POLL_MS = pollMs;
 }
 export const isLive = () => !!BASE;
+export function setIdToken(token) { ID_TOKEN = token || null; }
 
 async function req(method, path, body) {
   if (!BASE) return mock(method, path, body);          // MOCK
+  const headers = {};
+  if (body) headers["Content-Type"] = "application/json";
+  if (ID_TOKEN) headers["Authorization"] = "Bearer " + ID_TOKEN;
   const res = await fetch(BASE + path, {
     method,
-    headers: body ? { "Content-Type": "application/json" } : undefined,
+    headers: Object.keys(headers).length ? headers : undefined,
     body: body ? JSON.stringify(body) : undefined,
   });
   const data = await res.json().catch(() => ({}));
@@ -58,6 +71,7 @@ export const depictEnzymeReaction = (accession, w = 480, h = 200) =>
   (BASE && accession) ? `${BASE}/depict/enzyme-reaction?accession=${encodeURIComponent(accession)}&w=${w}&h=${h}` : null;
 export const cacheStatus = ()               => req("GET", "/cache");
 export const cacheClear = ()                => req("DELETE", "/cache");
+export const meQuota    = ()                => req("GET", "/me/quota");
 
 // ---- Job endpoints (create -> poll) ---------------------------------------
 export const startRank      = (name, backend = "local")           => req("POST", "/jobs/rank", { name, backend });
@@ -327,6 +341,8 @@ function mock(method, path, _body) {
   if (path.startsWith("/jobs/")) return delay({ job_id: path.split("/").pop(), kind: "job", status: "done", result: {} });
   if (path === "/cache") return delay({ entries: 128, bytes: 13002342 });
   if (method === "DELETE" && path === "/cache") return delay({ entries: 0, bytes: 0 });
+  if (method === "GET" && path === "/me/quota")
+    return delay({ limit: 2, usage: { rank: 0, pocketRank: 0, interpretation: 0, discoveryReason: 0 } });
   if (path.startsWith("/enzyme/search")) return delay({ candidates: [
     { accession: C("P28012", "grounded", P("UniProt", "P28012", "#")), protein_name: "Chalcone--flavonoid isomerase 1", ec: C("5.5.1.6", "grounded"), organism: "Medicago sativa", reviewed: true },
     { accession: C("P11651", "grounded", P("UniProt", "P11651", "#")), protein_name: "Chalcone isomerase", ec: C("5.5.1.6", "grounded"), organism: "Petunia × hybrida", reviewed: true } ] });
