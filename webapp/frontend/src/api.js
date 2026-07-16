@@ -72,6 +72,7 @@ export const depictEnzymeReaction = (accession, w = 480, h = 200) =>
 export const cacheStatus = ()               => req("GET", "/cache");
 export const cacheClear = ()                => req("DELETE", "/cache");
 export const meQuota    = ()                => req("GET", "/me/quota");
+export const submitFeedback = (text, email = "", page = "") => req("POST", "/feedback", { text, email, page });
 
 // ---- Job endpoints (create -> poll) ---------------------------------------
 export const startRank      = (name, backend = "local")           => req("POST", "/jobs/rank", { name, backend });
@@ -343,6 +344,7 @@ function mock(method, path, _body) {
   if (method === "DELETE" && path === "/cache") return delay({ entries: 0, bytes: 0 });
   if (method === "GET" && path === "/me/quota")
     return delay({ limit: 2, usage: { rank: 0, pocketRank: 0, interpretation: 0, discoveryReason: 0 } });
+  if (method === "POST" && path === "/feedback") return delay({ ok: true, stored: false });
   if (path.startsWith("/enzyme/search")) return delay({ candidates: [
     { accession: C("P28012", "grounded", P("UniProt", "P28012", "#")), protein_name: "Chalcone--flavonoid isomerase 1", ec: C("5.5.1.6", "grounded"), organism: "Medicago sativa", reviewed: true },
     { accession: C("P11651", "grounded", P("UniProt", "P11651", "#")), protein_name: "Chalcone isomerase", ec: C("5.5.1.6", "grounded"), organism: "Petunia × hybrida", reviewed: true } ] });

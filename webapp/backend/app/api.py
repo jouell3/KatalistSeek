@@ -873,6 +873,18 @@ def me_quota(claims: dict = Depends(require_user), store=Depends(get_quota_store
     return {"limit": LIMIT, "usage": store.usage(claims["uid"])}
 
 
+@router.post("/feedback")
+def feedback(body: dict):
+    """Anonymous-or-signed-in user feedback -> Firestore `feedback` collection (Admin SDK). Open
+    (no auth) so signed-out users can send too; the client forwards its signed-in email if any."""
+    text = (body.get("text") or "").strip()
+    if not text:
+        raise HTTPException(400, detail="feedback text required")
+    from .auth import record_feedback
+    stored = record_feedback(text, body.get("email"), body.get("page"))
+    return {"ok": True, "stored": stored}
+
+
 # ----------------------------------------------------------------------------- job-handle shim
 class _Handle:
     """Adapts the katalistseek workers' JobHandle interface (ui_jobs.JobHandle) onto the web

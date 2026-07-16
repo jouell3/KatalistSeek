@@ -157,6 +157,24 @@ def _build_store() -> QuotaStore:
     return MemoryQuotaStore()
 
 
+def record_feedback(text: str, email: str | None, page: str | None) -> bool:
+    """Append one user-feedback note to the Firestore `feedback` collection via the Admin SDK.
+    Prod only (KS_REQUIRE_AUTH); in local dev (no Firestore) it's a no-op that returns False so the
+    caller can still answer 200. Text is capped so a doc can't blow the 1 MiB limit."""
+    if os.environ.get("KS_REQUIRE_AUTH") not in ("1", "true", "yes"):
+        return False
+    from google.cloud import firestore
+    db_name = os.environ.get("KS_FIRESTORE_DATABASE")
+    db = firestore.Client(database=db_name) if db_name else firestore.Client()
+    db.collection("feedback").add({
+        "text": (text or "")[:5000],
+        "email": email or None,
+        "page": (page or "")[:120] or None,
+        "at": firestore.SERVER_TIMESTAMP,
+    })
+    return True
+
+
 # ---- FastAPI dependencies ------------------------------------------------
 def require_quota(button_type: str):
     _check_button(button_type)

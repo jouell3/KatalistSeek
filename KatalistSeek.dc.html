@@ -41,6 +41,10 @@
   body{ margin:0; background:var(--canvas); color:var(--ink); font-family:"IBM Plex Sans",system-ui,sans-serif; -webkit-font-smoothing:antialiased; }
   a{ color:var(--accent); text-decoration:none; }
   a:hover{ text-decoration:underline; }
+  /* Paid reasoning buttons carry native `disabled` when signed-out / quota-spent. Their inline
+     background/color would otherwise mask the browser's disabled look, so force a clear greyed
+     state (wins over inline styles) — a click still surfaces the "Sign in / Used 2/2" reason. */
+  button:disabled{ opacity:.45 !important; cursor:not-allowed !important; }
   @keyframes ks-spin{ to{ transform:rotate(360deg); } }
 </style>
 </helmet>
@@ -80,6 +84,7 @@
         {{ liveBadge.text }}
       </div>
       <div style="display:flex;align-items:center;gap:10px;flex:none">
+        <button onClick="{{ fb.openBtn }}" title="Send feedback" style="height:30px;padding:0 12px;border:1px solid var(--border);border-radius:8px;background:#fff;color:var(--muted);font-family:'IBM Plex Sans';font-size:12.5px;font-weight:600;cursor:pointer">✉ Feedback</button>
         <sc-if value="{{ user }}">
           <span style="font-size:12.5px;color:var(--muted);max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">{{ user.email }}</span>
           <button onClick="{{ signOutUser }}" style="height:30px;padding:0 12px;border:1px solid var(--border);border-radius:8px;background:#fff;color:var(--ink);font-family:'IBM Plex Sans';font-size:12.5px;font-weight:600;cursor:pointer">Sign out</button>
@@ -91,6 +96,32 @@
     </div>
   </header>
 
+  <!-- ===== Feedback modal (reachable from the header everywhere) ===== -->
+  <sc-if value="{{ fb.open }}">
+    <div onClick="{{ fb.close }}" style="position:fixed;inset:0;z-index:40;background:rgba(20,24,35,.42);display:flex;align-items:center;justify-content:center;padding:20px">
+      <div onClick="{{ fb.stop }}" style="width:100%;max-width:520px;background:#fff;border:1px solid var(--border);border-radius:16px;box-shadow:0 12px 40px rgba(16,24,40,.22);padding:22px 24px">
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:4px">
+          <h3 style="margin:0;font-size:17px;font-weight:700">Send feedback</h3>
+          <span onClick="{{ fb.close }}" style="cursor:pointer;color:var(--muted);font-size:20px;line-height:1">×</span>
+        </div>
+        <sc-if value="{{ fb.notSent }}">
+          <p style="margin:2px 0 12px;font-size:13px;color:var(--muted);line-height:1.5">Bugs, ideas, molecules that didn't work — anything helps. Goes straight to the team.</p>
+          <textarea value="{{ fb.text }}" onInput="{{ fb.onText }}" placeholder="What's on your mind?" style="width:100%;height:120px;padding:11px 13px;border:1px solid var(--border);border-radius:10px;font-family:'IBM Plex Sans';font-size:14px;color:var(--ink);resize:vertical;outline:none"></textarea>
+          <div style="display:flex;justify-content:flex-end;gap:9px;margin-top:12px">
+            <button onClick="{{ fb.close }}" style="height:36px;padding:0 15px;border:1px solid var(--border);border-radius:9px;background:#fff;color:var(--ink);font-family:'IBM Plex Sans';font-size:13px;font-weight:600;cursor:pointer">Cancel</button>
+            <button onClick="{{ fb.send }}" disabled="{{ fb.disabled }}" style="{{ fb.sendStyle }}">{{ fb.sendLabel }}</button>
+          </div>
+        </sc-if>
+        <sc-if value="{{ fb.sent }}">
+          <div style="padding:16px 4px 6px;text-align:center">
+            <div style="font-size:15px;font-weight:600;color:#14532d">Thanks — feedback sent ✓</div>
+            <button onClick="{{ fb.close }}" style="margin-top:14px;height:36px;padding:0 18px;border:none;border-radius:9px;background:var(--accent);color:#fff;font-family:'IBM Plex Sans';font-size:13px;font-weight:600;cursor:pointer">Close</button>
+          </div>
+        </sc-if>
+      </div>
+    </div>
+  </sc-if>
+
   <main style="max-width:1120px;margin:0 auto;padding:26px 28px 64px">
 
     <!-- ==================== START ==================== -->
@@ -101,6 +132,31 @@
       <div style="border:1px solid #cfe8d9;background:linear-gradient(180deg,#f2faf5,#eef7f1);border-left:5px solid #1a7f37;border-radius:12px;padding:16px 18px">
         <div style="font-weight:700;letter-spacing:.02em;color:#14532d;margin-bottom:4px;font-size:13.5px">THE ONE RULE — grounded, never invented</div>
         <div style="font-size:13.5px;line-height:1.55;color:#215c3a">{{ start.oneRule }}</div>
+      </div>
+
+      <!-- Two ways in -->
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:16px">
+        <div onClick="{{ goMode1 }}" style="border:1px solid var(--border);border-radius:12px;padding:16px 18px;background:#fff;cursor:pointer">
+          <div style="font-size:9.5px;font-weight:700;letter-spacing:.07em;text-transform:uppercase;color:var(--muted)">Mode 1 · from a molecule</div>
+          <div style="font-size:15px;font-weight:600;margin:3px 0 4px">How do I make this molecule? →</div>
+          <div style="font-size:12.5px;color:var(--muted);line-height:1.5">Name a target → grounded structure, one-step precursors, candidate enzymes, and the binding-pocket family.</div>
+        </div>
+        <div onClick="{{ goEnzyme }}" style="border:1px solid var(--border);border-radius:12px;padding:16px 18px;background:#fff;cursor:pointer">
+          <div style="font-size:9.5px;font-weight:700;letter-spacing:.07em;text-transform:uppercase;color:var(--muted)">Mode 2 · from an enzyme</div>
+          <div style="font-size:15px;font-weight:600;margin:3px 0 4px">What is this enzyme's scope? →</div>
+          <div style="font-size:12.5px;color:var(--muted);line-height:1.5">Pick a UniProt enzyme → its reactions, the homologue family, measured pockets, and candidate substrates.</div>
+        </div>
+      </div>
+
+      <!-- Sign-in / reasoning explainer -->
+      <div style="display:flex;align-items:flex-start;gap:11px;margin-top:16px;padding:14px 18px;background:#eef2fb;border:1px solid #d7def4;border-radius:12px">
+        <span style="font-size:16px;line-height:1.4">🔒</span>
+        <div style="font-size:13px;line-height:1.6;color:#33415c">
+          <strong>Retrieval is free and open</strong> — every lookup, structure, reaction, homologue and pocket needs no account.
+          The <strong>reasoning steps</strong> (the model reading a pocket, ranking reactions, judging a transformation) run on a paid model,
+          so they're behind a free <strong>Google sign-in</strong>: each account gets <strong>2 tries per reasoning feature</strong>.
+          <sc-if value="{{ noUserBox }}"><span> Those buttons stay greyed until you <span onClick="{{ signIn }}" style="color:var(--accent);font-weight:600;cursor:pointer;text-decoration:underline">sign in with Google</span>.</span></sc-if>
+        </div>
       </div>
       <h2 style="font-size:17px;font-weight:700;margin:30px 0 4px;letter-spacing:-.01em">Grounded data sources</h2>
       <p style="font-size:13px;color:var(--muted);margin:0 0 14px">Every fact comes from one of these live databases — nothing is generated from the model's memory.</p>
@@ -140,8 +196,14 @@
           </div>
           <button onClick="{{ m1.run }}" style="height:44px;padding:0 26px;border:none;border-radius:10px;background:var(--accent);color:#fff;font-family:'IBM Plex Sans';font-size:14.5px;font-weight:600;cursor:pointer;box-shadow:0 1px 2px rgba(16,24,40,.12)">Run ▸</button>
         </div>
+        <div style="display:flex;align-items:center;gap:8px;margin-top:13px;flex-wrap:wrap">
+          <span style="font-size:12px;color:var(--muted);margin-right:2px">Try:</span>
+          <sc-for list="{{ ex1chips }}" as="c">
+            <span onClick="{{ c.click }}" style="font-size:12.5px;padding:5px 11px;border:1px solid var(--border);border-radius:999px;background:#fff;color:var(--ink);cursor:pointer;white-space:nowrap">{{ c.label }}</span>
+          </sc-for>
+        </div>
         <div style="display:flex;align-items:center;gap:16px;margin-top:16px;padding-top:15px;border-top:1px solid var(--border);flex-wrap:wrap">
-          <label onClick="{{ m1.toggleAuto }}" title="{{ m1.rankDisabledReason }}" style="display:inline-flex;align-items:center;gap:10px;cursor:pointer">
+          <label onClick="{{ m1.toggleAuto }}" title="{{ m1.rankDisabledReason }}" style="{{ m1.rankRowStyle }}">
             <span style="{{ m1.toggleTrack }}"><span style="{{ m1.toggleKnob }}"></span></span>
             <span style="font-size:13.5px;color:var(--ink)">Auto-rank candidates by relevance on Run</span>
           </label>
@@ -472,6 +534,12 @@
             <input value="{{ enz.query }}" onInput="{{ enz.onQuery }}" onKeyDown="{{ enz.onKey }}" placeholder="e.g. chalcone isomerase, or an accession like P41088" style="width:100%;height:44px;padding:0 14px;border:1px solid var(--border);border-radius:10px;font-family:'IBM Plex Sans';font-size:15px;color:var(--ink);background:#fff;outline:none">
           </label>
           <button onClick="{{ enz.search }}" style="height:44px;padding:0 26px;border:none;border-radius:10px;background:var(--accent);color:#fff;font-family:'IBM Plex Sans';font-size:14.5px;font-weight:600;cursor:pointer;box-shadow:0 1px 2px rgba(16,24,40,.12)">Search</button>
+        </div>
+        <div style="display:flex;align-items:center;gap:8px;margin-top:13px;flex-wrap:wrap">
+          <span style="font-size:12px;color:var(--muted);margin-right:2px">Try:</span>
+          <sc-for list="{{ ex2chips }}" as="c">
+            <span onClick="{{ c.click }}" style="font-size:12.5px;padding:5px 11px;border:1px solid var(--border);border-radius:999px;background:#fff;color:var(--ink);cursor:pointer;white-space:nowrap">{{ c.label }}</span>
+          </sc-for>
         </div>
       </section>
       <sc-if value="{{ enz.hasCandidates }}">
@@ -961,8 +1029,9 @@
 <script type="text/x-dc" data-dc-script data-props="{}">
 class Component extends DCLogic {
   state = {
-    page: 'mode1', api: null,
+    page: 'start', api: null,
     name: 'naringenin', backend: 'local', autoRank: true,
+    fbOpen: false, fbText: '', fbSending: false, fbSent: false,
     loading: false, loadingText: '', error: null,
     dossier: null, rank: null, ranking: false,
     guide: null,
@@ -1039,6 +1108,28 @@ class Component extends DCLogic {
     const q = this.state.quota;
     if (q && q.usage && q.usage[type] >= q.limit) return `Used ${q.limit}/${q.limit}`;
     return '';
+  }
+
+  // ---------- one-click examples (mirrors Streamlit views/_examples.py — grounded search terms;
+  // the Mode-1 molecules are also warm-cached in the image, so they resolve instantly & offline-safe).
+  ex1() { return ['naringenin', 'vanillin', 'curcumin', 'capsaicin', 'salicylic acid', 'ferulic acid', 'ethyl 4-oxocyclohexanecarboxylate']; }
+  ex2() { return ['chalcone isomerase', 'tyrosinase', 'catalase', 'P30074', 'P61626', 'Q9ZT64']; }
+  pickExample1(name) { this.setState({ page: 'mode1', name }); window.scrollTo(0, 0); setTimeout(() => this.run(), 0); }
+  pickExample2(q) { this.setState({ page: 'enzyme', enzQuery: q }); window.scrollTo(0, 0); setTimeout(() => this.enzymeSearch(), 0); }
+
+  // ---------- feedback (header, everywhere) -> POST /feedback -> Firestore ----------
+  openFeedback() { this.setState({ fbOpen: true, fbSent: false }); }
+  closeFeedback() { this.setState({ fbOpen: false }); }
+  async sendFeedback() {
+    const api = this.state.api; const text = (this.state.fbText || '').trim();
+    if (!api || !text) return;
+    this.setState({ fbSending: true });
+    try {
+      await api.submitFeedback(text, (this.state.user && this.state.user.email) || '', this.state.page);
+      this.setState({ fbSending: false, fbSent: true, fbText: '' });
+    } catch (e) {
+      this.setState({ fbSending: false, fbSent: true, fbText: '' });   // fail-soft: thank them anyway
+    }
   }
 
   async run() {
@@ -1792,6 +1883,24 @@ class Component extends DCLogic {
       isM2disc: page === 'm2disc', isM2pocket: page === 'm2pocket',
       homolo, disc, pocket, enz, enzFamily, m2, m2pocket,
       start,
+      noUserBox: !this.state.user,
+      ex1chips: this.ex1().map((name) => ({ label: name, click: () => this.pickExample1(name) })),
+      ex2chips: this.ex2().map((q) => ({ label: q, click: () => this.pickExample2(q) })),
+      goMode1: () => { this.setState({ page: 'mode1' }); window.scrollTo(0, 0); },
+      goEnzyme: () => { this.setState({ page: 'enzyme' }); window.scrollTo(0, 0); },
+      fb: (() => {
+        const canSend = !!(this.state.fbText || '').trim() && !this.state.fbSending;
+        return {
+          open: this.state.fbOpen, text: this.state.fbText, sent: this.state.fbSent, notSent: !this.state.fbSent,
+          openBtn: () => this.openFeedback(), close: () => this.closeFeedback(), send: () => this.sendFeedback(),
+          stop: (e) => { if (e && e.stopPropagation) e.stopPropagation(); },
+          onText: (e) => this.setState({ fbText: e.target.value }),
+          disabled: !canSend, sendLabel: this.state.fbSending ? 'Sending…' : 'Send',
+          sendStyle: { height: '36px', padding: '0 18px', border: 'none', borderRadius: '9px',
+            background: canSend ? 'var(--accent)' : '#c7cbd6', color: '#fff', fontFamily: "'IBM Plex Sans'",
+            fontSize: '13px', fontWeight: 600, cursor: canSend ? 'pointer' : 'not-allowed' },
+        };
+      })(),
       m1: {
         name: this.state.name,
         onName: (e) => this.setState({ name: e.target.value }),
@@ -1805,6 +1914,7 @@ class Component extends DCLogic {
         toggleTrack: { width: '38px', height: '22px', borderRadius: '999px', background: this.state.autoRank ? 'var(--accent)' : '#cbd0da', position: 'relative', flex: 'none', transition: 'background .15s' },
         toggleKnob: { position: 'absolute', top: '2px', left: this.state.autoRank ? '18px' : '2px', width: '18px', height: '18px', borderRadius: '50%', background: '#fff', boxShadow: '0 1px 2px rgba(0,0,0,.2)', transition: 'left .15s' },
         rankDisabled: !!this.paidGate('rank'), rankDisabledReason: this.paidGate('rank') || 'Rank producing reactions by relevance (uses the reasoning model)',
+        rankRowStyle: { display: 'inline-flex', alignItems: 'center', gap: '10px', cursor: this.paidGate('rank') ? 'not-allowed' : 'pointer', opacity: this.paidGate('rank') ? '.45' : '1' },
         hasRankError: !!this.state.rankError, rankErrorMsg: this.state.rankError || '',
         loading: this.state.loading, loadingText: this.state.loadingText,
         error: this.state.error,
