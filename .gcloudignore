@@ -1,0 +1,22 @@
+# Controls what `gcloud run deploy --source .` uploads to Cloud Build. When this file exists gcloud
+# uses it INSTEAD of .gitignore — which matters here: .gitignore excludes /data/, but we must ship
+# the prebuilt Rhea index (below), so we spell the ignore rules out explicitly and negate that file.
+.git
+.gitignore
+**/.venv
+**/__pycache__
+**/*.pyc
+**/node_modules
+.superpowers
+docs
+graphify-out
+eval/data
+eval/out
+tests
+*.egg-info
+.DS_Store
+
+# data/: exclude all local data EXCEPT the prebuilt Rhea local-resolve index (1.4M) the core needs
+# for instant discovery resolve (otherwise a ~60s cold rebuild from Rhea on first request).
+data/*
+!data/rhea_chebi_index.json

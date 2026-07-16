@@ -1,0 +1,20 @@
+# Build context is the repo root (docker build -f webapp/backend/Dockerfile .). Keep the image lean:
+# drop local venvs, caches, node_modules, and big local data the runtime never touches.
+**/.venv
+**/__pycache__
+**/*.pyc
+**/node_modules
+.git
+.superpowers
+docs
+graphify-out
+eval/data
+eval/out
+tests
+*.egg-info
+.DS_Store
+
+# data/: exclude everything EXCEPT the prebuilt Rhea local-resolve index (1.4M). Bundling it means
+# discovery's instant local resolve works from container start — no ~60s cold rebuild from Rhea.
+data/*
+!data/rhea_chebi_index.json
