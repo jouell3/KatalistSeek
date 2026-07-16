@@ -419,7 +419,7 @@
                       <div style="font-family:'IBM Plex Mono';font-size:12px;color:var(--muted);margin-bottom:9px">EC {{ r.ecText }}<sc-if value="{{ r.ec_from_enzyme }}"> <span style="color:#9aa1b0">(enzyme-annotated)</span></sc-if></div>
                       <sc-if value="{{ r.hasReactionImg }}"><img data-src="{{ r.reactionImg }}" alt="reaction" style="max-width:100%;border:1px solid var(--border);border-radius:10px;background:#fff"><div style="font-family:'IBM Plex Mono';font-size:11px;color:var(--muted);margin:5px 0 10px">core reaction (cofactors omitted) — native substrate → this product</div></sc-if>
                       <sc-if value="{{ r.hasEquation }}"><div style="font-size:12px;color:var(--muted);margin-bottom:9px">reaction (Rhea): {{ r.equation }}</div></sc-if>
-                      <sc-if value="{{ r.hasEnzymes }}"><div style="font-size:12px;color:var(--muted);margin-bottom:6px">enzymes: <sc-for list="{{ r.enzymes }}" as="e"><a href="{{ e.url }}" target="_blank" style="color:var(--accent)">{{ e.label }}</a><span style="color:#c7ccd6">&nbsp;&nbsp;</span></sc-for></div></sc-if>
+                      <sc-if value="{{ r.hasEnzymes }}"><div style="font-size:12px;color:var(--muted);margin-bottom:6px">enzymes: <sc-for list="{{ r.enzymes }}" as="e"><a href="{{ e.url }}" target="_blank" style="color:var(--accent)">{{ e.label }}</a> <span onClick="{{ e.open2 }}" title="Open this enzyme's scope in Mode 2" style="cursor:pointer;color:var(--accent);font-size:11px">↳ Mode 2</span><span style="color:#c7ccd6">&nbsp;&nbsp;</span></sc-for></div></sc-if>
                       <sc-if value="{{ r.hasNote }}"><div style="font-size:12px;color:#9a6700;margin-bottom:6px">{{ r.note }}</div></sc-if>
                       <sc-if value="{{ r.isTarget }}"><div style="font-size:12px;color:#1f77b4;margin-top:4px">This reaction's native substrate IS the target — it acts ON the target (its downstream / metabolic fate), not a way to make it.</div></sc-if>
                       <!-- on-demand reasoning: precursor + model opinion (pocket-fit dropped — not conclusive on known enzymes) -->
@@ -471,7 +471,7 @@
                     <div style="padding:2px 15px 15px">
                       <sc-if value="{{ r.hasReactionImg }}"><img data-src="{{ r.reactionImg }}" alt="reaction" style="max-width:100%;border:1px solid var(--border);border-radius:10px;background:#fff"><div style="font-family:'IBM Plex Mono';font-size:11px;color:var(--muted);margin:5px 0 10px">core reaction (cofactors omitted) — analogue → main product</div></sc-if>
                       <sc-if value="{{ r.hasEquation }}"><div style="font-size:12px;color:var(--muted);margin-bottom:9px">{{ r.equation }}</div></sc-if>
-                      <sc-if value="{{ r.hasEnzymes }}"><div style="font-size:12px;color:var(--muted)">enzymes: <sc-for list="{{ r.enzymes }}" as="e"><a href="{{ e.url }}" target="_blank" style="color:var(--accent)">{{ e.label }}</a><span style="color:#c7ccd6">&nbsp;&nbsp;</span></sc-for></div></sc-if>
+                      <sc-if value="{{ r.hasEnzymes }}"><div style="font-size:12px;color:var(--muted)">enzymes: <sc-for list="{{ r.enzymes }}" as="e"><a href="{{ e.url }}" target="_blank" style="color:var(--accent)">{{ e.label }}</a> <span onClick="{{ e.open2 }}" title="Open this enzyme's scope in Mode 2" style="cursor:pointer;color:var(--accent);font-size:11px">↳ Mode 2</span><span style="color:#c7ccd6">&nbsp;&nbsp;</span></sc-for></div></sc-if>
                     </div>
                   </details>
                 </sc-for>
@@ -753,7 +753,7 @@
                     </tr></thead>
                     <tbody>
                       <sc-for list="{{ b.hits }}" as="h" hint-placeholder-count="5">
-                        <tr style="border-top:1px solid #f0f1f4"><td style="padding:9px 12px;font-family:'IBM Plex Mono'"><a href="{{ h.url }}">{{ h.accession }}</a></td><td style="padding:9px 12px;text-align:center;color:{{ h.revColor }}">{{ h.rev }}</td><td style="padding:9px 12px;text-align:right;font-family:'IBM Plex Mono'">{{ h.identity }}</td><td style="padding:9px 12px;text-align:right;font-family:'IBM Plex Mono';color:var(--muted);white-space:nowrap">{{ h.evalue }}</td><td style="padding:9px 12px">{{ h.protein_name }}</td><td style="padding:9px 12px;color:var(--muted);max-width:160px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"><em>{{ h.organism }}</em></td></tr>
+                        <tr style="border-top:1px solid #f0f1f4"><td style="padding:9px 12px;font-family:'IBM Plex Mono'"><a href="{{ h.url }}" target="_blank">{{ h.accession }}</a> <span onClick="{{ h.open2 }}" title="Open this enzyme's scope in Mode 2" style="cursor:pointer;color:var(--accent);font-size:11px;white-space:nowrap">↳ Mode 2</span></td><td style="padding:9px 12px;text-align:center;color:{{ h.revColor }}">{{ h.rev }}</td><td style="padding:9px 12px;text-align:right;font-family:'IBM Plex Mono'">{{ h.identity }}</td><td style="padding:9px 12px;text-align:right;font-family:'IBM Plex Mono';color:var(--muted);white-space:nowrap">{{ h.evalue }}</td><td style="padding:9px 12px">{{ h.protein_name }}</td><td style="padding:9px 12px;color:var(--muted);max-width:160px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"><em>{{ h.organism }}</em></td></tr>
                       </sc-for>
                     </tbody>
                   </table>
@@ -1343,7 +1343,8 @@ class Component extends DCLogic {
     const hits = (bl.hits || []).map((h) => ({ ...h,
       url: 'https://www.uniprot.org/uniprotkb/' + h.accession + '/entry',
       rev: h.reviewed ? '✓' : '', revColor: h.reviewed ? '#1a7f37' : 'var(--muted)',
-      identity: (typeof h.identity === 'number' ? h.identity.toFixed(1) : h.identity) }));
+      identity: (typeof h.identity === 'number' ? h.identity.toFixed(1) : h.identity),
+      open2: () => this.goEnzymeFromMode1(h.accession) }));
     return {
       rheaId: b.rheaId, seedName: b.seedName, ec: b.ec || '—', equation: b.equation,
       rxnImg: b.noRxnImg ? null : this.rxnImg(b.rheaId), hasRxnImg: !b.noRxnImg && !!this.rxnImg(b.rheaId),
@@ -1460,7 +1461,8 @@ class Component extends DCLogic {
 
   _discReactionView(c, r, side, api) {
     const analog = c.analog_smiles;
-    const enzList = (r.enzymes || []).map((e) => ({ url: e.url || '#', label: e.name ? `${e.name} (${e.accession})` : e.accession }));
+    const enzList = (r.enzymes || []).map((e) => ({ url: e.url || '#', label: e.name ? `${e.name} (${e.accession})` : e.accession,
+      open2: () => this.goEnzymeFromMode1(e.accession) }));
     // Expander open-state is tracked in state so a setState re-render (e.g. a reasoning result
     // landing) doesn't collapse the reaction the user is reading.
     const openKey = `${analog}::${r.rhea_id}::${side}`;
@@ -1616,6 +1618,15 @@ class Component extends DCLogic {
       this.loadMode2Disc();
       this.loadM2Pocket();
     } catch (e) { this.setState({ error: e.message }); }
+  }
+
+  // Cross-talk: a grounded enzyme shown in Mode 1 opens in Mode 2 (its scope/family). Single
+  // deliberate click -> pickEnzyme's family BLAST is within EBI fair-use (not rapid-fire).
+  goEnzymeFromMode1(accession) {
+    if (!accession) return;
+    this.setState({ page: 'enzyme' });
+    window.scrollTo(0, 0);
+    this.pickEnzyme(accession);
   }
 
   // The enzyme itself as a single family-analysis branch (reuses the Mode-1 Homologues machinery).
