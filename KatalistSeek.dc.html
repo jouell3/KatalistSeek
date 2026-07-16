@@ -1040,8 +1040,8 @@ class Component extends DCLogic {
     rankError: null, pocketRankError: null, interpretationError: null, discoveryReasonError: null,
     // page-local state
     hb: {},   // Homologues: per-reaction branch state, keyed by rhea_id
-    disc: null, discName: 'pinocembrin', discLoading: false, discReason: {}, discOpen: {},
-    pocket: null, pocketLoading: false, pocketHom: {},
+    disc: null, discFor: null, discLoading: false, discReason: {}, discOpen: {},
+    pocket: null, pocketFor: null, pocketLoading: false, pocketHom: {},
     enzQuery: 'chalcone isomerase', enzCands: null, enzDossier: null, enzLit: null, enzLitLoading: false,
     // Mode 2 (per selected enzyme): 3D pocket + candidate substrates + per-analog pocket-fit
     m2Pocket: null, m2PocketLoading: false, m2pk: null, m2pkLoading: false, m2Disc: null, m2DiscLoading: false,
@@ -1168,8 +1168,12 @@ class Component extends DCLogic {
   // ---------- page loaders ----------
   onEnter(p) {
     // Homologues no longer auto-loads — each reaction branch searches on expand (no model needed).
-    if (p === 'pocket' && this.state.dossier && this.state.dossier.grounded && !this.state.pocket && !this.state.pocketLoading) this.loadPocket();
-    if (p === 'discovery' && !this.state.disc && !this.state.discLoading) this.loadDiscovery();
+    // Discovery & Pocket derive from the shared Mode-1 target (this.state.name); reload when that
+    // target has CHANGED since they last ran (tracked via discFor/pocketFor), not only when empty —
+    // otherwise a stale result from a previous molecule lingers when you switch targets.
+    const tgt = (this.state.name || '').trim();
+    if (p === 'pocket' && this.state.dossier && this.state.dossier.grounded && !this.state.pocketLoading && this.state.pocketFor !== tgt) this.loadPocket();
+    if (p === 'discovery' && !this.state.discLoading && this.state.discFor !== tgt) this.loadDiscovery();
     // Mode-2 pages auto-load off the picked enzyme (like Streamlit's per-page render).
     if (p === 'm2disc' && this._enzAcc() && !this.state.m2Disc && !this.state.m2DiscLoading) this.loadMode2Disc();
     if (p === 'm2pocket' && this._enzAcc() && !this.state.m2pk && !this.state.m2pkLoading) this.loadM2Pocket();
@@ -1347,8 +1351,8 @@ class Component extends DCLogic {
 
   async loadDiscovery() {
     const api = this.state.api || (await import('./webapp/frontend/src/api.js'));
-    const name = (this.state.discName || '').trim(); if (!name) return;
-    this.setState({ discLoading: true, disc: null });
+    const name = (this.state.name || '').trim(); if (!name) return;   // shared Mode-1 target, not a separate box
+    this.setState({ discLoading: true, disc: null, discFor: name });
     try {
       const { job_id } = await api.startDiscovery(name, this.state.backend);
       const result = await api.pollUntilDone(job_id);
@@ -1461,7 +1465,7 @@ class Component extends DCLogic {
   async loadPocket() {
     const api = this.state.api; const d = this.state.dossier;
     if (!api || !d) return;
-    this.setState({ pocketLoading: true });
+    this.setState({ pocketLoading: true, pocket: null, pocketHom: {}, pocketFor: this.state.name.trim() });
     try {
       const { job_id } = await api.startPocket(this.state.name.trim());
       const result = await api.pollUntilDone(job_id);
@@ -1761,8 +1765,8 @@ class Component extends DCLogic {
     const dc = this.state.disc;
     const target = dc ? dc.target_smiles : null;
     const disc = {
-      name: this.state.discName,
-      onName: (e) => this.setState({ discName: e.target.value }),
+      name: this.state.name,                                    // shared Mode-1 target (not a separate box)
+      onName: (e) => this.setState({ name: e.target.value }),
       onKey: (e) => { if (e.key === 'Enter') this.loadDiscovery(); },
       run: () => this.loadDiscovery(),
       loading: this.state.discLoading,
