@@ -1114,7 +1114,7 @@ class Component extends DCLogic {
   // the Mode-1 molecules are also warm-cached in the image, so they resolve instantly & offline-safe).
   ex1() { return ['naringenin', 'vanillin', 'curcumin', 'capsaicin', 'salicylic acid', 'ferulic acid', 'ethyl 4-oxocyclohexanecarboxylate']; }
   ex2() { return ['chalcone isomerase', 'tyrosinase', 'catalase', 'P30074', 'P61626', 'Q9ZT64']; }
-  pickExample1(name) { this.setState({ page: 'mode1', name }); window.scrollTo(0, 0); setTimeout(() => this.run(), 0); }
+  pickExample1(name) { this.setState({ page: 'mode1', name }); window.scrollTo(0, 0); setTimeout(() => this.run(true), 0); }
 
   // Warm the slow derived pages the moment a molecule is grounded (on Run), so they're already
   // computing — or done — by the time the user navigates to them. Both are FREE retrieval jobs (no
@@ -1127,6 +1127,18 @@ class Component extends DCLogic {
     const tgt = (this.state.name || '').trim();
     if (this.state.pocketFor !== tgt && !this.state.pocketLoading) this.loadPocket();
     if (this.state.discFor !== tgt && !this.state.discLoading) this.loadDiscovery();
+  }
+
+  // Warm the Homologues BLAST for each producing-reaction branch so the alignment pipeline is already
+  // running before the user expands a banner. Capped (EBI fair-use) and only from an explicit Run.
+  // loadBranchBlast stores the hits in hb[rheaId] WITHOUT expanding the UI; toggleBranch then sees a
+  // ready result and doesn't re-submit. Skips branches already fetched/in-flight.
+  warmBlast() {
+    const BLAST_PREFETCH_CAP = 4;   // don't submit more than this many speculative EBI jobs per Run
+    this.homoloBranchList().slice(0, BLAST_PREFETCH_CAP).forEach((b) => {
+      const cur = this.hb(b.rheaId);
+      if (!cur.blast && !cur.blastLoading) this.loadBranchBlast(b);
+    });
   }
   pickExample2(q) { this.setState({ page: 'enzyme', enzQuery: q }); window.scrollTo(0, 0); setTimeout(() => this.enzymeSearch(), 0); }
 
@@ -1145,11 +1157,11 @@ class Component extends DCLogic {
     }
   }
 
-  async run() {
+  async run(userInitiated = false) {
     const api = this.state.api || (await import('./webapp/frontend/src/api.js'));
     const name = (this.state.name || '').trim();
     if (!name) return;
-    this.setState({ loading: true, loadingText: `Grounding “${name}” across PubChem / COCONUT / Rhea / UniProt…`, error: null, dossier: null, rank: null });
+    this.setState({ loading: true, loadingText: `Grounding “${name}” across PubChem / COCONUT / Rhea / UniProt…`, error: null, dossier: null, rank: null, hb: {} });
     try {
       const dossier = await api.runMode1(name);
       this.setState({ dossier, loading: false });
@@ -1157,6 +1169,11 @@ class Component extends DCLogic {
         this.rankNow();
       }
       if (dossier.grounded) this.warmPrefetch();   // warm the slow pages (pocket + discovery) in the background
+      // BLAST prefetch only on an EXPLICIT user Run (never the silent mount auto-run): each branch
+      // submits a job to EBI's shared Job Dispatcher (fair-use ~30 concurrent + email; abuse -> block,
+      // and PubChem already IP-blocks us). Firing it for every intro-page visitor would be the abusive
+      // pattern; gating to real user actions + a small cap keeps us safely inside fair use.
+      if (userInitiated && dossier.grounded) this.warmBlast();
     } catch (e) {
       this.setState({ loading: false, error: `Couldn’t reach the grounding service — ${e.message}. Check the API is running, or stay in mock mode.` });
     }
@@ -1568,6 +1585,11 @@ class Component extends DCLogic {
       const b = this._enzBranch(d);
       this.setHb(b.rheaId, { expanded: true });
       this.loadBranchBlast(b);
+      // Warm the two slow Mode-2 pages in the background so they're ready on arrival (mirrors the
+      // Mode-1 warmPrefetch). Both are free retrieval; onEnter's !m2Disc/!m2pk guards + the loading
+      // flags stop a redundant re-fire when the user actually opens the page.
+      this.loadMode2Disc();
+      this.loadM2Pocket();
     } catch (e) { this.setState({ error: e.message }); }
   }
 
@@ -1922,8 +1944,8 @@ class Component extends DCLogic {
       m1: {
         name: this.state.name,
         onName: (e) => this.setState({ name: e.target.value }),
-        onKey: (e) => { if (e.key === 'Enter') this.run(); },
-        run: () => this.run(),
+        onKey: (e) => { if (e.key === 'Enter') this.run(true); },
+        run: () => this.run(true),
         setLocal: () => this.setState({ backend: 'local' }),
         setCloud: () => this.setState({ backend: 'cloud' }),
         localStyle: seg(this.state.backend === 'local'),
