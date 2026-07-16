@@ -256,3 +256,8 @@ eval/out/
 
 # macOS
 .DS_Store
+
+# Firebase CLI artifacts
+.firebase/
+firestore.indexes.json
+functions/
