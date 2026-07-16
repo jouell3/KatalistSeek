@@ -1030,7 +1030,7 @@
 class Component extends DCLogic {
   state = {
     page: 'start', api: null,
-    name: 'naringenin', backend: 'local', autoRank: true,
+    name: 'naringenin', pendingSmiles: null, backend: 'local', autoRank: true,
     fbOpen: false, fbText: '', fbSending: false, fbSent: false,
     loading: false, loadingText: '', error: null,
     dossier: null, rank: null, ranking: false,
@@ -1053,7 +1053,7 @@ class Component extends DCLogic {
     api.configure({ baseUrl: 'auto' });
     this.setState({ api });
     this.loadGuide(api);
-    this.run();                       // populate Mode 1 on first load
+    this.run('mount');                 // populate Mode 1 on first load (silent — no BLAST prefetch)
     // window.__ksAuth is set ASYNCHRONOUSLY by the module script in <head> (dynamic import of the
     // Firebase SDK resolves after this runs). Try now in case it already landed, and again once the
     // "ksauth-ready" event fires. wireAuth() is idempotent so double-calling is harmless.
@@ -1102,6 +1102,10 @@ class Component extends DCLogic {
     try { this.setState({ guide: await api.guide() }); } catch (e) { /* start page degrades */ }
   }
 
+  // Target's grounded structure, when the current Mode-1 name came from a clicked analogue (Task 5)
+  // rather than typed/chip-picked; null means "resolve name -> structure the normal way".
+  _mol() { return this.state.pendingSmiles ? { smiles: this.state.pendingSmiles, label: this.state.name } : null; }
+
   // ---------- quota-gating helper (shared by the 4 paid buttons) ----------
   paidGate(type) {
     if (!this.state.user) return 'Sign in to use reasoning';
@@ -1114,7 +1118,7 @@ class Component extends DCLogic {
   // the Mode-1 molecules are also warm-cached in the image, so they resolve instantly & offline-safe).
   ex1() { return ['naringenin', 'vanillin', 'curcumin', 'capsaicin', 'salicylic acid', 'ferulic acid', 'ethyl 4-oxocyclohexanecarboxylate']; }
   ex2() { return ['chalcone isomerase', 'tyrosinase', 'catalase', 'P30074', 'P61626', 'Q9ZT64']; }
-  pickExample1(name) { this.setState({ page: 'mode1', name }); window.scrollTo(0, 0); setTimeout(() => this.run(true), 0); }
+  pickExample1(name) { this.setState({ page: 'mode1', name, pendingSmiles: null }); window.scrollTo(0, 0); setTimeout(() => this.run('search'), 0); }
 
   // Warm the slow derived pages the moment a molecule is grounded (on Run), so they're already
   // computing — or done — by the time the user navigates to them. Both are FREE retrieval jobs (no
@@ -1157,23 +1161,26 @@ class Component extends DCLogic {
     }
   }
 
-  async run(userInitiated = false) {
+  // source: 'mount' (silent first load) | 'search' (deliberate name/chip/Enter/Run) | 'analogue'
+  // (Task 5: clicked analogue becomes the new target). Only 'search' warms BLAST; anything but
+  // 'mount' warms the free pocket/discovery prefetch.
+  async run(source = 'mount') {
     const api = this.state.api || (await import('./webapp/frontend/src/api.js'));
     const name = (this.state.name || '').trim();
     if (!name) return;
     this.setState({ loading: true, loadingText: `Grounding “${name}” across PubChem / COCONUT / Rhea / UniProt…`, error: null, dossier: null, rank: null, hb: {} });
     try {
-      const dossier = await api.runMode1(name);
+      const dossier = await api.runMode1(name, this._mol());
       this.setState({ dossier, loading: false });
       if (dossier.grounded && this.state.autoRank && (dossier.candidates || []).length) {
         this.rankNow();
       }
-      if (dossier.grounded) this.warmPrefetch();   // warm the slow pages (pocket + discovery) in the background
-      // BLAST prefetch only on an EXPLICIT user Run (never the silent mount auto-run): each branch
+      if (dossier.grounded && source !== 'mount') this.warmPrefetch();   // pocket + discovery (our compute)
+      // BLAST prefetch only on an EXPLICIT user search (never the silent mount auto-run): each branch
       // submits a job to EBI's shared Job Dispatcher (fair-use ~30 concurrent + email; abuse -> block,
       // and PubChem already IP-blocks us). Firing it for every intro-page visitor would be the abusive
       // pattern; gating to real user actions + a small cap keeps us safely inside fair use.
-      if (userInitiated && dossier.grounded) this.warmBlast();
+      if (dossier.grounded && source === 'search') this.warmBlast();      // EBI BLAST only on a deliberate search
     } catch (e) {
       this.setState({ loading: false, error: `Couldn’t reach the grounding service — ${e.message}. Check the API is running, or stay in mock mode.` });
     }
@@ -1186,7 +1193,7 @@ class Component extends DCLogic {
     if (gate) { this.setState({ rankError: gate }); return; }
     this.setState({ ranking: true, rankError: null });
     try {
-      const { job_id } = await api.startRank(this.state.name.trim(), this.state.backend);
+      const { job_id } = await api.startRank(this.state.name.trim(), this.state.backend, this._mol());
       const result = await api.pollUntilDone(job_id);
       this.setState({ rank: result, ranking: false });
       this.refreshQuota();
@@ -1385,7 +1392,7 @@ class Component extends DCLogic {
     const name = (this.state.name || '').trim(); if (!name) return;   // shared Mode-1 target, not a separate box
     this.setState({ discLoading: true, disc: null, discFor: name });
     try {
-      const { job_id } = await api.startDiscovery(name, this.state.backend);
+      const { job_id } = await api.startDiscovery(name, this.state.backend, 25, this._mol());
       const result = await api.pollUntilDone(job_id);
       this.setState({ disc: result, discLoading: false, discReason: {} });
     } catch (e) { this.setState({ discLoading: false, error: e.message }); }
@@ -1498,7 +1505,7 @@ class Component extends DCLogic {
     if (!api || !d) return;
     this.setState({ pocketLoading: true, pocket: null, pocketHom: {}, pocketFor: this.state.name.trim() });
     try {
-      const { job_id } = await api.startPocket(this.state.name.trim());
+      const { job_id } = await api.startPocket(this.state.name.trim(), this._mol());
       const result = await api.pollUntilDone(job_id);
       this.setState({ pocket: result, pocketLoading: false });
     } catch (e) { this.setState({ pocketLoading: false, error: e.message }); }
@@ -1944,8 +1951,8 @@ class Component extends DCLogic {
       m1: {
         name: this.state.name,
         onName: (e) => this.setState({ name: e.target.value }),
-        onKey: (e) => { if (e.key === 'Enter') this.run(true); },
-        run: () => this.run(true),
+        onKey: (e) => { if (e.key === 'Enter') { this.setState({ pendingSmiles: null }); this.run('search'); } },
+        run: () => { this.setState({ pendingSmiles: null }); this.run('search'); },
         setLocal: () => this.setState({ backend: 'local' }),
         setCloud: () => this.setState({ backend: 'cloud' }),
         localStyle: seg(this.state.backend === 'local'),
