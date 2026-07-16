@@ -187,6 +187,17 @@
             <span style="display:block;font-size:12px;font-weight:600;color:var(--muted);margin-bottom:6px">Target molecule</span>
             <input value="{{ m1.name }}" onInput="{{ m1.onName }}" onKeyDown="{{ m1.onKey }}" placeholder="e.g. naringenin" style="width:100%;height:44px;padding:0 14px;border:1px solid var(--border);border-radius:10px;font-family:'IBM Plex Sans';font-size:15.5px;color:var(--ink);background:#fff;outline:none">
           </label>
+          <div style="position:relative">
+            <button onClick="{{ histM1.toggle }}" style="height:44px;padding:0 14px;border:1px solid var(--border);border-radius:10px;background:#fff;color:var(--muted);font-family:'IBM Plex Sans';font-size:13px;font-weight:600;cursor:pointer;white-space:nowrap">🕘 History ({{ histM1.count }})</button>
+            <sc-if value="{{ histM1.open }}">
+              <div style="position:absolute;right:0;top:48px;z-index:30;width:280px;max-height:320px;overflow:auto;background:#fff;border:1px solid var(--border);border-radius:12px;box-shadow:0 8px 28px rgba(16,24,40,.16);padding:6px">
+                <sc-if value="{{ histM1.empty }}"><div style="padding:12px;font-size:12.5px;color:var(--muted)">Molecules you explore will appear here.</div></sc-if>
+                <sc-for list="{{ histM1.items }}" as="h">
+                  <div onClick="{{ h.pick }}" style="padding:9px 11px;border-radius:8px;font-size:13px;cursor:pointer;overflow-wrap:anywhere">{{ h.label }}</div>
+                </sc-for>
+              </div>
+            </sc-if>
+          </div>
           <div>
             <span style="display:block;font-size:12px;font-weight:600;color:var(--muted);margin-bottom:6px">Reasoning model</span>
             <div style="display:inline-flex;padding:3px;background:#eef0f4;border-radius:10px;gap:2px">
@@ -535,6 +546,17 @@
             <span style="display:block;font-size:12px;font-weight:600;color:var(--muted);margin-bottom:6px">Enzyme</span>
             <input value="{{ enz.query }}" onInput="{{ enz.onQuery }}" onKeyDown="{{ enz.onKey }}" placeholder="e.g. chalcone isomerase, or an accession like P41088" style="width:100%;height:44px;padding:0 14px;border:1px solid var(--border);border-radius:10px;font-family:'IBM Plex Sans';font-size:15px;color:var(--ink);background:#fff;outline:none">
           </label>
+          <div style="position:relative">
+            <button onClick="{{ histM2.toggle }}" style="height:44px;padding:0 14px;border:1px solid var(--border);border-radius:10px;background:#fff;color:var(--muted);font-family:'IBM Plex Sans';font-size:13px;font-weight:600;cursor:pointer;white-space:nowrap">🕘 History ({{ histM2.count }})</button>
+            <sc-if value="{{ histM2.open }}">
+              <div style="position:absolute;right:0;top:48px;z-index:30;width:280px;max-height:320px;overflow:auto;background:#fff;border:1px solid var(--border);border-radius:12px;box-shadow:0 8px 28px rgba(16,24,40,.16);padding:6px">
+                <sc-if value="{{ histM2.empty }}"><div style="padding:12px;font-size:12.5px;color:var(--muted)">Enzymes you open will appear here.</div></sc-if>
+                <sc-for list="{{ histM2.items }}" as="h">
+                  <div onClick="{{ h.pick }}" style="padding:9px 11px;border-radius:8px;font-size:13px;cursor:pointer;overflow-wrap:anywhere">{{ h.label }}</div>
+                </sc-for>
+              </div>
+            </sc-if>
+          </div>
           <button onClick="{{ enz.search }}" style="height:44px;padding:0 26px;border:none;border-radius:10px;background:var(--accent);color:#fff;font-family:'IBM Plex Sans';font-size:14.5px;font-weight:600;cursor:pointer;box-shadow:0 1px 2px rgba(16,24,40,.12)">Search</button>
         </div>
         <div style="display:flex;align-items:center;gap:8px;margin-top:13px;flex-wrap:wrap">
@@ -1050,6 +1072,8 @@ class Component extends DCLogic {
     // Mode 2 (per selected enzyme): 3D pocket + candidate substrates + per-analog pocket-fit
     m2Pocket: null, m2PocketLoading: false, m2pk: null, m2pkLoading: false, m2Disc: null, m2DiscLoading: false,
     m2Fam: null, m2FamLoading: false, m2Rank: {},
+    // Session-only history (per mode) — molecules resolved in Mode 1, enzymes picked in Mode 2
+    m1History: [], m2History: [], histM1Open: false, histM2Open: false,
   };
 
   async componentDidMount() {
@@ -1178,6 +1202,17 @@ class Component extends DCLogic {
   // source: 'mount' (silent first load) | 'search' (deliberate name/chip/Enter/Run) | 'analogue'
   // (Task 5: clicked analogue becomes the new target). Only 'search' warms BLAST; anything but
   // 'mount' warms the free pocket/discovery prefetch.
+  // ---------- session-only history (per mode; not persisted, never seeded by the silent mount run) ----------
+  pushHistory(which, entry) {
+    const key = which === 'm1' ? (entry.smiles || entry.label) : entry.accession;
+    const listName = which === 'm1' ? 'm1History' : 'm2History';
+    const rest = (this.state[listName] || []).filter((e) => (which === 'm1' ? (e.smiles || e.label) : e.accession) !== key);
+    this.setState({ [listName]: [entry, ...rest].slice(0, 25) });
+  }
+  toggleHist(which) { this.setState(which === 'm1' ? { histM1Open: !this.state.histM1Open } : { histM2Open: !this.state.histM2Open }); }
+  pickHistM1(e) { this.setState({ name: e.label, pendingSmiles: e.smiles || null, page: 'mode1', histM1Open: false }); window.scrollTo(0, 0); this.run('search'); }
+  pickHistM2(e) { this.setState({ page: 'enzyme', histM2Open: false }); window.scrollTo(0, 0); this.pickEnzyme(e.accession); }
+
   async run(source = 'mount') {
     const api = this.state.api || (await import('./webapp/frontend/src/api.js'));
     const name = (this.state.name || '').trim();
@@ -1186,6 +1221,7 @@ class Component extends DCLogic {
     try {
       const dossier = await api.runMode1(name, this._mol());
       this.setState({ dossier, loading: false });
+      if (dossier.grounded && source !== 'mount') this.pushHistory('m1', { label: this.state.name, smiles: this.state.pendingSmiles, at: Date.now() });
       if (dossier.grounded && this.state.autoRank && (dossier.candidates || []).length) {
         this.rankNow();
       }
@@ -1608,6 +1644,7 @@ class Component extends DCLogic {
     try {
       const d = await api.enzymeDossier(acc);
       this.setState({ enzDossier: d, enzCands: null });
+      this.pushHistory('m2', { label: d.protein_name || acc, accession: acc, at: Date.now() });
       // Auto-run the family analysis (BLAST) on the enzyme — like Streamlit's render_seed_family.
       const b = this._enzBranch(d);
       this.setHb(b.rheaId, { expanded: true });
@@ -1952,6 +1989,12 @@ class Component extends DCLogic {
 
     return {
       nav, liveBadge,
+      histM1: { open: this.state.histM1Open, count: (this.state.m1History||[]).length, toggle: () => this.toggleHist('m1'),
+        empty: !(this.state.m1History||[]).length,
+        items: (this.state.m1History||[]).map((e) => ({ label: e.label, pick: () => this.pickHistM1(e) })) },
+      histM2: { open: this.state.histM2Open, count: (this.state.m2History||[]).length, toggle: () => this.toggleHist('m2'),
+        empty: !(this.state.m2History||[]).length,
+        items: (this.state.m2History||[]).map((e) => ({ label: e.label, pick: () => this.pickHistM2(e) })) },
       user: this.state.user, noUser: !this.state.user,
       signIn: () => this.signIn(), signOutUser: () => this.signOutUser(),
       isStart: page === 'start', isMode1: page === 'mode1',
