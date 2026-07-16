@@ -35,3 +35,27 @@ def test_name_path_unchanged_when_no_smiles(monkeypatch):
     out = modes.run_mode1("whatever")   # no smiles -> name path -> honest failure
     assert out["grounded"] is False
     assert "resolve" in out["message"].lower()
+
+
+from fastapi.testclient import TestClient
+
+
+def test_resolve_accepts_smiles(monkeypatch):
+    from webapp.backend.app.main import app
+    from katalistseek.core import modes as m
+    monkeypatch.setattr(m, "name_to_smiles", lambda *a, **k: (_ for _ in ()).throw(AssertionError("no name path")))
+    monkeypatch.setattr(m, "is_natural_product", lambda s, client=None: {"label": "natural", "color": "#1a7f37", "organisms": []})
+    monkeypatch.setattr(m, "query_rhea", lambda s, client=None: {"matches": []})
+    c = TestClient(app)
+    r = c.post("/api/v1/resolve", json={"name": "naringenin", "smiles": "C1[C@H](OC2=CC(=CC(=C2C1=O)O)O)C3=CC=C(C=C3)O", "label": "naringenin"})
+    assert r.status_code == 200
+    body = r.json()
+    assert body["target"] == "naringenin"
+    assert body["smiles"] is not None
+
+
+def test_resolve_name_only_still_works():
+    from webapp.backend.app.main import app
+    c = TestClient(app)
+    r = c.post("/api/v1/resolve", json={"name": "naringenin"})  # no smiles key -> name path (backward compat)
+    assert r.status_code == 200

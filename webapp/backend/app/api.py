@@ -578,7 +578,7 @@ def _discovery_reason_job(handle, kind, sub, analog, target, backend):
 # ----------------------------------------------------------------------------- sync: resolve + Mode 1
 @router.post("/resolve", response_model=ResolveResponse)
 def resolve(req: NameRequest):
-    raw = modes.run_mode1(req.name.strip())               # CORE: grounded resolve + gate
+    raw = modes.run_mode1(req.name.strip(), smiles=req.smiles, label=req.label)               # CORE: grounded resolve + gate
     d = _normalize_claims(dossier_to_dict(raw))
     d["natural_signal"] = _natural_signal(d.get("natural_signal"))
     return {k: d.get(k) for k in
@@ -587,7 +587,7 @@ def resolve(req: NameRequest):
 
 @router.post("/mode1/run", response_model=Mode1Response)
 def mode1_run(req: NameRequest):
-    raw = modes.run_mode1(req.name.strip())               # CORE
+    raw = modes.run_mode1(req.name.strip(), smiles=req.smiles, label=req.label)               # CORE
     d = _normalize_claims(dossier_to_dict(raw))           # full dossier shape
     d["natural_signal"] = _natural_signal(d.get("natural_signal"))
     return d
@@ -604,7 +604,7 @@ def job_status(job_id: str):
 
 @router.post("/jobs/rank", response_model=JobCreated)
 def rank(req: ReasonRequest, uid: str = Depends(require_quota("rank"))):
-    raw = modes.run_mode1(req.name.strip())               # CORE: re-ground (cheap; cached by http layer)
+    raw = modes.run_mode1(req.name.strip(), smiles=req.smiles, label=req.label)               # CORE: re-ground (cheap; cached by http layer)
     backend = _resolve_backend(req.backend)
     job_id = registry.start(
         "rank",
@@ -614,7 +614,7 @@ def rank(req: ReasonRequest, uid: str = Depends(require_quota("rank"))):
 
 @router.post("/jobs/pocket", response_model=JobCreated)
 def pocket(req: NameRequest):
-    raw = modes.run_mode1(req.name.strip())               # CORE
+    raw = modes.run_mode1(req.name.strip(), smiles=req.smiles, label=req.label)               # CORE
     cands = raw.get("candidates")
     if not cands:
         raise HTTPException(400, detail="no grounded candidates for this target")
@@ -727,7 +727,7 @@ def interpretation(body: dict, uid: str = Depends(require_quota("interpretation"
 
 @router.post("/jobs/discovery", response_model=JobCreated)
 def discovery(req: ReasonRequest, max_analogues: int = 25):
-    raw = modes.run_mode1(req.name.strip())               # CORE
+    raw = modes.run_mode1(req.name.strip(), smiles=req.smiles, label=req.label)               # CORE
     smiles = raw.get("smiles")
     target = smiles.value if smiles else None
     if not target:

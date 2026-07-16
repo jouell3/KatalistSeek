@@ -67,11 +67,15 @@ class Mode1Response(ResolveResponse):
 
 class NameRequest(BaseModel):
     name: str
+    smiles: str | None = None
+    label: str | None = None
 
 
 class ReasonRequest(BaseModel):
     name: str
     backend: Literal["local", "cloud"] = "local"
+    smiles: str | None = None
+    label: str | None = None
 
 
 class JobCreated(BaseModel):
