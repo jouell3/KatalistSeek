@@ -34,6 +34,10 @@ export function configure({ baseUrl = null, pollMs = 1500 } = {}) {
 export const isLive = () => !!BASE;
 export function setIdToken(token) { ID_TOKEN = token || null; }
 
+// When a target came from a clicked analogue we already hold its grounded SMILES — send it so the
+// backend uses the structure directly instead of re-resolving the (often InChIKey/ID) name.
+const withMol = (base, mol) => (mol && mol.smiles) ? { ...base, smiles: mol.smiles, label: mol.label } : base;
+
 async function req(method, path, body) {
   if (!BASE) return mock(method, path, body);          // MOCK
   const headers = {};
@@ -53,8 +57,8 @@ async function req(method, path, body) {
 }
 
 // ---- Sync endpoints -------------------------------------------------------
-export const resolve    = (name)            => req("POST", "/resolve", { name });
-export const runMode1   = (name)            => req("POST", "/mode1/run", { name });
+export const resolve    = (name, mol = null)            => req("POST", "/resolve", withMol({ name }, mol));
+export const runMode1   = (name, mol = null)            => req("POST", "/mode1/run", withMol({ name }, mol));
 export const enzymeSearch = (q)             => req("GET", `/enzyme/search?q=${encodeURIComponent(q)}`);
 export const enzymeDossier = (accession)    => req("GET", `/enzyme/${encodeURIComponent(accession)}`);
 export const literature = (q, keywords = "", patents = false) => req("GET", `/literature?q=${encodeURIComponent(q)}&keywords=${encodeURIComponent(keywords)}&patents=${patents ? "true" : "false"}`);
@@ -75,8 +79,8 @@ export const meQuota    = ()                => req("GET", "/me/quota");
 export const submitFeedback = (text, email = "", page = "") => req("POST", "/feedback", { text, email, page });
 
 // ---- Job endpoints (create -> poll) ---------------------------------------
-export const startRank      = (name, backend = "local")           => req("POST", "/jobs/rank", { name, backend });
-export const startPocket    = (name)                              => req("POST", "/jobs/pocket", { name });
+export const startRank      = (name, backend = "local", mol = null) => req("POST", "/jobs/rank", withMol({ name, backend }, mol));
+export const startPocket    = (name, mol = null)                    => req("POST", "/jobs/pocket", withMol({ name }, mol));
 export const startPocketHomolog = (body)                          => req("POST", "/jobs/pocket-homolog", body);
 export const startBlast     = (body)                              => req("POST", "/jobs/blast", body);
 export const startMsa       = (body)                              => req("POST", "/jobs/msa", body);
@@ -87,7 +91,7 @@ export const startEnzymePocket   = (body)                         => req("POST",
 export const startMode2Discovery = (body)                         => req("POST", "/jobs/mode2-discovery", body);
 export const startFamilyPockets  = (body)                         => req("POST", "/jobs/family-pockets", body);
 export const startPocketRank     = (body)                         => req("POST", "/jobs/pocket-rank", body);
-export const startDiscovery = (name, backend = "local", max = 25) => req("POST", `/jobs/discovery?max_analogues=${max}`, { name, backend });
+export const startDiscovery = (name, backend = "local", max = 25, mol = null) => req("POST", `/jobs/discovery?max_analogues=${max}`, withMol({ name, backend }, mol));
 export const startDiscoveryReason = (body)                        => req("POST", "/jobs/discovery/reason", body);
 export const pollJob        = (jobId)                             => req("GET", `/jobs/${jobId}`);
 
