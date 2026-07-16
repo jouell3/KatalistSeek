@@ -38,6 +38,12 @@ COPY . /app
 RUN pip install --no-cache-dir -e . \
     && pip install --no-cache-dir -r webapp/backend/requirements.txt
 
+# Seed the runtime HTTP cache with the demo molecules' PubChem responses. PubChem throttles Cloud
+# Run's IP, so these pre-fetched (full-stereo) entries let the example + money-shot molecules resolve
+# from cache, while arbitrary molecules fall through to the live CACTUS fallback. Entries are
+# immutable structure lookups (name -> SMILES/CID), safe to bake.
+RUN mkdir -p /app/data/http_cache && cp webapp/backend/warm_cache/*.json /app/data/http_cache/
+
 ENV PYTHONUNBUFFERED=1
 # Cloud Run injects $PORT (usually 8080); default it for plain `docker run`.
 ENV PORT=8080

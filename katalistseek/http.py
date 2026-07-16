@@ -7,6 +7,14 @@ from .cache import CachingTransport, clear_dir, cache_stats
 
 _RETRY_BACKOFF = 1.0   # seconds between retry attempts after a timeout
 
+# Identify the tool + a contact on every outbound request. PubChem's WAF (and EBI etiquette) throttle
+# or 503 unidentified library user-agents (httpx's default is "python-httpx/x"), especially from
+# datacenter IPs — which broke name->SMILES resolution once deployed to Cloud Run. A descriptive UA
+# is the documented courtesy for these free services.  Override the contact via KATALISTSEEK_EMAIL.
+import os as _os
+_CONTACT = _os.environ.get("KATALISTSEEK_EMAIL", "katalistseek@example.com")
+_DEFAULT_HEADERS = {"User-Agent": f"KatalistSeek/1.0 (+https://katalistseek.web.app; mailto:{_CONTACT})"}
+
 
 def _retrying(retries, send):
     """Call send(); on an httpx TIMEOUT (a slow/unresponsive server), retry up to `retries` more
@@ -50,7 +58,7 @@ def enable_http_cache(cache_dir=DEFAULT_CACHE_DIR, *, upstream=None) -> None:
         _CACHE_CLIENT.close()
     _CACHE_DIR = cache_dir
     _CACHE_CLIENT = httpx.Client(transport=CachingTransport(_CACHE_DIR, upstream=upstream),
-                                 timeout=_SHARED_TIMEOUT, follow_redirects=True)
+                                 timeout=_SHARED_TIMEOUT, follow_redirects=True, headers=_DEFAULT_HEADERS)
 
 
 def disable_http_cache() -> None:
@@ -75,7 +83,7 @@ def cache_status() -> dict:
 def get_json(url: str, params: dict | None = None,
              timeout: float = 10.0, client: httpx.Client | None = None, retries: int = 0) -> dict:
     owns = client is None and _CACHE_CLIENT is None
-    client = client or _CACHE_CLIENT or httpx.Client(timeout=timeout, follow_redirects=True)
+    client = client or _CACHE_CLIENT or httpx.Client(timeout=timeout, follow_redirects=True, headers=_DEFAULT_HEADERS)
 
     def _send():
         resp = client.get(url, params=params, timeout=timeout)
@@ -91,7 +99,7 @@ def get_json(url: str, params: dict | None = None,
 def post_json(url: str, json_body: dict,
               timeout: float = 120.0, client: httpx.Client | None = None, retries: int = 0) -> dict:
     owns = client is None and _CACHE_CLIENT is None
-    client = client or _CACHE_CLIENT or httpx.Client(timeout=timeout, follow_redirects=True)
+    client = client or _CACHE_CLIENT or httpx.Client(timeout=timeout, follow_redirects=True, headers=_DEFAULT_HEADERS)
 
     def _send():
         resp = client.post(url, json=json_body, timeout=timeout)
@@ -107,7 +115,7 @@ def post_json(url: str, json_body: dict,
 def get_text(url: str, params: dict | None = None,
              timeout: float = 30.0, client: httpx.Client | None = None, retries: int = 0) -> str:
     owns = client is None and _CACHE_CLIENT is None
-    client = client or _CACHE_CLIENT or httpx.Client(timeout=timeout, follow_redirects=True)
+    client = client or _CACHE_CLIENT or httpx.Client(timeout=timeout, follow_redirects=True, headers=_DEFAULT_HEADERS)
 
     def _send():
         resp = client.get(url, params=params, timeout=timeout)
@@ -123,7 +131,7 @@ def get_text(url: str, params: dict | None = None,
 def post_form(url: str, data: dict,
               timeout: float = 30.0, client: httpx.Client | None = None) -> str:
     owns = client is None and _CACHE_CLIENT is None
-    client = client or _CACHE_CLIENT or httpx.Client(timeout=timeout, follow_redirects=True)
+    client = client or _CACHE_CLIENT or httpx.Client(timeout=timeout, follow_redirects=True, headers=_DEFAULT_HEADERS)
     try:
         resp = client.post(url, data=data, timeout=timeout)  # httpx form-encodes a dict passed as data=
         resp.raise_for_status()

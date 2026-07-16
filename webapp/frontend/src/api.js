@@ -20,7 +20,7 @@ let POLL_MS = 1500;
 let ID_TOKEN = null;   // Firebase ID token; attached to LIVE requests when present.
 
 // Set at deploy time (Task 7) to the Cloud Run service URL, e.g. "https://katalistseek-api-xxxx.run.app/api/v1".
-const PROD_API = "https://REPLACE_WITH_CLOUD_RUN_URL/api/v1";
+const PROD_API = "https://katalistseek-api-277071056102.europe-west1.run.app/api/v1";
 
 export function configure({ baseUrl = null, pollMs = 1500 } = {}) {
   if (baseUrl === "auto") {
