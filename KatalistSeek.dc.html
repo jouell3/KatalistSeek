@@ -12,7 +12,15 @@
       const { initializeApp } = await import("https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js");
       const { getAuth, GoogleAuthProvider, signInWithPopup, onAuthStateChanged, signOut }
         = await import("https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js");
-      const firebaseConfig = { /* REPLACE_WITH_FIREBASE_WEB_CONFIG */ };
+      const firebaseConfig = {
+        apiKey: "AIzaSyC9YEibkcdRkKYNP9wxjJbjPOJ0StM6PXU",
+        authDomain: "katalistseek.firebaseapp.com",
+        projectId: "katalistseek",
+        storageBucket: "katalistseek.firebasestorage.app",
+        messagingSenderId: "277071056102",
+        appId: "1:277071056102:web:c2d3a67ec2ee4cbdf2ff27",
+        measurementId: "G-3J0ZENVD2E",
+      };
       if (!firebaseConfig || !firebaseConfig.apiKey) return;  // not configured yet -> no error, app runs signed-out
       const app = initializeApp(firebaseConfig);
       window.__ksAuth = { auth: getAuth(app), provider: new GoogleAuthProvider(), signInWithPopup, onAuthStateChanged, signOut };

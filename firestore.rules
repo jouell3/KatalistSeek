@@ -1,0 +1,14 @@
+rules_version = '2';
+// KatalistSeek quota store. The browser uses Firebase only for AUTH; it never reads/writes quota
+// directly (quota is read through the backend GET /me/quota and written by the Admin SDK, which
+// bypasses these rules). So the client can NEVER inflate its own counter:
+//   - read : a signed-in user may read only their own doc (defensive; the app doesn't rely on it).
+//   - write: denied to all clients — only the Cloud Run Admin SDK writes.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /users/{uid} {
+      allow read:  if request.auth != null && request.auth.uid == uid;
+      allow write: if false;
+    }
+  }
+}

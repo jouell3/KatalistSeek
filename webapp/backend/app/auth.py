@@ -113,7 +113,10 @@ class FirestoreQuotaStore(QuotaStore):
     def _client(self):
         if self._db is None:
             from google.cloud import firestore
-            self._db = firestore.Client()
+            # KS_FIRESTORE_DATABASE targets a NAMED database (this project's is "katalistseek", not
+            # the conventional "(default)"); unset -> the SDK's default database.
+            db_name = os.environ.get("KS_FIRESTORE_DATABASE")
+            self._db = firestore.Client(database=db_name) if db_name else firestore.Client()
         return self._db
 
     def try_consume(self, uid: str, button_type: str, email: str | None = None) -> ConsumeResult:

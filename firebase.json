@@ -1,0 +1,27 @@
+{
+  "hosting": {
+    "public": ".",
+    "ignore": [
+      "firebase.json",
+      "**/.*",
+      "**/node_modules/**",
+      "webapp/backend/**",
+      "katalistseek/**",
+      "tests/**",
+      "docs/**",
+      "data/**",
+      "eval/**",
+      "graphify-out/**",
+      "*.md",
+      "pyproject.toml",
+      "uv.lock"
+    ],
+    "rewrites": [
+      { "source": "**", "destination": "/KatalistSeek.dc.html" }
+    ]
+  },
+  "firestore": {
+    "database": "katalistseek",
+    "rules": "firestore.rules"
+  }
+}
