@@ -1134,6 +1134,10 @@ class Component extends DCLogic {
   // rather than typed/chip-picked; null means "resolve name -> structure the normal way".
   _mol() { return this.state.pendingSmiles ? { smiles: this.state.pendingSmiles, label: this.state.name } : null; }
 
+  // Identity used by the Discovery/Pocket reload guards: label + the grounded SMILES (if any), so an
+  // analogue-walk to a DIFFERENT structure that shares a label still triggers a reload (M1 fix).
+  _targetKey() { return `${(this.state.name || '').trim()} ${this.state.pendingSmiles || ''}`; }
+
   // ---------- quota-gating helper (shared by the 4 paid buttons) ----------
   paidGate(type) {
     if (!this.state.user) return 'Sign in to use reasoning';
@@ -1166,7 +1170,7 @@ class Component extends DCLogic {
   warmPrefetch() {
     const api = this.state.api; if (!api || !api.isLive()) return;
     const d = this.state.dossier; if (!d || !d.grounded) return;
-    const tgt = (this.state.name || '').trim();
+    const tgt = this._targetKey();
     if (this.state.pocketFor !== tgt && !this.state.pocketLoading) this.loadPocket();
     if (this.state.discFor !== tgt && !this.state.discLoading) this.loadDiscovery();
   }
@@ -1259,7 +1263,7 @@ class Component extends DCLogic {
     // Discovery & Pocket derive from the shared Mode-1 target (this.state.name); reload when that
     // target has CHANGED since they last ran (tracked via discFor/pocketFor), not only when empty —
     // otherwise a stale result from a previous molecule lingers when you switch targets.
-    const tgt = (this.state.name || '').trim();
+    const tgt = this._targetKey();
     if (p === 'pocket' && this.state.dossier && this.state.dossier.grounded && !this.state.pocketLoading && this.state.pocketFor !== tgt) this.loadPocket();
     if (p === 'discovery' && !this.state.discLoading && this.state.discFor !== tgt) this.loadDiscovery();
     // Mode-2 pages auto-load off the picked enzyme (like Streamlit's per-page render).
@@ -1443,7 +1447,7 @@ class Component extends DCLogic {
   async loadDiscovery() {
     const api = this.state.api || (await import('./webapp/frontend/src/api.js'));
     const name = (this.state.name || '').trim(); if (!name) return;   // shared Mode-1 target, not a separate box
-    this.setState({ discLoading: true, disc: null, discFor: name });
+    this.setState({ discLoading: true, disc: null, discFor: this._targetKey() });
     try {
       const { job_id } = await api.startDiscovery(name, this.state.backend, 25, this._mol());
       const result = await api.pollUntilDone(job_id);
@@ -1559,7 +1563,7 @@ class Component extends DCLogic {
   async loadPocket() {
     const api = this.state.api; const d = this.state.dossier;
     if (!api || !d) return;
-    this.setState({ pocketLoading: true, pocket: null, pocketHom: {}, pocketFor: this.state.name.trim() });
+    this.setState({ pocketLoading: true, pocket: null, pocketHom: {}, pocketFor: this._targetKey() });
     try {
       const { job_id } = await api.startPocket(this.state.name.trim(), this._mol());
       const result = await api.pollUntilDone(job_id);
