@@ -620,6 +620,7 @@
         <p style="font-size:12px;color:var(--muted);margin:0 0 8px;line-height:1.5">Structural similarity + measured pocket geometry — HYPOTHESES, not evidence of activity.</p>
         <sc-if value="{{ m2.discLoading }}"><div style="display:flex;align-items:center;gap:10px;color:var(--muted);font-size:13px;margin-top:8px"><span style="width:16px;height:16px;border:2px solid #e2e4ea;border-top-color:var(--accent);border-radius:50%;display:inline-block;animation:ks-spin .7s linear infinite"></span> Resolving native substrate → COCONUT analogues → Rhea cross-check…</div></sc-if>
         <sc-if value="{{ m2.discErr }}"><div style="font-size:13px;color:#7c3f00;background:#fdf4e7;border:1px solid #f2ddbb;border-radius:10px;padding:10px 13px;margin-top:8px">{{ m2.discErr }}</div></sc-if>
+        <sc-if value="{{ m2.noAnalogues }}"><div style="font-size:13px;color:var(--muted);background:#f6f7f9;border:1px solid var(--border);border-radius:10px;padding:12px 15px;margin-top:8px;line-height:1.55">No natural-product analogues found in COCONUT for this enzyme's substrate. Its substrate may not be natural-product-like (e.g. an amino acid or a simple cofactor), so there is nothing structurally similar to propose — this is an honest empty result, not an error.</div></sc-if>
         <sc-if value="{{ m2.hasDisc }}">
         <div style="margin-top:8px">
           <sc-if value="{{ m2.hasSection1 }}">
@@ -1647,7 +1648,9 @@ class Component extends DCLogic {
       m2Disc: null, m2DiscLoading: false, m2Fam: null, m2FamLoading: false, m2Rank: {} });
     try {
       const d = await api.enzymeDossier(acc);
-      this.setState({ enzDossier: d, enzCands: null });
+      // reflect the picked enzyme in the search field (esp. when arrived via cross-talk / history,
+      // where the box would otherwise still show the previous query).
+      this.setState({ enzDossier: d, enzCands: null, enzQuery: d.protein_name || acc });
       this.pushHistory('m2', { label: d.protein_name || acc, accession: acc, at: Date.now() });
       // Auto-run the family analysis (BLAST) on the enzyme — like Streamlit's render_seed_family.
       const b = this._enzBranch(d);
@@ -1961,6 +1964,9 @@ class Component extends DCLogic {
       enzName: ed ? ed.protein_name : '', enzAcc: ed ? ed.accession : '',
       discLoading: this.state.m2DiscLoading, loadDisc: () => this.loadMode2Disc(),
       hasDisc: !!(md && !md.err && ((md.section1 || []).length || (md.section2 || []).length)),
+      // honest empty state: job finished cleanly but COCONUT surfaced no analogues (e.g. the
+      // enzyme's substrate is an amino acid / simple cofactor, not natural-product-like).
+      noAnalogues: !!(md && !md.err && !this.state.m2DiscLoading && !((md.section1 || []).length || (md.section2 || []).length)),
       discErr: (md && md.err) ? md.err : '', discSource: md ? (md.source || '') : '',
       hasSection1: !!(md && (md.section1 || []).length), hasSection2: !!(md && (md.section2 || []).length),
       section1: md ? (md.section1 || []).map((a) => this._m2Analog(a)) : [],
