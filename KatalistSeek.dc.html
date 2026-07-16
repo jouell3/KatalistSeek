@@ -1115,6 +1115,19 @@ class Component extends DCLogic {
   ex1() { return ['naringenin', 'vanillin', 'curcumin', 'capsaicin', 'salicylic acid', 'ferulic acid', 'ethyl 4-oxocyclohexanecarboxylate']; }
   ex2() { return ['chalcone isomerase', 'tyrosinase', 'catalase', 'P30074', 'P61626', 'Q9ZT64']; }
   pickExample1(name) { this.setState({ page: 'mode1', name }); window.scrollTo(0, 0); setTimeout(() => this.run(), 0); }
+
+  // Warm the slow derived pages the moment a molecule is grounded (on Run), so they're already
+  // computing — or done — by the time the user navigates to them. Both are FREE retrieval jobs (no
+  // quota): Pocket = AlphaFold + fpocket (the slow, CPU-bound one), Discovery = the analogue survey.
+  // The registry runs up to 8 workers, and onEnter's discFor/pocketFor guards mean the page won't
+  // re-fire these. Live only (mock loaders are instant). Guarded so a switch of target re-warms.
+  warmPrefetch() {
+    const api = this.state.api; if (!api || !api.isLive()) return;
+    const d = this.state.dossier; if (!d || !d.grounded) return;
+    const tgt = (this.state.name || '').trim();
+    if (this.state.pocketFor !== tgt && !this.state.pocketLoading) this.loadPocket();
+    if (this.state.discFor !== tgt && !this.state.discLoading) this.loadDiscovery();
+  }
   pickExample2(q) { this.setState({ page: 'enzyme', enzQuery: q }); window.scrollTo(0, 0); setTimeout(() => this.enzymeSearch(), 0); }
 
   // ---------- feedback (header, everywhere) -> POST /feedback -> Firestore ----------
@@ -1143,6 +1156,7 @@ class Component extends DCLogic {
       if (dossier.grounded && this.state.autoRank && (dossier.candidates || []).length) {
         this.rankNow();
       }
+      if (dossier.grounded) this.warmPrefetch();   // warm the slow pages (pocket + discovery) in the background
     } catch (e) {
       this.setState({ loading: false, error: `Couldn’t reach the grounding service — ${e.message}. Check the API is running, or stay in mock mode.` });
     }
