@@ -102,15 +102,25 @@ class FirestoreQuotaStore(QuotaStore):
     Writes go through the Admin SDK (bypasses security rules) — the client can never inflate its
     own counter (firestore.rules denies client writes)."""
     def __init__(self, client=None):
-        if client is None:
-            from google.cloud import firestore
-            client = firestore.Client()
+        # Build the firestore.Client() LAZILY (on first counter access) rather than at construction.
+        # get_quota_store() resolves as a FastAPI dependency BEFORE the token verifier runs, so an
+        # unauthenticated request would otherwise construct the client (needs Application Default
+        # Credentials) and 500 before the verifier could 401. Deferring keeps unauthenticated
+        # requests off Firestore entirely — they 401 cleanly, and a Firestore/ADC hiccup never turns
+        # a 401 into a 500. An injected client (tests) is used as-is.
         self._db = client
+
+    def _client(self):
+        if self._db is None:
+            from google.cloud import firestore
+            self._db = firestore.Client()
+        return self._db
 
     def try_consume(self, uid: str, button_type: str, email: str | None = None) -> ConsumeResult:
         _check_button(button_type)
         from google.cloud import firestore
-        ref = self._db.collection("users").document(uid)
+        db = self._client()
+        ref = db.collection("users").document(uid)
 
         @firestore.transactional
         def _txn(txn):
@@ -128,10 +138,10 @@ class FirestoreQuotaStore(QuotaStore):
             txn.set(ref, payload, merge=True)
             return ConsumeResult(True, used + 1, LIMIT)
 
-        return _txn(self._db.transaction())
+        return _txn(db.transaction())
 
     def usage(self, uid: str) -> dict:
-        snap = self._db.collection("users").document(uid).get()
+        snap = self._client().collection("users").document(uid).get()
         quota = (snap.to_dict() or {}).get("quota") or {}
         return {b: int(quota.get(b, 0)) for b in sorted(BUTTON_TYPES)}
 

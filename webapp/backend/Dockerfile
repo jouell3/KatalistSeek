@@ -1,24 +1,39 @@
 # KatalistSeek backend image.  BUILD FROM THE REPO ROOT so the katalistseek package + the prebuilt
-# Rhea index are in the context:
-#     docker build -f webapp/backend/Dockerfile -t katalistseek-api .
+# Rhea index are in the context, and TARGET linux/amd64 (Cloud Run's runtime — also required so
+# fpocket links its bundled LINUXAMD64 molfile plugin):
+#     docker build --platform linux/amd64 -f webapp/backend/Dockerfile -t katalistseek-api .
 #
-# Cloud Run:  gcloud run deploy ... --source . (Cloud Build reads this Dockerfile; see the plan T7).
-FROM python:3.13-slim
+# Cloud Run:  gcloud run deploy ... --source .  (Cloud Build builds amd64 by default; see plan T7).
 
-# System deps:
-#  - fpocket  : pocket geometry (the core shells out to it).  Debian package, no build needed.
-#  RDKit is a pip wheel (manylinux), NOT apt.  BLAST is a REMOTE EBI REST service in this codebase
-#  (katalistseek/clients/blast.py -> https://www.ebi.ac.uk/Tools/services/rest/ncbiblast), so there
-#  is NO local blastp/makeblastdb to install.  Clustal Omega is likewise a remote EBI job.
+# ---- stage 1: compile fpocket from source --------------------------------------------------------
+# fpocket is NOT in Debian's repos, so we build it.  Two gotchas handled here:
+#  - GCC 14 (trixie) promotes -Wincompatible-pointer-types to a hard error; fpocket 4.2.3's C
+#    predates that, so we pass -fpermissive (GCC 14's escape hatch to demote it back to a warning).
+#  - fpocket bundles a prebuilt LINUXAMD64 molfile plugin (.a), so the image MUST be amd64.
+FROM python:3.13-slim AS fpocket-builder
 RUN apt-get update && apt-get install -y --no-install-recommends \
-      fpocket \
+      git build-essential libnetcdf-dev \
     && rm -rf /var/lib/apt/lists/*
+RUN git clone --depth 1 --branch 4.2.3 https://github.com/Discngine/fpocket.git /tmp/fpocket \
+    && cd /tmp/fpocket \
+    && sed -i 's/-std=gnu99/-std=gnu99 -fpermissive/' makefile \
+    && make && make install          # installs /usr/local/bin/fpocket (statically links molfile)
+
+# ---- stage 2: runtime image ----------------------------------------------------------------------
+FROM python:3.13-slim
+# Runtime shared libs:
+#  - libstdc++6           : fpocket + the RDKit/gemmi C++ wheels.
+#  - libxrender1 libxext6 libexpat1 : RDKit's rdMolDraw2D (SVG depiction, app/depict.py) links these.
+# BLAST and Clustal Omega are REMOTE EBI REST services in this codebase — no local binary needed.
+RUN apt-get update && apt-get install -y --no-install-recommends \
+      libstdc++6 libxrender1 libxext6 libexpat1 \
+    && rm -rf /var/lib/apt/lists/*
+COPY --from=fpocket-builder /usr/local/bin/fpocket /usr/local/bin/fpocket
 
 WORKDIR /app
-
-# Install the core package + backend deps.  Copy the whole (ignore-filtered) context so `pip install
-# -e .` sees pyproject.toml and the katalistseek/ package, and the bundled Rhea index lands at
-# /app/data/rhea_chebi_index.json (where clients/rhea_index.py:INDEX_PATH expects it).
+# Copy the (ignore-filtered) context so `pip install -e .` sees pyproject.toml + the katalistseek/
+# package, and the bundled Rhea index lands at /app/data/rhea_chebi_index.json (where
+# clients/rhea_index.py:INDEX_PATH expects it).
 COPY . /app
 RUN pip install --no-cache-dir -e . \
     && pip install --no-cache-dir -r webapp/backend/requirements.txt
