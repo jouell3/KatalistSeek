@@ -2,10 +2,12 @@
 Tier A only (Rhea-first). Refuses to invent when nothing grounds -- the honesty control."""
 from __future__ import annotations
 import httpx
+from rdkit import Chem
 from ..clients.pubchem import name_to_smiles
 from ..clients.coconut import is_natural_product
 from ..clients.rhea import query_rhea
 from ..clients.uniprot import enzymes_by_ec
+from ..provenance import Claim, Provenance, now_iso
 from .pocket import resolve_pocket
 
 
@@ -51,16 +53,31 @@ def build_candidates(producing, *, client=None):
 
 
 def run_mode1(name: str, client: httpx.Client | None = None,
-              gate_on_natural: bool = False, with_pockets: bool = False) -> dict:
-    out = {"target": name, "smiles": None, "natural_signal": None,
+              gate_on_natural: bool = False, with_pockets: bool = False,
+              smiles: str | None = None, label: str | None = None) -> dict:
+    display = label or name
+    out = {"target": display, "smiles": None, "natural_signal": None,
            "candidates": [], "grounded": False, "message": ""}
 
-    resolved = name_to_smiles(name, client=client)
-    if "error" in resolved:
-        out["message"] = f"Could not resolve '{name}' to a structure: {resolved['error']}"
-        return out
-    out["smiles"] = resolved["smiles"]
-    smiles = resolved["smiles"].value
+    if smiles:
+        # SMILES-input path: the user picked a grounded analogue's structure — reuse it directly
+        # (THE ONE RULE: a live-retrieved structure, not recall). Skip name->SMILES resolution.
+        mol = Chem.MolFromSmiles(smiles.strip())
+        if mol is None:
+            out["message"] = (f"Could not use the provided structure for '{display}': "
+                              f"'{smiles}' is not a valid SMILES.")
+            return out
+        canonical = Chem.MolToSmiles(mol)
+        prov = Provenance("provided structure", display, None, now_iso())
+        out["smiles"] = Claim(value=canonical, label="grounded", provenance=prov)
+        smiles = canonical
+    else:
+        resolved = name_to_smiles(name, client=client)
+        if "error" in resolved:
+            out["message"] = f"Could not resolve '{name}' to a structure: {resolved['error']}"
+            return out
+        out["smiles"] = resolved["smiles"]
+        smiles = resolved["smiles"].value
 
     signal = is_natural_product(smiles, client=client)
     out["natural_signal"] = signal
