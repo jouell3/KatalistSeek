@@ -171,6 +171,41 @@ def test_order_branch_extra_consumer_goes_to_branches():
     assert "MET:2" in out["notes"]  # branch point named honestly
 
 
+def test_order_linear_chain_n3_plain_no_currency_stripped():
+    # 3-reaction linear chain, no cofactor/water/branch at all. Every backbone metabolite
+    # has degree exactly 2 (produced once, consumed once) except the two endpoints (degree 1).
+    # Regression: with the old floor of 2, min_degree = max(2, ceil(0.5*3)) = 2, so every
+    # internal backbone metabolite (degree 2) was wrongly stripped as "currency" and
+    # order_pathway returned zero steps.
+    n = 3
+    rxns = [_rxn(f"RHEA:{i}", [_backbone(i)], [_backbone(i + 1)],
+                 enzymes=[{"accession": f"ACC{i}"}]) for i in range(n)]
+    cur = currency_metabolites(rxns)
+    for i in range(n + 1):
+        assert f"MET:{i}" not in cur
+    out = order_pathway(rxns)
+    assert len(out["steps"]) == n
+    assert out["branches"] == []
+    assert [s["substrate"]["chebi"] for s in out["steps"]] == [f"MET:{i}" for i in range(n)]
+    assert [s["product"]["chebi"] for s in out["steps"]] == [f"MET:{i}" for i in range(1, n + 1)]
+
+
+def test_order_linear_chain_n4_plain_no_currency_stripped():
+    # Same regression at n=4: old floor gave min_degree = max(2, ceil(0.5*4)) = 2, still
+    # stripping every degree-2 backbone intermediate and collapsing the chain to zero steps.
+    n = 4
+    rxns = [_rxn(f"RHEA:{i}", [_backbone(i)], [_backbone(i + 1)],
+                 enzymes=[{"accession": f"ACC{i}"}]) for i in range(n)]
+    cur = currency_metabolites(rxns)
+    for i in range(n + 1):
+        assert f"MET:{i}" not in cur
+    out = order_pathway(rxns)
+    assert len(out["steps"]) == n
+    assert out["branches"] == []
+    assert [s["substrate"]["chebi"] for s in out["steps"]] == [f"MET:{i}" for i in range(n)]
+    assert [s["product"]["chebi"] for s in out["steps"]] == [f"MET:{i}" for i in range(1, n + 1)]
+
+
 def test_order_broken_chain_reports_gap_no_invented_link():
     rxns = [
         _rxn("RHEA:a", [_backbone(0)], [_backbone(1)], enzymes=[{"accession": "A"}]),

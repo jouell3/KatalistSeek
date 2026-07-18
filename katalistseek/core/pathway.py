@@ -9,8 +9,10 @@ Two responsibilities:
     should be stripped before we trace the backbone. Two independent signals, unioned:
       1. degree — a metabolite touching >= ``min_degree`` of the reactions behaves like a
          shared cofactor (ATP, NAD, CoA) rather than a backbone intermediate. The default
-         threshold ``max(2, ceil(0.5*N))`` scales with the pathway: at realistic sizes only
-         truly shared species clear it, while a backbone intermediate (degree ~2) never does.
+         threshold ``max(3, ceil(0.5*N))`` scales with the pathway: at realistic sizes only
+         truly shared species clear it. A linear-chain backbone intermediate has degree <= 2
+         (produced by one step, consumed by the next), so the floor of 3 keeps it out of the
+         currency set even for short (2-4 reaction) pathways; genuine cofactors appear 3+ times.
       2. formula — tiny inorganics (water, CO2, O2, ammonia, phosphate, diphosphate, proton)
          identified by their RDKit heavy-atom composition, independent of protonation state.
     We compute the property; we never hardcode a ChEBI id for a cofactor (THE ONE RULE).
@@ -75,11 +77,11 @@ def currency_metabolites(reactions, *, min_degree=None) -> set:
 
     A metabolite is currency if it participates (as substrate or product, counted once per
     reaction) in at least ``min_degree`` reactions, OR its SMILES is a tiny inorganic by
-    RDKit formula. ``min_degree`` defaults to ``max(2, ceil(0.5 * len(reactions)))``.
+    RDKit formula. ``min_degree`` defaults to ``max(3, ceil(0.5 * len(reactions)))``.
     Missing/unparseable SMILES are ignored for the formula signal (never raises)."""
     n = len(reactions)
     if min_degree is None:
-        min_degree = max(2, ceil(0.5 * n))
+        min_degree = max(3, ceil(0.5 * n))
 
     degree = Counter()
     smiles_by_chebi = {}
