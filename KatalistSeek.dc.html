@@ -956,7 +956,9 @@
                               </sc-if>
                               <sc-if value="{{ d.noTrack }}"><span style="font-family:'IBM Plex Mono';font-size:11.5px;color:var(--muted)">{{ d.architecture }}</span></sc-if>
                             </td>
-                            <td style="padding:9px 12px;color:#9a6700;vertical-align:top">{{ d.note }}</td>
+                            <td style="padding:9px 12px;vertical-align:top;text-align:center;width:52px">
+                              <sc-if value="{{ d.hasNote }}"><span title="{{ d.note }}" style="display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;border-radius:50%;background:#fdf4e7;border:1px solid #f2ddbb;color:#9a6700;font-size:11px;font-weight:600;cursor:help">{{ d.noteNum }}</span></sc-if>
+                            </td>
                             <td style="padding:9px 12px;vertical-align:top"><a href="{{ d.source }}" target="_blank" style="color:var(--accent)">↗</a></td>
                           </tr>
                         </sc-for>
@@ -1416,6 +1418,7 @@ class Component extends DCLogic {
     (rows || []).forEach((r) => (r.domains || []).forEach((d) => {
       if (d.pfam_acc && !(d.pfam_acc in colorMap)) { colorMap[d.pfam_acc] = palette[ci++ % palette.length]; }
     }));
+    let noteN = 0;   // running footnote number, only for members that differ (matching rows stay blank)
     return (rows || []).map((r) => {
       const bd = this._domBadge(r.verdict);
       const len = r.length || 0;
@@ -1426,9 +1429,12 @@ class Component extends DCLogic {
         color: colorMap[d.pfam_acc] || '#64748b', label: d.pfam_acc,
         title: d.pfam_acc + (d.name ? ' · ' + d.name : '') + ' · residues ' + (d.start || '?') + '–' + (d.end || '?'),
       })) : [];
+      const note = this._domNote(r);
+      const hasNote = !!note;
       return {
         badgeLabel: bd.label, badgeColor: bd.color, organism: r.organism, accession: r.accession,
-        architecture: r.architecture, note: this._domNote(r), source: r.source || '#',
+        architecture: r.architecture, note, hasNote, noteNum: hasNote ? String(++noteN) : '',
+        source: r.source || '#',
         hasTrack, noTrack: !hasTrack, trackPct: (maxLen ? (100 * len / maxLen) : 100).toFixed(1),
         lengthLabel: len ? (len + ' aa') : '', boxes,
       };
