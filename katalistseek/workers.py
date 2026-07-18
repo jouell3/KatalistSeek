@@ -14,6 +14,7 @@ from .core.relevance import rank_candidates
 from .core.msa import columns_for_positions, residues_at_columns
 from .core.pocket_volume import anchored_descriptors
 from .core import mode2_discovery
+from .core import pathway_engine
 from .core.mode2_pocket_fit import resolve_family_pocket_descriptors, rank_family_pocket_fit
 from .clients.alphafold import fetch_prediction, fetch_structure
 from .model import make_llm, AnthropicLLM
@@ -404,6 +405,22 @@ def literature_search_worker(handle, term, *, narrow: str = "", patents: bool = 
     except Exception as e:
         handle.set_result({"payload": None, "err": str(e)})
         handle.set_progress(1, 1)
+
+
+def pathway_worker(handle, *, accession: str | None = None, name: str | None = None,
+                   smiles: str | None = None) -> None:
+    """Mode 3 (Rhea path): resolve the ordered pathway backbone for an enzyme or molecule
+    seed. Headless -- no st.*. Worker-failure contract: any top-level (programming) failure
+    becomes {"error": ...}, never raised; resolve_pathway itself already reports grounding
+    failures (no pathway annotation, no Rhea-grounded reactions, ...) as an honest
+    contract["error"] rather than raising, so this try/except is a last-resort safety net."""
+    handle.set_progress(0, 1)
+    try:
+        handle.set_result(pathway_engine.resolve_pathway(
+            seed_accession=accession, name=name, smiles=smiles))
+    except Exception as e:
+        handle.set_result({"error": f"pathway resolution error: {type(e).__name__}: {str(e)[:200]}"})
+    handle.set_progress(1, 1)
 
 
 def _domain_prov(res: dict) -> dict | None:

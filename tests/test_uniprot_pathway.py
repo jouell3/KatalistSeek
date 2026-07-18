@@ -15,6 +15,15 @@ _ENTRY_WITH_PATHWAY = {
     "organism": {"taxonId": 3702, "scientificName": "Arabidopsis thaliana"},
 }
 
+_ENTRY_WITH_STEP_PATHWAY = {
+    "comments": [{
+        "commentType": "PATHWAY",
+        "texts": [{"value": "Carbohydrate degradation; glycolysis; "
+                             "pyruvate from D-glyceraldehyde 3-phosphate: step 1/5"}],
+    }],
+    "organism": {"taxonId": 9606, "scientificName": "Homo sapiens"},
+}
+
 _ENTRY_NO_PATHWAY = {
     "comments": [],
     "organism": {"taxonId": 3702, "scientificName": "Arabidopsis thaliana"},
@@ -46,6 +55,16 @@ def test_pathway_annotation_parses_leaf_term_and_organism():
         "taxon_id": "3702",
         "organism": "Arabidopsis thaliana",
     }
+
+
+def test_pathway_annotation_strips_unipathway_step_qualifier():
+    """A UniPathway step-annotated comment (e.g. GAPDH's own '...: step 1/5') names the
+    enzyme's specific reaction, not the shared pathway every glycolysis member carries —
+    the grouping term is the segment before the step qualifier ('glycolysis')."""
+    out = pathway_annotation("X99999", client=_client(
+        lambda r: httpx.Response(200, json=_ENTRY_WITH_STEP_PATHWAY)))
+    assert out["pathways"] == ["glycolysis"]
+    assert out["taxon_id"] == "9606"
 
 
 def test_pathway_annotation_no_pathway_comment_returns_empty_list():

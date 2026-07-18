@@ -119,13 +119,31 @@ def catalytic_reactions(accession: str, *, client: httpx.Client | None = None) -
     return out
 
 
+_STEP_SUFFIX_RE = re.compile(r":\s*step\s+\d+\s*/\s*\d+\.?\s*$", re.IGNORECASE)
+
+
+def _pathway_leaf(text: str) -> str:
+    """The pathway-grouping name from one UniProt PATHWAY comment's ';'-separated hierarchy
+    string. UniProt convention: "Category; Pathway; step-description: step N/M." — when the
+    LAST segment carries a UniPathway step qualifier (": step N/M"), that segment names ONE
+    enzyme's own specific reaction within the pathway (e.g. "pyruvate from D-glyceraldehyde
+    3-phosphate: step 1/5" for GAPDH), not the shared pathway every family member is annotated
+    to — so the grouping term is the segment BEFORE it (e.g. "glycolysis"). A comment with no
+    step qualifier (e.g. "Secondary metabolite biosynthesis; flavonoid biosynthesis", which has
+    no UniPathway step-ontology entry) keeps the prior behaviour: the last segment is the name."""
+    segments = [s.strip() for s in text.split(";")]
+    if len(segments) >= 2 and _STEP_SUFFIX_RE.search(segments[-1]):
+        return segments[-2]
+    return segments[-1]
+
+
 def pathway_annotation(accession: str, *, client: httpx.Client | None = None) -> dict:
     """Grounded PATHWAY comment leaf term(s) + organism for an accession.
 
-    {"pathways": list[str], "taxon_id": str|None, "organism": str|None}. The leaf term is the
-    last ';'-separated segment of each PATHWAY comment's text (trimmed) — UniProt PATHWAY text is a
-    '>'-free hierarchy string like "Secondary metabolite biosynthesis; flavonoid biosynthesis".
-    An entry with no PATHWAY comment yields pathways: []; that is a genuine empty result, not an error."""
+    {"pathways": list[str], "taxon_id": str|None, "organism": str|None}. Each pathway name is
+    parsed from its comment's text by ``_pathway_leaf`` (see there for the UniPathway
+    step-qualifier caveat). An entry with no PATHWAY comment yields pathways: []; that is a
+    genuine empty result, not an error."""
     accession = (accession or "").strip()
     if not accession:
         return {"pathways": [], "taxon_id": None, "organism": None}
@@ -138,7 +156,7 @@ def pathway_annotation(accession: str, *, client: httpx.Client | None = None) ->
         for t in c.get("texts", []):
             value = t.get("value")
             if value:
-                pathways.append(value.split(";")[-1].strip())
+                pathways.append(_pathway_leaf(value))
     organism = data.get("organism") or {}
     taxon_id = organism.get("taxonId")
     return {"pathways": pathways,
