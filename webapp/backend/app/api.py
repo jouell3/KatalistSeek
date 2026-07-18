@@ -273,6 +273,34 @@ def _substrate_job(handle, seed, members):
                        "skipped": len(scope.get("skipped") or [])})
 
 
+def _domain_rows(res: dict) -> list:
+    """domains_worker {seed_row, rows} -> flat frontend rows. Seed row pinned first. Each row is
+    display-ready except the verdict badge/note, which the client maps (mirrors substrate scope's
+    relation -> relLabel/relColor). architecture = the ordered Pfam accessions ('PF… → PF…')."""
+    entries = ([res["seed_row"]] if res.get("seed_row") else []) + (res.get("rows") or [])
+    out = []
+    for e in entries:
+        doms = e.get("domains") or []
+        prov = e.get("provenance") or {}
+        out.append({"organism": e.get("organism") or e.get("accession"),
+                    "accession": e.get("accession"), "is_seed": bool(e.get("is_seed")),
+                    "architecture": " → ".join(d.get("pfam_acc") for d in doms) if doms else "—",
+                    "verdict": e.get("verdict"), "missing": e.get("missing") or [],
+                    "extra": e.get("extra") or [], "error": e.get("error"),
+                    "source": prov.get("url")})
+    return out
+
+
+def _domains_job(handle, seed, members):
+    """Pfam domain architecture for seed + family members: grounded InterPro fetch + deterministic
+    seed-vs-member comparison — NO model. CORE: workers.domains_worker (same worker the Streamlit
+    view uses). Members are the frontend's top-15-by-identity selection (ungated by coherence)."""
+    res = _run(lambda h: workers.domains_worker(h, seed, members)) or {}
+    if res.get("err"):
+        handle.set_result({"err": res["err"], "rows": []}); return
+    handle.set_result({"err": None, "rows": _domain_rows(res)})
+
+
 def _interpretation_job(handle, backend, table_rows, context):
     engine = backend  # backend is already the concrete engine (_resolve_backend resolved it upstream)
     res = _run(lambda h: workers.pocket_summary_worker(h, engine, table_rows, context)) or {}
@@ -712,6 +740,16 @@ def substrate_scope(body: dict):
     if not seed:
         raise HTTPException(400, detail="seed_accession required")
     return {"job_id": registry.start("substrate", lambda u: _substrate_job(_Handle(u), seed, members))}
+
+
+@router.post("/jobs/domains", response_model=JobCreated)
+def domains(body: dict):
+    """Pfam domain architecture for one seed + its family members. Free grounded retrieval (InterPro)
+    + deterministic comparison — no model, so no quota. Mirrors /jobs/msa's seed+members contract."""
+    seed, members = body.get("seed_accession"), body.get("members") or []
+    if not seed:
+        raise HTTPException(400, detail="seed_accession required")
+    return {"job_id": registry.start("domains", lambda u: _domains_job(_Handle(u), seed, members))}
 
 
 @router.post("/jobs/interpretation", response_model=JobCreated)

@@ -86,6 +86,7 @@ export const startBlast     = (body)                              => req("POST",
 export const startMsa       = (body)                              => req("POST", "/jobs/msa", body);
 export const startVolumes   = (body)                              => req("POST", "/jobs/volumes", body);
 export const startSubstrate = (body)                              => req("POST", "/jobs/substrate-scope", body);
+export const startDomains   = (body)                              => req("POST", "/jobs/domains", body);
 export const startInterpretation = (body)                         => req("POST", "/jobs/interpretation", body);
 export const startEnzymePocket   = (body)                         => req("POST", "/jobs/enzyme-pocket", body);
 export const startMode2Discovery = (body)                         => req("POST", "/jobs/mode2-discovery", body);
@@ -191,6 +192,17 @@ const MOCK_SUBSTRATE = {
     { organism: "M. sativa", is_seed: true, relation: "seed", reaction: "naringenin chalcone = naringenin", ec: "5.5.1.6" },
     { organism: "P. vulgaris", is_seed: false, relation: "same", reaction: "naringenin chalcone = naringenin", ec: "5.5.1.6" },
     { organism: "A. thaliana", is_seed: false, relation: "differs", reaction: "isoliquiritigenin = liquiritigenin", ec: "5.5.1.6" },
+  ],
+};
+// Illustrative only. PF02431 (Chalcone-flavanone isomerase) is the one Pfam accession grounded via
+// a live InterPro call this session (P41088 -> PF02431); accessions reuse MOCK_BLAST's. No invented
+// identifiers (THE ONE RULE): the "differs" row shows a member LACKING the grounded domain, so no
+// second Pfam id is fabricated. In LIVE mode this whole shape comes from /jobs/domains.
+const MOCK_DOMAINS = {
+  err: null, rows: [
+    { organism: "M. sativa", accession: "P28012", is_seed: true, architecture: "PF02431", verdict: "seed", missing: [], extra: [], error: null, source: "https://www.ebi.ac.uk/interpro/protein/UniProt/P28012/entry/pfam/" },
+    { organism: "P. vulgaris", accession: "P41088", is_seed: false, architecture: "PF02431", verdict: "identical", missing: [], extra: [], error: null, source: "https://www.ebi.ac.uk/interpro/protein/UniProt/P41088/entry/pfam/" },
+    { organism: "A. thaliana", accession: "Q9SYM5", is_seed: false, architecture: "—", verdict: "differs", missing: ["PF02431"], extra: [], error: null, source: "https://www.ebi.ac.uk/interpro/protein/UniProt/Q9SYM5/entry/pfam/" },
   ],
 };
 const MOCK_ENZYME_POCKET = {
@@ -323,6 +335,7 @@ function mock(method, path, _body) {
   if (path === "/jobs/msa") return delay({ job_id: "mock-msa" });
   if (path === "/jobs/volumes") return delay({ job_id: "mock-volumes" });
   if (path === "/jobs/substrate-scope") return delay({ job_id: "mock-substrate" });
+  if (path === "/jobs/domains") return delay({ job_id: "mock-domains" });
   if (path === "/jobs/interpretation") return delay({ job_id: "mock-interp" });
   if (path === "/jobs/enzyme-pocket") return delay({ job_id: "mock-enzpocket" });
   if (path === "/jobs/mode2-discovery") return delay({ job_id: "mock-m2disc" });
@@ -335,6 +348,7 @@ function mock(method, path, _body) {
   if (path.startsWith("/jobs/mock-msa")) return delay({ job_id: "mock-msa", kind: "msa", status: "done", result: MOCK_MSA });
   if (path.startsWith("/jobs/mock-volumes")) return delay({ job_id: "mock-volumes", kind: "volumes", status: "done", result: MOCK_VOLUMES });
   if (path.startsWith("/jobs/mock-substrate")) return delay({ job_id: "mock-substrate", kind: "substrate", status: "done", result: MOCK_SUBSTRATE });
+  if (path.startsWith("/jobs/mock-domains")) return delay({ job_id: "mock-domains", kind: "domains", status: "done", result: MOCK_DOMAINS });
   if (path.startsWith("/jobs/mock-interp")) return delay({ job_id: "mock-interp", kind: "interpretation", status: "done", result: MOCK_INTERP });
   if (path.startsWith("/jobs/mock-enzpocket")) return delay({ job_id: "mock-enzpocket", kind: "enzyme_pocket", status: "done", result: MOCK_ENZYME_POCKET });
   if (path.startsWith("/jobs/mock-m2disc")) return delay({ job_id: "mock-m2disc", kind: "mode2_discovery", status: "done", result: MOCK_M2DISC });

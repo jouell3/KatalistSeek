@@ -918,6 +918,39 @@
                 </div>
                 </sc-if>
 
+                <!-- DOMAIN ARCHITECTURE (Pfam via InterPro; user-triggered, grounded, no model) -->
+                <sc-if value="{{ b.domNone }}">
+                  <div style="margin-top:16px;padding-top:14px;border-top:1px solid var(--border)">
+                    <div style="font-size:12.5px;color:var(--muted);margin-bottom:8px">Each homologue's Pfam domain architecture (InterPro), compared to the seed by exact accession match. Differing architecture often explains an incoherent family.</div>
+                    <button onClick="{{ b.showDom }}" style="height:34px;padding:0 16px;border:1px solid var(--border);border-radius:9px;background:#fff;color:var(--ink);font-family:'IBM Plex Sans';font-size:13px;font-weight:600;cursor:pointer">Show domain architecture</button>
+                  </div>
+                </sc-if>
+                <sc-if value="{{ b.domLoading }}"><div style="display:flex;align-items:center;gap:10px;color:var(--muted);font-size:13px;margin-top:14px"><span style="width:16px;height:16px;border:2px solid #e2e4ea;border-top-color:var(--accent);border-radius:50%;display:inline-block;animation:ks-spin .7s linear infinite"></span> Fetching Pfam domains (InterPro)…</div></sc-if>
+                <sc-if value="{{ b.domErr }}"><div style="font-size:13px;color:#7c3f00;background:#fdf4e7;border:1px solid #f2ddbb;border-radius:10px;padding:10px 13px;margin-top:14px;display:flex;align-items:center;gap:12px;flex-wrap:wrap"><span style="flex:1;min-width:200px">Domain architecture unavailable: {{ b.domErr }}</span><button onClick="{{ b.retryDom }}" style="height:30px;padding:0 14px;border:1px solid #e0b483;border-radius:8px;background:#fff;color:#7c3f00;font-family:'IBM Plex Sans';font-size:12.5px;font-weight:600;cursor:pointer">↻ Retry</button></div></sc-if>
+                <sc-if value="{{ b.hasDom }}">
+                <div style="margin-top:16px">
+                  <div style="font-size:13px;font-weight:600;margin-bottom:8px">Pfam domain architecture across the family</div>
+                  <sc-if value="{{ b.domSeedNote }}"><div style="font-size:12px;color:#7c3f00;background:#fdf4e7;border:1px solid #f2ddbb;border-radius:9px;padding:8px 11px;margin-bottom:9px">{{ b.domSeedNote }}</div></sc-if>
+                  <div style="border:1px solid var(--border);border-radius:10px;overflow:auto;max-height:320px">
+                    <table style="width:100%;font-size:12.5px;min-width:560px;border-collapse:collapse">
+                      <thead><tr style="background:#f8f9fb;position:sticky;top:0">
+                        <th style="padding:9px 12px;text-align:left;font-size:10.5px;text-transform:uppercase;color:var(--muted);font-weight:600;width:130px"></th>
+                        <th style="padding:9px 12px;text-align:left;font-size:10.5px;text-transform:uppercase;color:var(--muted);font-weight:600">Organism</th>
+                        <th style="padding:9px 12px;text-align:left;font-size:10.5px;text-transform:uppercase;color:var(--muted);font-weight:600">Pfam architecture</th>
+                        <th style="padding:9px 12px;text-align:left;font-size:10.5px;text-transform:uppercase;color:var(--muted);font-weight:600">Note</th>
+                        <th style="padding:9px 12px;text-align:left;font-size:10.5px;text-transform:uppercase;color:var(--muted);font-weight:600;width:56px">Source</th>
+                      </tr></thead>
+                      <tbody>
+                        <sc-for list="{{ b.domRows }}" as="d" hint-placeholder-count="3">
+                          <tr style="border-top:1px solid #f0f1f4"><td style="padding:9px 12px;font-size:11.5px;color:{{ d.badgeColor }}">{{ d.badgeLabel }}</td><td style="padding:9px 12px"><em>{{ d.organism }}</em></td><td style="padding:9px 12px;font-family:'IBM Plex Mono'">{{ d.architecture }}</td><td style="padding:9px 12px;color:#9a6700">{{ d.note }}</td><td style="padding:9px 12px"><a href="{{ d.source }}" target="_blank" style="color:var(--accent)">↗</a></td></tr>
+                        </sc-for>
+                      </tbody>
+                    </table>
+                  </div>
+                  <div style="font-size:11.5px;color:var(--muted);margin-top:8px">Grounded retrieval — Pfam accessions from InterPro, compared deterministically. No model, no prediction.</div>
+                </div>
+                </sc-if>
+
                 <!-- LITERATURE — full search form (term / keywords / patents) -->
                 <sc-if value="{{ b.litShow }}">
                 <div style="margin-top:16px;padding-top:14px;border-top:1px solid var(--border)">
@@ -1320,6 +1353,41 @@ class Component extends DCLogic {
   loadMsa(b)        { return this._job(b, 'msa', (api) => api.startMsa({ seed_accession: b.seedAcc, members: (this.hb(b.rheaId).blast || {}).members })); }
   loadVolumes(b)    { return this._job(b, 'volumes', (api) => api.startVolumes({ seed_accession: b.seedAcc, members: (this.hb(b.rheaId).blast || {}).members, msa: ((this.hb(b.rheaId).msa || {}).msa) })); }
   loadSubstrate(b)  { return this._job(b, 'substrate', (api) => api.startSubstrate({ seed_accession: b.seedAcc, members: (this.hb(b.rheaId).blast || {}).members })); }
+  loadDomains(b)    {
+    // Top-15 non-seed hits by identity (ungated by coherence — differing architecture explains an
+    // incoherent family). Uses the RAW numeric hits (bl.hits), not the display-stringified b.hits.
+    const hits = ((this.hb(b.rheaId).blast || {}).hits || []);
+    const members = hits.filter((h) => h.accession !== b.seedAcc)
+      .slice().sort((x, y) => (y.identity || 0) - (x.identity || 0)).slice(0, 15)
+      .map((h) => ({ accession: h.accession, organism: h.organism }));
+    return this._job(b, 'domains', (api) => api.startDomains({ seed_accession: b.seedAcc, members }));
+  }
+  // Domain-panel display maps — mirror the Streamlit _VERDICT_BADGE / _domain_flag_text / _seed_caption
+  // so both UIs read a member's grounded verdict identically.
+  _domBadge(v) {
+    const M = { seed: ['★ reference', 'var(--muted)'], identical: ['✓ same', '#1a7f37'],
+      differs: ['⚠ differs', '#9a6700'], rearranged: ['⚠ rearranged', '#9a6700'],
+      retrieval_failed: ['⚠ retrieval failed', '#7c3f00'], no_seed_baseline: ['—', 'var(--muted)'] };
+    const x = M[v] || ['—', 'var(--muted)'];
+    return { label: x[0], color: x[1] };
+  }
+  _domNote(r) {
+    const v = r.verdict;
+    if (v === 'seed' || v === 'identical' || v === 'no_seed_baseline') return '';
+    if (v === 'retrieval_failed') return 'retrieval failed';
+    const bits = [];
+    if ((r.missing || []).length) bits.push('lacks ' + r.missing.join(', '));
+    if ((r.extra || []).length) bits.push('has additional ' + r.extra.join(', '));
+    if (v === 'rearranged' && !bits.length) bits.push('domain order/count differs');
+    return bits.join('; ');
+  }
+  _domSeedNote(rows) {
+    const seed = (rows || []).find((r) => r.is_seed);
+    if (!seed) return '';
+    if (seed.error) return "The seed enzyme's Pfam domains could not be retrieved from InterPro — a retrieval failure, not a 'no domains' result.";
+    if (!seed.architecture || seed.architecture === '—') return "The seed enzyme has no Pfam domains in InterPro — a seed-vs-member comparison isn't possible, but members' architectures are still shown.";
+    return '';
+  }
   loadInterp(b) {
     const rows = ((this.hb(b.rheaId).volumes || {}).descriptors || []).map((r) => ({ accession: r.organism, organism: r.organism, descriptors: r }));
     return this._job(b, 'interp', (api) => api.startInterpretation({ backend: this.state.backend, table_rows: rows, context: { ec: b.ec, seed_name: b.seedName } }), 'interpretation');
@@ -1379,7 +1447,7 @@ class Component extends DCLogic {
   }
 
   _branchVals(b) {
-    const s = this.hb(b.rheaId), bl = s.blast || {}, msa = s.msa || {}, vol = s.volumes || {}, sub = s.substrate || {}, interp = s.interp, lit = s.lit;
+    const s = this.hb(b.rheaId), bl = s.blast || {}, msa = s.msa || {}, vol = s.volumes || {}, sub = s.substrate || {}, dom = s.domains || {}, interp = s.interp, lit = s.lit;
     const coherent = !!bl.coherent;
     const hits = (bl.hits || []).map((h) => ({ ...h,
       url: 'https://www.uniprot.org/uniprotkb/' + h.accession + '/entry',
@@ -1418,6 +1486,15 @@ class Component extends DCLogic {
       hasSub: !!(s.substrate && (sub.rows || []).length),
       scope: (sub.rows || []).map((r) => ({ relLabel: r.relation === 'seed' ? '★ seed' : (r.relation === 'same' ? '= same' : '✦ differs'),
         relColor: r.relation === 'seed' ? 'var(--muted)' : (r.relation === 'same' ? '#1a7f37' : '#9a6700'), organism: r.organism, reaction: r.reaction, ec: r.ec })),
+      // Domain architecture (Pfam via InterPro) — verdict -> badge + note mapped client-side (like scope)
+      domNone: !!(bl.hits && !s.domains && !s.domainsLoading), domLoading: !!s.domainsLoading,
+      showDom: () => this.loadDomains(b), retryDom: () => this.loadDomains(b),
+      domErr: (s.domains && dom.err && !(dom.rows || []).length) ? dom.err : '',
+      hasDom: !!(s.domains && (dom.rows || []).length),
+      domSeedNote: this._domSeedNote(dom.rows || []),
+      domRows: (dom.rows || []).map((r) => { const bd = this._domBadge(r.verdict); return {
+        badgeLabel: bd.label, badgeColor: bd.color, organism: r.organism, accession: r.accession,
+        architecture: r.architecture, note: this._domNote(r), source: r.source || '#' }; }),
       // Literature — a real search form (term / keywords / patents), mirroring the Streamlit panel
       litShow: coherent || !!b.alwaysLit, litTerm: (s.litTerm != null ? s.litTerm : b.seedName),
       onLitTerm: (e) => this.setHb(b.rheaId, { litTerm: e.target.value }),
