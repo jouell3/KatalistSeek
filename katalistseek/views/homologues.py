@@ -65,6 +65,22 @@ def _domain_flag_text(row):
     return "; ".join(bits)
 
 
+def _seed_caption(seed_row):
+    """Grounded seed-state message for the domain panel. Distinguishes a seed whose OWN
+    InterPro fetch FAILED (retrieval failure — say so loudly) from a seed that was fetched
+    fine but simply carries no Pfam annotation (grounded empty). Returns (kind, text) where
+    kind is 'error' | 'empty' | 'ok'; text is '' when kind == 'ok'."""
+    if not seed_row:
+        return ("ok", "")
+    if seed_row.get("error"):
+        return ("error", f"The seed enzyme's Pfam domains could not be retrieved from InterPro "
+                         f"({seed_row['error']}) — this is a retrieval failure, not a 'no domains' result.")
+    if not seed_row.get("domains"):
+        return ("empty", "The seed enzyme has no Pfam domains in InterPro — a seed-vs-member "
+                        "comparison isn't possible, but members' architectures are still shown.")
+    return ("ok", "")
+
+
 def _domains_arch_str(domains):
     return " → ".join(d.get("pfam_acc") for d in domains) if domains else "—"
 
@@ -115,9 +131,11 @@ def _render_domain_section(b, hits):
     flagged = [r for r in members_rows if r.get("verdict") in _FLAGGED]
     rest = [r for r in members_rows if r.get("verdict") not in _FLAGGED]
     rows = ([seed_row] if seed_row else []) + flagged + rest
-    if seed_row and not seed_row.get("domains"):
-        st.caption("The seed enzyme has no Pfam domains in InterPro — a seed-vs-member comparison "
-                   "isn't possible, but members' architectures are still shown.")
+    kind, text = _seed_caption(seed_row)
+    if kind == "error":
+        st.warning(text)
+    elif kind == "empty":
+        st.caption(text)
     _domain_table(rows)
     st.caption("Pfam domains via InterPro; each member's architecture compared to the seed by exact "
                "accession match. Grounded retrieval — no model, no prediction.")

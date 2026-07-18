@@ -1,4 +1,4 @@
-from katalistseek.views.homologues import _domain_member_set, _domain_flag_text
+from katalistseek.views.homologues import _domain_member_set, _domain_flag_text, _seed_caption
 
 
 def test_member_set_excludes_seed_and_caps_at_15_by_identity():
@@ -40,3 +40,33 @@ def test_flag_text_retrieval_failed():
 def test_flag_text_no_seed_baseline_is_blank():
     """No baseline to compare against — nothing to flag."""
     assert _domain_flag_text({"verdict": "no_seed_baseline"}) == ""
+
+
+def test_seed_caption_none_row():
+    """No seed row => nothing to display."""
+    kind, text = _seed_caption(None)
+    assert kind == "ok" and text == ""
+
+
+def test_seed_caption_fetch_error():
+    """Seed's InterPro fetch FAILED => retrieval failure, not 'no domains'."""
+    seed_row = {"error": "transport error: 503", "domains": []}
+    kind, text = _seed_caption(seed_row)
+    assert kind == "error"
+    assert "retrieval failure" in text
+    assert "503" in text
+
+
+def test_seed_caption_no_domains_grounded():
+    """Seed fetch succeeded (error=None) but has no domains => grounded empty."""
+    seed_row = {"error": None, "domains": []}
+    kind, text = _seed_caption(seed_row)
+    assert kind == "empty"
+    assert "no Pfam domains" in text
+
+
+def test_seed_caption_has_domains():
+    """Seed fetch succeeded and has domains => nothing to caption."""
+    seed_row = {"error": None, "domains": [{"pfam_acc": "PF00001"}]}
+    kind, text = _seed_caption(seed_row)
+    assert kind == "ok" and text == ""
