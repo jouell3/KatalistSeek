@@ -34,6 +34,91 @@ def _normalize_hits(hits):
              "protein_name": h.get("protein_name")} for h in hits]
 
 
+_VERDICT_BADGE = {"seed": "★ reference", "identical": "✓ same architecture",
+                  "differs": "⚠ differs", "rearranged": "⚠ rearranged",
+                  "retrieval_failed": "⚠ retrieval failed"}
+
+
+def _domain_member_set(norm, seed):
+    """Non-seed homologues, most-similar first, capped at 15 (matches the MSA cap). Applied
+    independently of the family-coherence gate."""
+    members = [h for h in norm if h.get("accession") != seed]
+    members.sort(key=lambda h: (h.get("identity") or 0), reverse=True)
+    return members[:15]
+
+
+def _domain_flag_text(row):
+    """Grounded, human note for a member row, derived from its deterministic verdict."""
+    verdict = row.get("verdict")
+    if verdict in ("seed", "identical"):
+        return ""
+    if verdict == "retrieval_failed":
+        return "retrieval failed"
+    bits = []
+    if row.get("missing"):
+        bits.append("lacks " + ", ".join(row["missing"]))
+    if row.get("extra"):
+        bits.append("has additional " + ", ".join(row["extra"]))
+    if verdict == "rearranged" and not bits:
+        bits.append("domain order/count differs")
+    return "; ".join(bits)
+
+
+def _domains_arch_str(domains):
+    return " → ".join(d.get("pfam_acc") for d in domains) if domains else "—"
+
+
+def _domain_table(rows):
+    table = [{"": _VERDICT_BADGE.get(r.get("verdict"), r.get("verdict") or ""),
+              "organism": r.get("organism") or r.get("accession"),
+              "accession": r.get("accession"),
+              "Pfam architecture": _domains_arch_str(r.get("domains")),
+              "note": _domain_flag_text(r),
+              "source": (r.get("provenance") or {}).get("url")} for r in rows]
+    st.dataframe(table, hide_index=True, width="stretch",
+                 column_config={"source": st.column_config.LinkColumn("source")})
+
+
+def _render_domain_section(b, hits):
+    """Grounded Pfam domain-architecture panel. Rendered inside the family section but
+    INDEPENDENT of the coherence gate — differing architecture often explains an incoherent
+    family, so it is most useful exactly when the MSA/pocket block is suppressed."""
+    rhea, seed = b["rhea_id"], b["seed_accession"]
+    members = _domain_member_set(_normalize_hits(hits), seed)
+    dkey = f"domains::{rhea}"
+    job = ui_jobs.get_job(dkey)
+    if job is None:
+        st.caption("Fetch each homologue's Pfam domain architecture (via InterPro) and compare it "
+                   "to the seed enzyme's — a grounded check on whether the family members are "
+                   "structurally comparable. Differing architecture often explains an incoherent family.")
+        if st.button("Show domain architecture", key=f"build_dom_{rhea}"):
+            ui_jobs.start_job(dkey, seed,
+                              lambda h, s=seed, m=list(members): workers.domains_worker(h, s, m))
+            st.rerun()
+        return
+    if job.get("status") == "running":
+        with st.spinner("Fetching Pfam domains (InterPro)…"):
+            time.sleep(1.5)
+        st.rerun()
+        return
+    res = job.get("result") or {}
+    if res.get("err"):
+        st.warning(f"Domain architecture unavailable: {res['err']}")
+        return
+    seed_row = res.get("seed_row")
+    members_rows = list(res.get("rows") or [])
+    # seed pinned first; flagged (non-identical) members surfaced above identical ones
+    flagged = [r for r in members_rows if r.get("verdict") != "identical"]
+    same = [r for r in members_rows if r.get("verdict") == "identical"]
+    rows = ([seed_row] if seed_row else []) + flagged + same
+    if seed_row and not seed_row.get("domains"):
+        st.caption("The seed enzyme has no Pfam domains in InterPro — a seed-vs-member comparison "
+                   "isn't possible, but members' architectures are still shown.")
+    _domain_table(rows)
+    st.caption("Pfam domains via InterPro; each member's architecture compared to the seed by exact "
+               "accession match. Grounded retrieval — no model, no prediction.")
+
+
 def _interpretation_target(rhea_id, session_target):
     """A Mode-2 enzyme branch (rhea_id 'enzyme:<acc>') has no target molecule — don't leak the
     last Mode-1 target_name into its interpretation prompt."""
@@ -428,6 +513,7 @@ def render_seed_family(b, *, auto_substrate=False):
     if job.get("status") == "running":
         st.caption("Swiss-Prot BLAST in progress…")
     if hits and not err:
+        _render_domain_section(b, hits)                         # ungated — precedes the coherence gate
         _render_family_section(b, hits)
         _render_substrate_scope(b, hits, auto=auto_substrate)   # independent of the coherence gate
 
