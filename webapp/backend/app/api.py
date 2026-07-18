@@ -288,7 +288,13 @@ def _domain_rows(res: dict) -> list:
                     "verdict": e.get("verdict"), "missing": e.get("missing") or [],
                     "extra": e.get("extra") or [], "error": e.get("error"),
                     "source": prov.get("url")})
-    return out
+    # Seed pinned first, then flagged members above the rest — mirrors the Streamlit panel so a
+    # low-identity differing member isn't buried at the bottom of the scrolling table.
+    _flagged = {"differs", "rearranged", "retrieval_failed"}
+    seed = [r for r in out if r["is_seed"]]
+    flagged = [r for r in out if not r["is_seed"] and r["verdict"] in _flagged]
+    rest = [r for r in out if not r["is_seed"] and r["verdict"] not in _flagged]
+    return seed + flagged + rest
 
 
 def _domains_job(handle, seed, members):

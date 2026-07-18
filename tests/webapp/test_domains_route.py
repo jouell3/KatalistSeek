@@ -27,7 +27,8 @@ def test_domain_rows_reshape_pins_seed_and_joins_architecture():
         ],
     }
     rows = _domain_rows(worker_result)
-    assert [r["accession"] for r in rows] == ["SEED1", "M_SAME", "M_DIFF"]   # seed pinned first
+    # seed pinned first, then flagged (differs) above identical members
+    assert [r["accession"] for r in rows] == ["SEED1", "M_DIFF", "M_SAME"]
     assert rows[0]["is_seed"] is True and rows[0]["verdict"] == "seed"
     assert rows[0]["architecture"] == "PFAAA → PFBBB"                        # ordered join
     assert rows[2]["architecture"] == "—"                                    # empty domains
