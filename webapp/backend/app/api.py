@@ -301,6 +301,45 @@ def _domain_rows(res: dict) -> list:
     return seed + flagged + rest
 
 
+def _pathway_participant(p):
+    """core.pathway participant {"chebi","name","smiles"} -> the same shape, passed through
+    verbatim so the frontend can request /depict/molecule with the SMILES."""
+    if not p:
+        return None
+    return {"smiles": p.get("smiles"), "name": p.get("name"), "chebi": _acc_str(p.get("chebi"))}
+
+
+def _pathway_step(step: dict) -> dict:
+    """One pathway_engine step/branch -> the frontend shape. `link` ('exact' vs 'structural')
+    is the honesty flag the UI needs to render inferred edges distinctly -- forwarded, not
+    reinterpreted (THE ONE RULE: this layer invents nothing)."""
+    return {"substrate": _pathway_participant(step.get("substrate")),
+            "product": _pathway_participant(step.get("product")),
+            "enzymes": [{"accession": _acc_str(e.get("accession")), "name": e.get("name"),
+                        "ec": _acc_str(e.get("ec")), "url": e.get("url")}
+                       for e in (step.get("enzymes") or [])],
+            "rhea_id": step.get("rhea_id"), "link": step.get("link")}
+
+
+def _pathway_reshape(res: dict) -> dict:
+    """pathway_engine.resolve_pathway's contract -> the frontend shape: keeps `source`,
+    `pathway`, `organism`, `seed_accession`, `notes`, `error`, and `steps`/`branches` reshaped
+    via `_pathway_step` (mirrors how `_domain_rows` reshapes the domains contract)."""
+    res = res or {}
+    return {"source": res.get("source"), "pathway": res.get("pathway"),
+            "organism": res.get("organism"), "seed_accession": res.get("seed_accession"),
+            "notes": res.get("notes"), "error": res.get("error"),
+            "steps": [_pathway_step(s) for s in (res.get("steps") or [])],
+            "branches": [_pathway_step(s) for s in (res.get("branches") or [])]}
+
+
+def _pathway_job(handle, **seed):
+    """CORE: workers.pathway_worker(handle, accession=…|name=…|smiles=…) — the same worker
+    Mode 3 CLI/core uses. Free grounded retrieval (UniProt/Reactome/Rhea), no model."""
+    res = _run(lambda h: workers.pathway_worker(h, **seed)) or {}
+    handle.set_result(_pathway_reshape(res))
+
+
 def _domains_job(handle, seed, members):
     """Pfam domain architecture for seed + family members: grounded InterPro fetch + deterministic
     seed-vs-member comparison — NO model. CORE: workers.domains_worker (same worker the Streamlit
@@ -760,6 +799,18 @@ def domains(body: dict):
     if not seed:
         raise HTTPException(400, detail="seed_accession required")
     return {"job_id": registry.start("domains", lambda u: _domains_job(_Handle(u), seed, members))}
+
+
+@router.post("/jobs/pathway", response_model=JobCreated)
+def pathway(body: dict):
+    """Mode 3: the ordered pathway backbone for an enzyme or molecule seed. Free grounded
+    retrieval (UniProt/Reactome/Rhea) — no model, so no quota. CORE: workers.pathway_worker via
+    `_pathway_job` (same reshape pattern as /jobs/domains)."""
+    accession, name, smiles = body.get("accession"), body.get("name"), body.get("smiles")
+    if not (accession or name or smiles):
+        raise HTTPException(400, detail="accession, name, or smiles required")
+    return {"job_id": registry.start(
+        "pathway", lambda u: _pathway_job(_Handle(u), accession=accession, name=name, smiles=smiles))}
 
 
 @router.post("/jobs/interpretation", response_model=JobCreated)
