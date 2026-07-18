@@ -787,14 +787,79 @@
         </div>
       </sc-if>
 
-      <!-- Result placeholder — the drawn vertical pathway is Task 6; state.pathway is already
-           populated here so that page's renderVals() has data to work with. -->
+      <!-- Result: header + honesty legend, then the vertical drawn chain. -->
       <sc-if value="{{ pw.hasResult }}">
         <div style="margin-top:16px;padding:16px 18px;background:#fff;border:1px solid var(--border);border-radius:12px">
-          <div style="font-size:13.5px;font-weight:600;margin-bottom:4px">{{ pw.result.pathway }}</div>
-          <div style="font-size:12.5px;color:var(--muted)">{{ pw.result.organism }} · source: {{ pw.result.source }} · {{ pw.stepCount }} step(s)</div>
-          <div style="font-size:11.5px;color:#9aa1b0;margin-top:10px;font-family:'IBM Plex Mono'">— drawn pathway lands here (Task 6) —</div>
+          <div style="font-size:14.5px;font-weight:700;margin-bottom:2px">{{ pw.header.title }}</div>
+          <div style="font-size:12.5px;color:var(--muted);margin-bottom:8px">{{ pw.header.organism }} · source: {{ pw.header.source }}</div>
+          <sc-if value="{{ pw.header.hasNotes }}">
+            <div style="font-size:12px;color:#7c3f00;background:#fdf6e8;border:1px solid #f0dfb0;border-radius:8px;padding:8px 11px;margin-bottom:10px;line-height:1.5">{{ pw.header.notes }}</div>
+          </sc-if>
+          <div style="display:flex;gap:16px;flex-wrap:wrap;font-size:11.5px;color:var(--muted);border-top:1px solid #f0f1f4;padding-top:9px">
+            <span style="display:inline-flex;align-items:center;gap:6px"><span style="width:20px;height:0;border-top:2px solid #1a7f37;display:inline-block"></span>exact — documented shared metabolite</span>
+            <span style="display:inline-flex;align-items:center;gap:6px"><span style="width:20px;height:0;border-top:2px dashed #b35900;display:inline-block"></span>structural — inferred bridge, stereochemistry not confirmed</span>
+          </div>
         </div>
+
+        <!-- Vertical chain: node, arrow, node, arrow, … -->
+        <sc-if value="{{ pw.hasChain }}">
+          <div style="margin-top:16px;display:flex;flex-direction:column;align-items:center;padding:6px 0">
+            <sc-for list="{{ pw.items }}" as="it">
+              <sc-if value="{{ it.isNode }}">
+                <div style="display:flex;flex-direction:column;align-items:center;gap:7px;padding:10px 0">
+                  <sc-if value="{{ it.hasImg }}"><img data-src="{{ it.imgUrl }}" alt="{{ it.name }}" style="width:190px;height:150px;object-fit:contain;border:1px solid var(--border);border-radius:10px;background:#fff"></sc-if>
+                  <sc-if value="{{ it.noImg }}"><div style="width:190px;height:150px;display:flex;align-items:center;justify-content:center;border:1px dashed var(--border);border-radius:10px;color:#9aa1b0;font-size:11.5px;background:#fafbfc;text-align:center;padding:8px">no structure available</div></sc-if>
+                  <div style="font-size:13px;font-weight:600;text-align:center;max-width:230px;line-height:1.35">{{ it.name }}</div>
+                </div>
+              </sc-if>
+              <sc-if value="{{ it.isArrow }}">
+                <div style="display:flex;flex-direction:column;align-items:center;gap:3px;padding:2px 0">
+                  <sc-if value="{{ it.isStructural }}"><div style="width:0;height:20px;border-left:2px dashed #b35900"></div></sc-if>
+                  <sc-if value="{{ it.isExact }}"><div style="width:0;height:20px;border-left:2px solid #1a7f37"></div></sc-if>
+                  <sc-if value="{{ it.isUnknownLink }}"><div style="width:0;height:20px;border-left:2px solid #9aa1b0"></div></sc-if>
+                  <div style="font-size:15px;line-height:1;color:{{ it.arrowColor }}">▼</div>
+                  <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;justify-content:center;margin-top:3px;max-width:280px">
+                    <sc-if value="{{ it.hasEnzymeUrl }}"><a href="{{ it.enzymeUrl }}" target="_blank" style="font-size:12.5px;font-weight:600;color:var(--accent);text-decoration:none">{{ it.enzymeLabel }}</a></sc-if>
+                    <sc-if value="{{ it.noEnzymeUrl }}"><span style="font-size:12.5px;font-weight:600;color:var(--ink)">{{ it.enzymeLabel }}</span></sc-if>
+                    <sc-if value="{{ it.hasGoMode2 }}"><span onClick="{{ it.goMode2 }}" title="Open this enzyme's scope in Mode 2" style="cursor:pointer;color:var(--accent);font-size:11px;white-space:nowrap">↳ Mode 2</span></sc-if>
+                    <sc-if value="{{ it.hasEc }}"><span style="font-size:11px;color:var(--muted);font-family:'IBM Plex Mono'">EC {{ it.ec }}</span></sc-if>
+                  </div>
+                  <sc-if value="{{ it.isStructural }}"><span style="font-size:10px;font-weight:700;color:#b35900;background:#fdece0;border-radius:999px;padding:2px 9px;margin-top:2px;white-space:nowrap">structurally inferred</span></sc-if>
+                </div>
+              </sc-if>
+            </sc-for>
+          </div>
+        </sc-if>
+
+        <!-- Honest no-chain state -->
+        <sc-if value="{{ pw.noChain }}">
+          <div style="margin-top:16px;padding:16px 18px;background:#fff;border:1px solid var(--border);border-radius:12px;font-size:13.5px;color:var(--muted)">
+            <sc-if value="{{ pw.hasBranches }}">No documented linear chain — {{ pw.branchCount }} disconnected reaction(s) found (listed below).</sc-if>
+            <sc-if value="{{ pw.noBranches }}">No pathway steps were returned for this seed.</sc-if>
+          </div>
+        </sc-if>
+
+        <!-- Branches: side reactions the backend found but couldn't link into the main chain -->
+        <sc-if value="{{ pw.hasBranches }}">
+          <div style="margin-top:16px">
+            <div style="font-size:12px;font-weight:700;color:var(--muted);margin-bottom:8px;text-transform:uppercase;letter-spacing:.05em">Side reactions (not linked into the main chain)</div>
+            <sc-for list="{{ pw.branchItems }}" as="br">
+              <div style="display:flex;align-items:center;gap:8px;padding:9px 13px;background:#fff;border:1px solid var(--border);border-radius:10px;margin-bottom:7px;font-size:12.5px;flex-wrap:wrap">
+                <span>{{ br.subName }} → {{ br.prodName }}</span>
+                <span style="color:var(--muted)">via</span>
+                <sc-if value="{{ br.hasEnzymeUrl }}"><a href="{{ br.enzymeUrl }}" target="_blank" style="color:var(--accent);font-weight:600;text-decoration:none">{{ br.enzymeLabel }}</a></sc-if>
+                <sc-if value="{{ br.noEnzymeUrl }}"><span style="font-weight:600">{{ br.enzymeLabel }}</span></sc-if>
+                <sc-if value="{{ br.hasEc }}"><span style="font-family:'IBM Plex Mono';color:var(--muted)">EC {{ br.ec }}</span></sc-if>
+                <sc-if value="{{ br.isStructural }}"><span style="font-size:10px;font-weight:700;color:#b35900;background:#fdece0;border-radius:999px;padding:2px 8px">structurally inferred</span></sc-if>
+              </div>
+            </sc-for>
+          </div>
+        </sc-if>
+      </sc-if>
+
+      <!-- Neutral empty state -->
+      <sc-if value="{{ pw.emptyPrompt }}">
+        <div style="margin-top:16px;padding:20px 18px;background:#fafbfc;border:1px dashed var(--border);border-radius:12px;color:var(--muted);font-size:13.5px;text-align:center">Enter an enzyme accession or a molecule name above and click Run ▸ to draw its documented pathway.</div>
       </sc-if>
     </div>
     </sc-if>
@@ -1918,6 +1983,70 @@ class Component extends DCLogic {
       this.setState({ pathway: result, pwLoading: false, pwError: result && result.error ? result.error : '' });
     } catch (e) { this.setState({ pwLoading: false, pwError: e.message }); }
   }
+
+  // One backbone metabolite (a step's substrate or product) -> a drawable node. No smiles ->
+  // no image request (never a broken-image src) — just the name in a placeholder box.
+  _pathwayNode(p, api) {
+    const name = (p && p.name) || (p && p.chebi) || '(unnamed)';
+    const smiles = p && p.smiles;
+    const img = (api && smiles) ? api.depictMolecule(smiles, 190, 150) : null;
+    return { isNode: true, isArrow: false, name, hasImg: !!img, noImg: !img, imgUrl: img };
+  }
+
+  // One reaction step (main-chain or a branch) -> the downward arrow between two nodes: enzyme
+  // name(s) + link, EC, and the `link` honesty flag ('exact' = documented shared metabolite,
+  // 'structural' = structurally-inferred bridge, stereochemistry not confirmed). THE ONE RULE:
+  // `link` is forwarded verbatim from the backend, never reinterpreted or upgraded to 'exact'.
+  _pathwayArrow(step, api) {
+    const enzymes = step.enzymes || [];
+    const first = enzymes[0] || null;
+    const link = step.link || null;
+    const colorFor = { structural: '#b35900', exact: '#1a7f37' };
+    return {
+      isNode: false, isArrow: true,
+      enzymeLabel: enzymes.length ? enzymes.map((e) => e.name || e.accession).join(', ') : 'no enzyme grounded for this step',
+      hasEnzyme: !!enzymes.length,
+      hasEnzymeUrl: !!(first && first.url), noEnzymeUrl: !(first && first.url), enzymeUrl: (first && first.url) || '#',
+      hasGoMode2: !!(first && first.accession), goMode2: (first && first.accession) ? () => this.goEnzymeFromMode1(first.accession) : null,
+      hasEc: !!(first && first.ec), ec: (first && first.ec) || '',
+      hasRhea: !!step.rhea_id, rheaId: step.rhea_id || '',
+      isStructural: link === 'structural', isExact: link === 'exact', isUnknownLink: link !== 'structural' && link !== 'exact',
+      arrowColor: colorFor[link] || '#9aa1b0',
+    };
+  }
+
+  // state.pathway -> the vertical drawn pathway: an interleaved node/arrow list built as
+  // [step0.substrate, arrow0, step0.product(=step1.substrate), arrow1, step1.product, ...] so
+  // each backbone metabolite is drawn exactly once (product of step N == substrate of step N+1,
+  // per the step contract) — plus the header (pathway/organism/source/notes) and the branches
+  // (side reactions the backend found but could not link into the main chain).
+  _pathwayVals(pwResult, api) {
+    const ok = !!(pwResult && !pwResult.error);
+    const steps = ok ? (pwResult.steps || []) : [];
+    const branchSteps = ok ? (pwResult.branches || []) : [];
+    const items = [];
+    if (steps.length) {
+      items.push(this._pathwayNode(steps[0].substrate, api));
+      steps.forEach((s) => { items.push(this._pathwayArrow(s, api)); items.push(this._pathwayNode(s.product, api)); });
+    }
+    const sourceLabels = { reactome: 'Reactome', rhea: 'Rhea' };
+    const src = pwResult && pwResult.source;
+    return {
+      hasResult: ok,
+      header: ok ? {
+        title: pwResult.pathway || '(untitled pathway)', organism: pwResult.organism || '—',
+        source: sourceLabels[src] || src || '—', hasNotes: !!pwResult.notes, notes: pwResult.notes || '',
+      } : null,
+      items, hasChain: !!items.length,
+      noChain: ok && !steps.length,
+      branchCount: branchSteps.length, hasBranches: !!branchSteps.length, noBranches: !branchSteps.length,
+      branchItems: branchSteps.map((s) => ({
+        subName: (s.substrate && s.substrate.name) || '?', prodName: (s.product && s.product.name) || '?',
+        ...this._pathwayArrow(s, api),
+      })),
+    };
+  }
+
   async _ensureFam() {
     if (this.state.m2Fam) return this.state.m2Fam;
     const api = this.state.api, acc = this._enzAcc();
@@ -2208,7 +2337,7 @@ class Component extends DCLogic {
       })()] : [],
     };
 
-    // ---------- Mode 3: Pathway (shell — Task 6 renders state.pathway) ----------
+    // ---------- Mode 3: Pathway ----------
     const pwResult = this.state.pathway;
     const pw = {
       mode: this.state.pwMode,
@@ -2222,9 +2351,8 @@ class Component extends DCLogic {
       run: () => this.loadPathway(),
       loading: !!this.state.pwLoading,
       error: this.state.pwError || '',
-      hasResult: !!pwResult,
-      result: pwResult,
-      stepCount: pwResult ? (pwResult.steps || []).length : 0,
+      emptyPrompt: !pwResult && !this.state.pwLoading && !this.state.pwError,
+      ...this._pathwayVals(pwResult, api),
     };
 
     return {
