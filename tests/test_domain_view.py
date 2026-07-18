@@ -35,3 +35,8 @@ def test_flag_text_rearranged():
 
 def test_flag_text_retrieval_failed():
     assert _domain_flag_text({"verdict": "retrieval_failed"}) == "retrieval failed"
+
+
+def test_flag_text_no_seed_baseline_is_blank():
+    """No baseline to compare against — nothing to flag."""
+    assert _domain_flag_text({"verdict": "no_seed_baseline"}) == ""

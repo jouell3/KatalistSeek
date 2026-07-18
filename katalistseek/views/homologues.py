@@ -36,7 +36,8 @@ def _normalize_hits(hits):
 
 _VERDICT_BADGE = {"seed": "★ reference", "identical": "✓ same architecture",
                   "differs": "⚠ differs", "rearranged": "⚠ rearranged",
-                  "retrieval_failed": "⚠ retrieval failed"}
+                  "retrieval_failed": "⚠ retrieval failed",
+                  "no_seed_baseline": "—"}
 
 
 def _domain_member_set(norm, seed):
@@ -50,7 +51,7 @@ def _domain_member_set(norm, seed):
 def _domain_flag_text(row):
     """Grounded, human note for a member row, derived from its deterministic verdict."""
     verdict = row.get("verdict")
-    if verdict in ("seed", "identical"):
+    if verdict in ("seed", "identical", "no_seed_baseline"):
         return ""
     if verdict == "retrieval_failed":
         return "retrieval failed"
@@ -102,15 +103,18 @@ def _render_domain_section(b, hits):
         st.rerun()
         return
     res = job.get("result") or {}
-    if res.get("err"):
-        st.warning(f"Domain architecture unavailable: {res['err']}")
+    err = res.get("err") or (job.get("error") if job.get("status") == "error" else None)
+    if err:
+        st.warning(f"Domain architecture unavailable: {err}")
         return
     seed_row = res.get("seed_row")
     members_rows = list(res.get("rows") or [])
-    # seed pinned first; flagged (non-identical) members surfaced above identical ones
-    flagged = [r for r in members_rows if r.get("verdict") != "identical"]
-    same = [r for r in members_rows if r.get("verdict") == "identical"]
-    rows = ([seed_row] if seed_row else []) + flagged + same
+    # seed pinned first; only genuinely comparable-and-different members are surfaced above the
+    # rest — 'identical' and 'no_seed_baseline' (nothing to flag, no baseline) stay in group 2.
+    _FLAGGED = {"differs", "rearranged", "retrieval_failed"}
+    flagged = [r for r in members_rows if r.get("verdict") in _FLAGGED]
+    rest = [r for r in members_rows if r.get("verdict") not in _FLAGGED]
+    rows = ([seed_row] if seed_row else []) + flagged + rest
     if seed_row and not seed_row.get("domains"):
         st.caption("The seed enzyme has no Pfam domains in InterPro — a seed-vs-member comparison "
                    "isn't possible, but members' architectures are still shown.")

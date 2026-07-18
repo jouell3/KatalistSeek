@@ -73,3 +73,28 @@ def test_worker_top_level_failure_is_contained(monkeypatch):
     workers.domains_worker(h, "SEED", [{"accession": "M", "organism": "o"}])
     assert h.result["seed_row"] is None
     assert "kaboom" in h.result["err"]
+
+
+def test_worker_empty_seed_domains_yields_no_seed_baseline(monkeypatch):
+    """When the seed has no Pfam domains, comparison isn't possible — a member WITH domains
+    must not be scored 'differs' against a seed that has nothing to compare against."""
+    mapping = {"SEED": [], "M_HAS_DOMAINS": _dom("PFA", "PFB")}
+    monkeypatch.setattr(workers.interpro, "domains_for_accession", _fake_interpro(mapping))
+    h = FakeHandle()
+    workers.domains_worker(h, "SEED", [{"accession": "M_HAS_DOMAINS", "organism": "orgA"}])
+    row = h.result["rows"][0]
+    assert row["verdict"] == "no_seed_baseline"
+    assert row["missing"] == []
+    assert row["extra"] == []
+
+
+def test_worker_empty_seed_still_flags_own_member_fetch_failure(monkeypatch):
+    """A member whose OWN fetch failed stays 'retrieval_failed' even when the seed has no
+    baseline — the member's own error takes precedence over the seed's missing annotation."""
+    mapping = {"SEED": [], "M_BAD": "FAIL"}
+    monkeypatch.setattr(workers.interpro, "domains_for_accession", _fake_interpro(mapping))
+    h = FakeHandle()
+    workers.domains_worker(h, "SEED", [{"accession": "M_BAD", "organism": "o"}])
+    row = h.result["rows"][0]
+    assert row["verdict"] == "retrieval_failed"
+    assert row["error"] == "boom"

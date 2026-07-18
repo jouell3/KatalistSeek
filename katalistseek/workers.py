@@ -441,6 +441,10 @@ def domains_worker(handle, seed: str, members: list) -> None:
             domains = res.get("domains") or []
             if res.get("error"):
                 cmp = {"verdict": "retrieval_failed", "missing": [], "extra": []}
+            elif not seed_domains:
+                # Seed has no Pfam annotation — there is no baseline to compare against, so don't
+                # blame the member for lacking domains the seed itself never had.
+                cmp = {"verdict": "no_seed_baseline", "missing": [], "extra": []}
             else:
                 cmp = compare_to_seed(seed_domains, domains)
             rows.append({"accession": acc, "organism": m.get("organism"), "is_seed": False,
