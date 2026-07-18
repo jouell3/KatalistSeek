@@ -78,6 +78,14 @@
             <a onClick="{{ nav.m2pocket.click }}" style="{{ nav.m2pocket.style }}">Pocket</a>
           </div>
         </div>
+        <div style="width:1px;height:42px;background:var(--border);margin:0 18px"></div>
+        <!-- Mode 3 group -->
+        <div style="display:flex;flex-direction:column;align-items:center;gap:4px">
+          <div style="font-size:9.5px;font-weight:700;letter-spacing:.07em;text-transform:uppercase;color:var(--muted)">Mode 3 · pathways</div>
+          <div style="display:flex;gap:2px">
+            <a onClick="{{ nav.pathway.click }}" style="{{ nav.pathway.style }}">Pathway</a>
+          </div>
+        </div>
       </nav>
       <div style="{{ liveBadge.style }}">
         <span style="width:6px;height:6px;border-radius:50%;background:{{ liveBadge.dot }}"></span>
@@ -741,6 +749,56 @@
     </div>
     </sc-if>
 
+    <!-- ==================== MODE 3 PATHWAY ==================== -->
+    <sc-if value="{{ isPathway }}">
+    <div>
+      <h1 style="font-size:24px;font-weight:700;letter-spacing:-.02em;margin:4px 0 6px">Pathway <span style="font-size:15px;font-weight:500;color:var(--muted)">(Mode 3)</span></h1>
+      <p style="font-size:13.5px;color:var(--muted);margin:0 0 18px;max-width:640px;line-height:1.5">Enter an enzyme or a molecule — get its documented, ordered pathway backbone (Reactome, falling back to Rhea), one grounded step at a time.</p>
+      <section style="background:#fff;border:1px solid var(--border);border-radius:14px;padding:20px;box-shadow:0 1px 2px rgba(16,24,40,.04)">
+        <div style="display:flex;gap:14px;align-items:flex-end;flex-wrap:wrap">
+          <div>
+            <span style="display:block;font-size:12px;font-weight:600;color:var(--muted);margin-bottom:6px">Seed type</span>
+            <div style="display:inline-flex;padding:3px;background:#eef0f4;border-radius:10px;gap:2px">
+              <span onClick="{{ pw.setMolecule }}" style="{{ pw.moleculeStyle }}">Molecule</span>
+              <span onClick="{{ pw.setEnzyme }}" style="{{ pw.enzymeStyle }}">Enzyme</span>
+            </div>
+          </div>
+          <label style="flex:1;min-width:280px;display:block">
+            <span style="display:block;font-size:12px;font-weight:600;color:var(--muted);margin-bottom:6px">Enzyme accession or molecule name</span>
+            <input value="{{ pw.query }}" onInput="{{ pw.onInput }}" onKeyDown="{{ pw.onKey }}" placeholder="e.g. naringenin, or an accession like P41088" style="width:100%;height:44px;padding:0 14px;border:1px solid var(--border);border-radius:10px;font-family:'IBM Plex Sans';font-size:15px;color:var(--ink);background:#fff;outline:none">
+          </label>
+          <button onClick="{{ pw.run }}" style="height:44px;padding:0 26px;border:none;border-radius:10px;background:var(--accent);color:#fff;font-family:'IBM Plex Sans';font-size:14.5px;font-weight:600;cursor:pointer;box-shadow:0 1px 2px rgba(16,24,40,.12)">Run ▸</button>
+        </div>
+      </section>
+
+      <!-- Loading -->
+      <sc-if value="{{ pw.loading }}">
+        <div style="display:flex;align-items:center;gap:12px;margin-top:16px;padding:16px 18px;background:#fff;border:1px solid var(--border);border-radius:12px;color:var(--muted);font-size:14px">
+          <span style="width:18px;height:18px;border:2px solid #e2e4ea;border-top-color:var(--accent);border-radius:50%;display:inline-block;animation:ks-spin .7s linear infinite"></span>
+          Resolving the documented pathway (Reactome, falling back to Rhea)…
+        </div>
+      </sc-if>
+
+      <!-- Error -->
+      <sc-if value="{{ pw.error }}">
+        <div style="display:flex;align-items:flex-start;gap:11px;margin-top:16px;padding:13px 17px;background:#fdece0;border:1px solid #f2c8ab;border-radius:12px">
+          <span style="width:20px;height:20px;border-radius:50%;background:#b35900;color:#fff;display:inline-flex;align-items:center;justify-content:center;font-size:13px;flex:none">!</span>
+          <span style="font-size:13.5px;color:#7c3f00;line-height:1.5">{{ pw.error }}</span>
+        </div>
+      </sc-if>
+
+      <!-- Result placeholder — the drawn vertical pathway is Task 6; state.pathway is already
+           populated here so that page's renderVals() has data to work with. -->
+      <sc-if value="{{ pw.hasResult }}">
+        <div style="margin-top:16px;padding:16px 18px;background:#fff;border:1px solid var(--border);border-radius:12px">
+          <div style="font-size:13.5px;font-weight:600;margin-bottom:4px">{{ pw.result.pathway }}</div>
+          <div style="font-size:12.5px;color:var(--muted)">{{ pw.result.organism }} · source: {{ pw.result.source }} · {{ pw.stepCount }} step(s)</div>
+          <div style="font-size:11.5px;color:#9aa1b0;margin-top:10px;font-family:'IBM Plex Mono'">— drawn pathway lands here (Task 6) —</div>
+        </div>
+      </sc-if>
+    </div>
+    </sc-if>
+
     <div style="text-align:center;margin-top:40px;font-size:12px;color:var(--muted);font-family:'IBM Plex Mono'">KatalistSeek · retrieves and reasons — it does not predict</div>
   </main>
 </div>
@@ -1126,6 +1184,9 @@ class Component extends DCLogic {
     m2Fam: null, m2FamLoading: false, m2Rank: {},
     // Session-only history (per mode) — molecules resolved in Mode 1, enzymes picked in Mode 2
     m1History: [], m2History: [], histM1Open: false, histM2Open: false,
+    // Mode 3 (Pathway): one text input, Enzyme/Molecule toggle (default by pattern sniff until
+    // the user overrides it explicitly), the job result lives in `pathway`.
+    pwMode: 'molecule', pwModeTouched: false, pwQuery: '', pathway: null, pwLoading: false, pwError: null,
   };
 
   async componentDidMount() {
@@ -1834,6 +1895,29 @@ class Component extends DCLogic {
       this.setState({ m2Disc: await api.pollUntilDone(job_id), m2DiscLoading: false });
     } catch (e) { this.setState({ m2DiscLoading: false, m2Disc: { err: e.message } }); }
   }
+
+  // ---------- Mode 3: Pathway ----------
+  // Cheap pattern sniff (pure — no API): a UniProt-accession shape (e.g. P41088, Q07512) or an
+  // EC-number shape (e.g. 5.5.1.6, 1.14.11.9) -> 'enzyme'; anything else -> 'molecule'. Only the
+  // DEFAULT — the toggle always lets the user override a wrong guess.
+  sniffPathwayMode(q) {
+    const s = (q || '').trim();
+    if (!s) return 'molecule';
+    const isAccession = /^[OPQ][0-9][A-Z0-9]{3}[0-9]$|^[A-NR-Z][0-9][A-Z][A-Z0-9]{2}[0-9]([A-Z][A-Z0-9]{2}[0-9])?$/i.test(s);
+    const isEc = /^\d+\.\d+\.\d+\.(\d+|-)$/.test(s);
+    return (isAccession || isEc) ? 'enzyme' : 'molecule';
+  }
+  async loadPathway() {
+    const api = this.state.api; const q = (this.state.pwQuery || '').trim();
+    if (!api || !q) return;
+    this.setState({ pwLoading: true, pwError: '', pathway: null });
+    try {
+      const body = this.state.pwMode === 'enzyme' ? { accession: q } : { name: q };
+      const { job_id } = await api.startPathway(body);
+      const result = await api.pollUntilDone(job_id);
+      this.setState({ pathway: result, pwLoading: false, pwError: result && result.error ? result.error : '' });
+    } catch (e) { this.setState({ pwLoading: false, pwError: e.message }); }
+  }
   async _ensureFam() {
     if (this.state.m2Fam) return this.state.m2Fam;
     const api = this.state.api, acc = this._enzAcc();
@@ -1958,7 +2042,7 @@ class Component extends DCLogic {
     const api = this.state.api;
     const base = { padding: '0 11px', height: '32px', display: 'inline-flex', alignItems: 'center', fontSize: '13px', cursor: 'pointer', textDecoration: 'none', borderRadius: '7px', whiteSpace: 'nowrap' };
     const nav = {};
-    ['start', 'mode1', 'homologues', 'discovery', 'pocket', 'enzyme', 'm2disc', 'm2pocket'].forEach((p) => {
+    ['start', 'mode1', 'homologues', 'discovery', 'pocket', 'enzyme', 'm2disc', 'm2pocket', 'pathway'].forEach((p) => {
       nav[p] = {
         click: () => { this.setState({ page: p }); window.scrollTo(0, 0); this.onEnter(p); },
         style: p === page
@@ -2124,6 +2208,25 @@ class Component extends DCLogic {
       })()] : [],
     };
 
+    // ---------- Mode 3: Pathway (shell — Task 6 renders state.pathway) ----------
+    const pwResult = this.state.pathway;
+    const pw = {
+      mode: this.state.pwMode,
+      isEnzyme: this.state.pwMode === 'enzyme', isMolecule: this.state.pwMode === 'molecule',
+      enzymeStyle: seg(this.state.pwMode === 'enzyme'), moleculeStyle: seg(this.state.pwMode === 'molecule'),
+      setEnzyme: () => this.setState({ pwMode: 'enzyme', pwModeTouched: true }),
+      setMolecule: () => this.setState({ pwMode: 'molecule', pwModeTouched: true }),
+      query: this.state.pwQuery || '',
+      onInput: (e) => { const v = e.target.value; this.setState({ pwQuery: v, pwMode: this.state.pwModeTouched ? this.state.pwMode : this.sniffPathwayMode(v) }); },
+      onKey: (e) => { if (e.key === 'Enter') this.loadPathway(); },
+      run: () => this.loadPathway(),
+      loading: !!this.state.pwLoading,
+      error: this.state.pwError || '',
+      hasResult: !!pwResult,
+      result: pwResult,
+      stepCount: pwResult ? (pwResult.steps || []).length : 0,
+    };
+
     return {
       nav, liveBadge,
       histM1: { open: this.state.histM1Open, count: (this.state.m1History||[]).length, toggle: () => this.toggleHist('m1'),
@@ -2138,7 +2241,8 @@ class Component extends DCLogic {
       isHomologues: page === 'homologues', isDiscovery: page === 'discovery',
       isPocket: page === 'pocket', isEnzyme: page === 'enzyme',
       isM2disc: page === 'm2disc', isM2pocket: page === 'm2pocket',
-      homolo, disc, pocket, enz, enzFamily, m2, m2pocket,
+      isPathway: page === 'pathway',
+      homolo, disc, pocket, enz, enzFamily, m2, m2pocket, pw,
       start,
       noUserBox: !this.state.user,
       ex1chips: this.ex1().map((name) => ({ label: name, click: () => this.pickExample1(name) })),

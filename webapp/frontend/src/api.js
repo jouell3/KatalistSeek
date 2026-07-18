@@ -94,6 +94,7 @@ export const startFamilyPockets  = (body)                         => req("POST",
 export const startPocketRank     = (body)                         => req("POST", "/jobs/pocket-rank", body);
 export const startDiscovery = (name, backend = "local", max = 25, mol = null) => req("POST", `/jobs/discovery?max_analogues=${max}`, withMol({ name, backend }, mol));
 export const startDiscoveryReason = (body)                        => req("POST", "/jobs/discovery/reason", body);
+export const startPathway   = (body)                              => req("POST", "/jobs/pathway", body);
 export const pollJob        = (jobId)                             => req("GET", `/jobs/${jobId}`);
 
 /** Poll a job until it finishes. Resolves with `result`, rejects on status:error.
@@ -324,6 +325,33 @@ const MOCK_LITERATURE = {
   ],
 };
 
+// Mode 3 (Pathway) — 2-step flavonoid slice, every identifier live-verified this session
+// (UniProt/Rhea/PubChem), not carried over from MOCK_MODE1's stale RHEA:44848/RHEA:19093/
+// P51091 (those turned out, on live re-check, to resolve to unrelated reactions/enzymes —
+// a pre-existing bug in that older fixture, left alone here since it's out of this task's
+// scope; see the Task 5 report). Step 1: naringenin chalcone -> (2S)-naringenin via chalcone
+// isomerase (RHEA:79891, EC 5.5.1.6, UniProt P41088). Step 2: naringenin -> dihydrokaempferol
+// via flavanone 3-hydroxylase (RHEA:61084, EC 1.14.11.9, UniProt Q07512). SMILES/ChEBI/EC/
+// accessions/Rhea ids all confirmed live this session (PubChem CIDs 5280960/439246/122850;
+// naringenin-chalcone SMILES also pinned in CLAUDE.md).
+const MOCK_PATHWAY = {
+  source: "rhea", pathway: "naringenin chalcone → naringenin → dihydrokaempferol (sample slice)",
+  organism: "mixed sources (see each step's enzyme)", seed_accession: "P41088",
+  notes: "Illustrative sample data — a short, fully-grounded 2-step flavonoid slice, not a full documented pathway walk. (sample data)",
+  error: null,
+  steps: [
+    { substrate: { chebi: "CHEBI:15413", name: "2',4,4',6'-tetrahydroxychalcone (naringenin chalcone)", smiles: "O=C(C=Cc1ccc(O)cc1)c1c(O)cc(O)cc1O" },
+      product: { chebi: "CHEBI:17846", name: "(2S)-naringenin", smiles: "C1[C@H](OC2=CC(=CC(=C2C1=O)O)O)C3=CC=C(C=C3)O" },
+      enzymes: [ { accession: "P41088", name: "Chalcone--flavanone isomerase 1", ec: "5.5.1.6", url: "https://www.uniprot.org/uniprotkb/P41088/entry" } ],
+      rhea_id: "RHEA:79891", link: "exact" },
+    { substrate: { chebi: "CHEBI:17846", name: "(2S)-naringenin", smiles: "C1[C@H](OC2=CC(=CC(=C2C1=O)O)O)C3=CC=C(C=C3)O" },
+      product: { chebi: "CHEBI:15401", name: "(2R,3R)-dihydrokaempferol", smiles: "C1=CC(=CC=C1[C@@H]2[C@H](C(=O)C3=C(C=C(C=C3O2)O)O)O)O" },
+      enzymes: [ { accession: "Q07512", name: "Flavonol synthase/flavanone 3-hydroxylase", ec: "1.14.11.9", url: "https://www.uniprot.org/uniprotkb/Q07512/entry" } ],
+      rhea_id: "RHEA:61084", link: "exact" },
+  ],
+  branches: [],
+};
+
 function mock(method, path, _body) {
   const delay = (v) => new Promise((r) => setTimeout(() => r(v), 350));   // feel of a network hop
   if (path === "/resolve") return delay((({ candidates, enzymeless_reactions, ...rest }) => rest)(MOCK_MODE1));
@@ -344,6 +372,8 @@ function mock(method, path, _body) {
   if (path === "/jobs/pocket-rank") return delay({ job_id: "mock-pocketrank" });
   if (path.startsWith("/jobs/discovery/reason")) return delay({ job_id: "mock-discreason" });
   if (path.startsWith("/jobs/discovery")) return delay({ job_id: "mock-discovery" });
+  if (path === "/jobs/pathway") return delay({ job_id: "mock-pathway" });
+  if (path.startsWith("/jobs/mock-pathway")) return delay({ job_id: "mock-pathway", kind: "pathway", status: "done", result: MOCK_PATHWAY });
   if (path.startsWith("/jobs/mock-rank")) return delay({ job_id: "mock-rank", kind: "rank", status: "done", result: MOCK_RANK });
   if (path.startsWith("/jobs/mock-blast")) return delay({ job_id: "mock-blast", kind: "blast", status: "done", result: MOCK_BLAST });
   if (path.startsWith("/jobs/mock-msa")) return delay({ job_id: "mock-msa", kind: "msa", status: "done", result: MOCK_MSA });
