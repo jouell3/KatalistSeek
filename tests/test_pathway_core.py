@@ -206,6 +206,109 @@ def test_order_linear_chain_n4_plain_no_currency_stripped():
     assert [s["product"]["chebi"] for s in out["steps"]] == [f"MET:{i}" for i in range(1, n + 1)]
 
 
+# ---- structural cofactor signal (root cause 2) ------------------------------
+# Real reference SMILES of universal cofactors, used here as TEST SCAFFOLDS (structures, not
+# retrieved biological identifiers) to prove the structural signal fires even at degree 1.
+_ATP = "Nc1ncnc2c1ncn2[C@@H]1O[C@H](COP(=O)([O-])OP(=O)([O-])OP(=O)([O-])[O-])[C@@H](O)[C@H]1O"
+_NADH = ("NC(=O)C1=CN([C@@H]2O[C@H](COP(=O)([O-])OP(=O)([O-])OC[C@H]3O[C@@H]"
+         "(n4cnc5c(N)ncnc54)[C@H](O)[C@@H]3O)[C@@H](O)[C@H]2O)C=CC1")
+_MALONYL_COA = ("CC(C)(COP(=O)([O-])OP(=O)([O-])OC[C@H]1O[C@@H](n2cnc3c(N)ncnc32)[C@H](O)"
+                "[C@@H]1OP(=O)([O-])[O-])[C@@H](O)C(=O)NCCC(=O)NCCSC(=O)CC(=O)[O-]")
+
+
+def test_structural_cofactor_flagged_at_degree_one():
+    # ATP, NADH and an acyl-CoA each appear in exactly ONE reaction (degree 1, below any
+    # sensible threshold) and are NOT tiny inorganics — the degree/formula signals miss them.
+    # The structural universal-cofactor signal must still flag all three.
+    atp = _p("SYN:atp", "ATP", _ATP)
+    nadh = _p("SYN:nadh", "NADH", _NADH)
+    coa = _p("SYN:malcoa", "malonyl-CoA", _MALONYL_COA)
+    rxns = [
+        _rxn("R:0", [_backbone(0), atp], [_backbone(1)]),
+        _rxn("R:1", [_backbone(1), nadh], [_backbone(2)]),
+        _rxn("R:2", [_backbone(2), coa], [_backbone(3)]),
+    ]
+    cur = currency_metabolites(rxns)
+    assert "SYN:atp" in cur
+    assert "SYN:nadh" in cur
+    assert "SYN:malcoa" in cur          # caught by the CoA substructure rule
+    for i in range(4):
+        assert f"MET:{i}" not in cur     # backbone untouched
+
+
+def test_structural_cofactor_lets_multisubstrate_step_reduce_to_clean_edge():
+    # A condensation-style step whose only non-currency participant is the product: two acyl-CoA
+    # substrates (both caught by the CoA rule) -> a backbone product. With the structural signal
+    # the two CoAs are stripped and the step no longer looks like an un-orderable multi-substrate.
+    malcoa = _p("SYN:malcoa", "malonyl-CoA", _MALONYL_COA)
+    coumaroyl = _p("SYN:coumcoa", "coumaroyl-CoA",
+                   _MALONYL_COA.replace("SC(=O)CC(=O)[O-]", "SC(=O)/C=C/c1ccc(O)cc1"))
+    cur = currency_metabolites([_rxn("R:0", [malcoa, coumaroyl], [_backbone(0)])])
+    assert "SYN:malcoa" in cur and "SYN:coumcoa" in cur
+
+
+# ---- connectivity-block chaining (root cause 1) -----------------------------
+
+def test_connectivity_block_bridges_same_block_different_chebi():
+    # Two participants that are the SAME compound by connectivity but carry DIFFERENT ChEBI ids
+    # (the ChEBI anomer/protonation fragmentation problem) must LINK into one chain. Here the
+    # middle metabolite appears as CHEBI:mid_a (produced) and CHEBI:mid_b (consumed) with the
+    # same SMILES -> strict-ChEBI chaining would break; block chaining bridges it.
+    a = _p("CHEBI:a", "start", "CCO")
+    mid_produced = _p("CHEBI:mid_a", "middle (form A)", "CCCO")
+    mid_consumed = _p("CHEBI:mid_b", "middle (form B)", "CCCO")   # same SMILES, different id
+    z = _p("CHEBI:z", "end", "CCCCO")
+    rxns = [
+        _rxn("RHEA:1", [a], [mid_produced], enzymes=[{"accession": "E1"}]),
+        _rxn("RHEA:2", [mid_consumed], [z], enzymes=[{"accession": "E2"}]),
+    ]
+    out = order_pathway(rxns)
+    assert len(out["steps"]) == 2, out
+    assert out["steps"][0]["rhea_id"] == "RHEA:1"
+    assert out["steps"][1]["rhea_id"] == "RHEA:2"
+    # display keeps the distinct ChEBI ids/names; the LINK is on the shared connectivity block
+    assert out["steps"][0]["product"]["chebi"] == "CHEBI:mid_a"
+    assert out["steps"][1]["substrate"]["chebi"] == "CHEBI:mid_b"
+
+
+def test_connectivity_block_falls_back_to_chebi_when_smiles_unparseable():
+    # Wildcard/missing SMILES cannot yield a block; the metabolite must still key (on its ChEBI)
+    # and chain by exact ChEBI id, never crash.
+    a = {"chebi": "CHEBI:wa", "name": "a", "smiles": "*C(*)=O"}   # wildcard -> no block
+    b = {"chebi": "CHEBI:wb", "name": "b", "smiles": None}         # no smiles
+    rxns = [_rxn("RHEA:1", [a], [b], enzymes=[{"accession": "E"}])]
+    out = order_pathway(rxns)          # must not raise
+    assert len(out["steps"]) == 1
+    assert out["steps"][0]["substrate"]["chebi"] == "CHEBI:wa"
+    assert out["steps"][0]["product"]["chebi"] == "CHEBI:wb"
+
+
+# ---- source half-edge (chalcone-synthase shape) -----------------------------
+
+def test_source_half_edge_starts_chain():
+    # A reaction whose backbone reduces to ZERO substrates (all currency) + exactly ONE product
+    # is a de-novo pathway ENTRY producing that metabolite (chalcone synthase: two acyl-CoAs ->
+    # chalcone + CO2 + CoA). It must begin a chain (substrate=None), and the produced metabolite
+    # must feed the next real edge -> a fuller chain, not a set-aside multi-substrate reaction.
+    malcoa = _p("SYN:malcoa", "malonyl-CoA", _MALONYL_COA)
+    coumaroyl = _p("SYN:coumcoa", "coumaroyl-CoA",
+                   _MALONYL_COA.replace("SC(=O)CC(=O)[O-]", "SC(=O)/C=C/c1ccc(O)cc1"))
+    co2 = _p("SYN:co2", "carbon dioxide", "O=C=O")
+    chalcone = _p("CHEBI:chalcone", "chalcone", "O=C(/C=C/c1ccc(O)cc1)c1c(O)cc(O)cc1O")
+    naringenin = _p("CHEBI:naringenin", "naringenin", "O=C1C[C@@H](c2ccc(O)cc2)Oc2cc(O)cc(O)c21")
+    rxns = [
+        _rxn("RHEA:CHS", [malcoa, coumaroyl], [chalcone, co2], enzymes=[{"accession": "CHS"}]),
+        _rxn("RHEA:CHI", [chalcone], [naringenin], enzymes=[{"accession": "CHI"}]),
+    ]
+    out = order_pathway(rxns)
+    assert len(out["steps"]) == 2, out
+    assert out["steps"][0]["substrate"] is None            # de-novo entry, honest
+    assert out["steps"][0]["product"]["chebi"] == "CHEBI:chalcone"
+    assert out["steps"][0]["rhea_id"] == "RHEA:CHS"
+    assert out["steps"][1]["substrate"]["chebi"] == "CHEBI:chalcone"
+    assert out["steps"][1]["product"]["chebi"] == "CHEBI:naringenin"
+
+
 def test_order_broken_chain_reports_gap_no_invented_link():
     rxns = [
         _rxn("RHEA:a", [_backbone(0)], [_backbone(1)], enzymes=[{"accession": "A"}]),

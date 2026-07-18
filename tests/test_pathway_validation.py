@@ -1,4 +1,4 @@
-"""Live validation gate for the Rhea-path pathway engine (Task 3). Hits real UniProt/Rhea/
+"""Live validation gate for the Rhea-path pathway engine (Task 3 + 3b). Hits real UniProt/Rhea/
 ChEBI. Run: python -m pytest tests/test_pathway_validation.py -v -m live
 
 These tests assert what live retrieval + core.pathway.order_pathway ACTUALLY produce on two
@@ -8,23 +8,32 @@ glycolysis via GAPDH P04406) -- not an idealized result. Every identifier assert
 development session and is reproduced here as a grounded regression check, per THE ONE RULE
 ("fetch it, or leave a TODO" -- these were fetched, not recalled).
 
-MEASURED FINDING (see task-3-report.md for the full diagnostic): on this narrow, single-
-organism, reviewed-only slice, chalcone synthase's condensation step (2 substrates: malonyl-
-CoA + coumaroyl-CoA) never reduces to a clean backbone edge -- CoA/malonyl-CoA appear in only
-ONE reaction of the ~9-reaction flavonoid bag, far below order_pathway's degree-based currency
-threshold, which is calibrated for larger bags. Chalcone isomerase's own reaction (EC-bridged,
-since its UniProt comment carries no Rhea xref) IS grounded correctly-directed, but is not
-guaranteed to win the tie-break into the exposed `steps` list among several other single-edge
-candidates, and `resolve_pathway`'s fixed contract does not expose the `branches` bucket where
-a losing-but-real edge lands. So the CHS-then-CHI two-step "money shot" ordering does NOT
-reliably appear in `steps`; what IS reliably and honestly verified below is (a) the wiring runs
-error-free on live data, (b) whatever chain does emerge is self-consistent and correctly
-grounded, and (c) the EC-bridge grounds CHI's own reaction correctly, in isolation, regardless
-of the tie-break."""
+TASK-3b FIX (structure-based chaining + structural cofactor filter) -- measured before/after:
+
+  * FLAVONOID (P41088): BEFORE the fix the main chain was a single incidental edge
+    (3'-unsubstituted flavone -> 3'-hydroxyflavonoid) -- chalcone synthase's condensation was
+    set aside as multi-substrate (malonyl-CoA + coumaroyl-CoA below the degree threshold), and
+    chalcone isomerase's chalcone -> naringenin edge lost the tie-break into an unexposed bucket.
+    AFTER: the CoA cofactors are stripped structurally, so CHS reduces to a clean de-novo entry
+    producing the chalcone, and the chain is the 2-step CHS -> CHI money shot:
+        (de-novo) -> 2',4,4',6'-tetrahydroxychalcone -> (S)-naringenin.
+
+  * GLYCOLYSIS (P04406): BEFORE the fix the main chain was 2 steps
+    (glucose-6-P -> fructose-6-P -> fructose-1,6-bisP). AFTER: 3 steps, extending BACK to free
+    glucose -- the anomer bridge (D-glucopyranose 6-phosphate CHEBI:61548 and alpha-D-glucose
+    6-phosphate CHEBI:58225 are the SAME compound, different ChEBI ids, now linked on their
+    shared InChIKey connectivity block):
+        D-glucopyranose -> [glucose-6-P forms] -> fructose-6-P -> fructose-1,6-bisP.
+    It still does NOT reach pyruvate from the Rhea bag alone: aldolase's fructose-1,6-bisP ->
+    DHAP + G3P is a genuine 1-substrate/2-product split (honestly non-linear), and the lower
+    (G3P -> ... -> PEP -> pyruvate) segment is a separate connected piece in this reviewed-human
+    bag -- both surfaced honestly in `branches`/`notes`, never bridged. Reactome (a later task)
+    covers the full marquee glucose->pyruvate chain. See task-3b-report.md."""
 from __future__ import annotations
 
 import pytest
 
+from katalistseek.core.pathway import _participant_key
 from katalistseek.core.pathway_engine import _collect_reaction_bag, resolve_pathway
 
 
@@ -54,11 +63,11 @@ def test_ec_bridge_grounds_chi_reaction_correctly_oriented():
 
 
 @pytest.mark.live
-def test_resolve_pathway_live_flavonoid_arabidopsis_chi():
-    """Full engine run, enzyme seed = Arabidopsis chalcone isomerase (P41088). Validates the
-    end-to-end wiring on real data: pathway_annotation -> enzymes_in_pathway -> per-member
-    catalytic_reactions (+ EC-bridge) -> reaction_chebis -> order_pathway -> contract. See the
-    module docstring for why CHS/CHI ordering specifically is not asserted here."""
+def test_resolve_pathway_live_flavonoid_arabidopsis_chi_money_shot():
+    """Full engine run, enzyme seed = Arabidopsis chalcone isomerase (P41088). AFTER task-3b the
+    main chain is the 2-step CHS -> CHI money shot: chalcone synthase (its two acyl-CoA substrates
+    filtered as currency -> a de-novo entry producing the chalcone) feeding chalcone isomerase
+    (chalcone -> (S)-naringenin, EC-bridged). BEFORE the fix this was a single incidental edge."""
     out = resolve_pathway(seed_accession="P41088")
     assert out["error"] is None
     assert out["source"] == "rhea"
@@ -67,33 +76,57 @@ def test_resolve_pathway_live_flavonoid_arabidopsis_chi():
     assert out["seed_accession"] == "P41088"
 
     steps = out["steps"]
-    assert steps, "expected at least one grounded ordered step"
-    # ORDER holds for whatever chain emerged: each step's product feeds the next step's substrate.
-    for a, b in zip(steps, steps[1:]):
-        assert a["product"]["chebi"] == b["substrate"]["chebi"]
-    # every step carries a grounded, non-empty, correctly-shaped enzyme list
+    # AFTER: fuller chain -- 2 steps (was 1 incidental edge before the CoA cofactor filter).
+    assert len(steps) == 2, f"expected the 2-step CHS->CHI money shot, got: {steps}"
+
+    # Step 1: chalcone synthase as a de-novo entry (both acyl-CoAs are currency) -> the chalcone.
+    chs = steps[0]
+    assert chs["substrate"] is None, "CHS is a de-novo entry: its only backbone participant is the product"
+    assert "chalcone" in chs["product"]["name"].lower()
+    assert chs["product"]["chebi"] == "CHEBI:15413"       # 2',4,4',6'-tetrahydroxychalcone (live)
+    assert chs["enzymes"] and all(e["accession"] for e in chs["enzymes"])
+
+    # Step 2: chalcone isomerase (the seed) -- chalcone -> (S)-naringenin.
+    chi = steps[1]
+    assert chi["substrate"]["chebi"] == "CHEBI:15413"
+    assert "naringenin" in chi["product"]["name"].lower()
+    assert chi["product"]["chebi"] == "CHEBI:17846"       # (S)-naringenin (live)
+    assert "P41088" in {e["accession"] for e in chi["enzymes"]}
+
+    # consecutive steps connect on the shared connectivity block (here the same chalcone).
+    assert _participant_key(steps[0]["product"]) == _participant_key(steps[1]["substrate"])
+
+    # every step carries a grounded, correctly-shaped enzyme list with a UniProt URL.
     for s in steps:
         assert s["enzymes"]
         for e in s["enzymes"]:
             assert e["accession"]
             assert e["url"] == f"https://www.uniprot.org/uniprotkb/{e['accession']}/entry"
 
+    # branches are now surfaced through the contract (side-edges that fell off the main chain).
+    assert isinstance(out["branches"], list) and out["branches"]
+
 
 @pytest.mark.live
 def test_resolve_pathway_live_glycolysis_human_gapdh_orders_correctly():
     """Full engine run, enzyme seed = human GAPDH (P04406). GAPDH's own live UniProt PATHWAY
     text is UniPathway step-annotated ("...pyruvate from D-glyceraldehyde 3-phosphate: step
-    1/5") -- this test also live-confirms the _pathway_leaf fix (uniprot.py) actually degroups
-    the family to "glycolysis" (not the enzyme-specific step description) end to end.
+    1/5") -- this test also live-confirms the _pathway_leaf fix (uniprot.py) degroups the
+    family to "glycolysis" (not the enzyme-specific step description) end to end.
 
-    MEASURED RESULT: the ~24-member reviewed-human 'glycolysis' bag orders into a 2-step
-    chain -- glucose-6-phosphate -> fructose-6-phosphate -> fructose-1,6-bisphosphate (the
-    phosphoglucose-isomerase-then-phosphofructokinase segment of real glycolysis), correctly
-    directed. It does not extend back to glucose (hexokinase's product is a differently-
-    curated glucopyranose ChEBI form per reaction -- a real ChEBI-granularity gap, not an
-    invented link) or forward to pyruvate (aldolase's 1-substrate/2-product split is honestly
-    non-linear; NAD/NADH, used by only the single GAPDH reaction in this bag, fall below
-    order_pathway's degree-based currency threshold). See task-3-report.md."""
+    MEASURED RESULT AFTER task-3b: the ~24-member reviewed-human 'glycolysis' bag orders into a
+    3-step chain (was 2 before the structure-based fix):
+        D-glucopyranose -> D-glucopyranose 6-phosphate -> beta-D-fructofuranose 6-phosphate
+        -> beta-D-fructofuranose 1,6-bisphosphate.
+    The extension back to free glucose comes from the anomer bridge: hexokinase's product
+    D-glucopyranose 6-phosphate (CHEBI:61548) and phosphoglucose-isomerase's substrate
+    alpha-D-glucose 6-phosphate (CHEBI:58225) are the SAME compound with DIFFERENT ChEBI ids,
+    now linked on their shared InChIKey connectivity block.
+
+    HONEST LIMIT (still true, and expected): the chain does not reach pyruvate. Aldolase
+    (fructose-1,6-bisP -> DHAP + G3P) is a genuine 1->2 split, and the lower G3P->...->pyruvate
+    segment is a separate connected piece in this bag -- both are surfaced in `branches`/`notes`,
+    never invented into the main chain. Reactome (a later task) covers the full pathway."""
     out = resolve_pathway(seed_accession="P04406")
     assert out["error"] is None
     assert out["source"] == "rhea"
@@ -102,18 +135,32 @@ def test_resolve_pathway_live_glycolysis_human_gapdh_orders_correctly():
     assert out["seed_accession"] == "P04406"
 
     steps = out["steps"]
-    assert len(steps) >= 2, f"expected a multi-step ordered chain, got: {steps}"
-    # ORDER: consecutive steps connect (this is what the validation gate is FOR).
-    for a, b in zip(steps, steps[1:]):
-        assert a["product"]["chebi"] == b["substrate"]["chebi"]
+    # AFTER: fuller chain -- 3+ steps (was exactly 2 before the anomer-bridge fix).
+    assert len(steps) >= 3, f"expected a >=3-step chain after the anomer-bridge fix, got: {steps}"
 
-    # Directional biology sense, from LIVE ChEBI names (not hardcoded ids): the chain starts
-    # at a plain hexose-6-phosphate and ends at the 1,6-bisphosphate two steps later.
+    # ORDER now holds on the connectivity BLOCK, not the raw ChEBI id -- consecutive steps
+    # connect even across anomer/protonation ChEBI boundaries (this is the whole point).
+    for a, b in zip(steps, steps[1:]):
+        assert _participant_key(a["product"]) == _participant_key(b["substrate"]), (a, b)
+
+    # ...and the anomer bridge demonstrably does work: at least one consecutive pair links two
+    # DIFFERENT ChEBI ids that share a connectivity block (strict-ChEBI chaining would break here).
+    bridged = [(a["product"]["chebi"], b["substrate"]["chebi"]) for a, b in zip(steps, steps[1:])
+               if a["product"]["chebi"] != b["substrate"]["chebi"]]
+    assert bridged, f"expected >=1 anomer-bridged link (different ChEBI, same block), got: {steps}"
+
+    # Directional biology sense, from LIVE ChEBI names (not hardcoded ids): the chain now starts
+    # at a free hexose (glucose, no phosphate) and ends at the 1,6-bisphosphate.
     first_sub_name = steps[0]["substrate"]["name"].lower()
     last_prod_name = steps[-1]["product"]["name"].lower()
-    assert "6-phosphate" in first_sub_name and "bisphosphate" not in first_sub_name
+    assert "glucose" in first_sub_name or "glucopyranose" in first_sub_name
+    assert "phosphate" not in first_sub_name          # free sugar, not yet phosphorylated
     assert "bisphosphate" in last_prod_name
 
-    # Grounded enzyme: glucose-6-phosphate isomerase (P06744), live-retrieved this session.
-    first_step_accessions = {e["accession"] for e in steps[0]["enzymes"]}
-    assert "P06744" in first_step_accessions
+    # Grounded enzyme: glucose-6-phosphate isomerase (P06744), live-retrieved this session,
+    # catalyses the middle (glucose-6-P -> fructose-6-P) step.
+    all_accessions = {e["accession"] for s in steps for e in s["enzymes"]}
+    assert "P06744" in all_accessions
+
+    # branches are now surfaced through the contract (the lower glycolytic segment lands here).
+    assert isinstance(out["branches"], list) and out["branches"]

@@ -178,11 +178,14 @@ def resolve_pathway(seed_accession: str | None = None, name: str | None = None,
                     smiles: str | None = None) -> dict:
     """Enzyme or molecule seed -> the documented-reaction bag for its pathway, ordered into a
     backbone chain. Returns the fixed step contract:
-    {"source": "rhea", "pathway", "organism", "seed_accession", "steps": [...], "notes",
-     "error"}. Any failure to ground a step (no seed, no pathway annotation, no taxon, no
-    Rhea-grounded reactions) is an honest ``error`` with empty ``steps`` -- nothing invented."""
+    {"source": "rhea", "pathway", "organism", "seed_accession", "steps": [...],
+     "branches": [...], "notes", "error"}. ``steps`` is the main ordered chain; ``branches`` are
+     the same step-shape entries for real edges that fall off the main chain (branch points,
+     disconnected pieces, set-aside multi-substrate reactions) so the UI can show side-edges.
+     Any failure to ground a step (no seed, no pathway annotation, no taxon, no Rhea-grounded
+     reactions) is an honest ``error`` with empty ``steps`` -- nothing invented."""
     contract = {"source": "rhea", "pathway": None, "organism": None,
-                "seed_accession": None, "steps": [], "notes": "", "error": None}
+                "seed_accession": None, "steps": [], "branches": [], "notes": "", "error": None}
 
     seed = (seed_accession or "").strip() or None
     if not seed:
@@ -234,6 +237,7 @@ def resolve_pathway(seed_accession: str | None = None, name: str | None = None,
 
     ordered = order_pathway(bag)
     contract["steps"] = [_normalize_step(s) for s in ordered["steps"]]
+    contract["branches"] = [_normalize_step(s) for s in ordered.get("branches") or []]
     notes = ordered.get("notes") or ""
     if errors:
         notes = (notes + " " if notes else "") + "Some members failed retrieval: " + "; ".join(errors)

@@ -47,6 +47,80 @@ _INORGANIC_COMPOSITIONS = {
 }
 
 
+# ---------------------------------------------------------------------------------------------
+# Universal-cofactor structural currency FILTER (root cause 2).
+#
+# These SMILES are a small reference set of the ubiquitous cofactors that behave as *currency*
+# in essentially every pathway. We recognise them by STRUCTURE (InChIKey connectivity block /
+# a CoA substructure) so they are stripped from the drawn backbone even when a narrow, single-
+# organism pathway mentions them only once or twice (below the degree threshold). This is a
+# COMPUTED CURRENCY FILTER — well-known chemistry used to exclude currency metabolites from the
+# backbone — NOT a biological claim: we never emit these as identifiers and never assert an
+# EC/accession/residue from them, so THE ONE RULE is not in play (a computed InChIKey/structure
+# currency set is grounded, not recalled). Reduction changes connectivity (aromatic pyridinium
+# -> dihydropyridine), so NAD(P)+ and NAD(P)H are listed separately and matched independently.
+_UNIVERSAL_COFACTOR_SMILES = {
+    "ATP":   "Nc1ncnc2c1ncn2[C@@H]1O[C@H](COP(=O)([O-])OP(=O)([O-])OP(=O)([O-])[O-])[C@@H](O)[C@H]1O",
+    "ADP":   "Nc1ncnc2c1ncn2[C@@H]1O[C@H](COP(=O)([O-])OP(=O)([O-])[O-])[C@@H](O)[C@H]1O",
+    "AMP":   "Nc1ncnc2c1ncn2[C@@H]1O[C@H](COP(=O)([O-])[O-])[C@@H](O)[C@H]1O",
+    "NAD+":  "NC(=O)c1ccc[n+]([C@@H]2O[C@H](COP(=O)([O-])OP(=O)([O-])OC[C@H]3O[C@@H](n4cnc5c(N)ncnc54)[C@H](O)[C@@H]3O)[C@@H](O)[C@H]2O)c1",
+    "NADH":  "NC(=O)C1=CN([C@@H]2O[C@H](COP(=O)([O-])OP(=O)([O-])OC[C@H]3O[C@@H](n4cnc5c(N)ncnc54)[C@H](O)[C@@H]3O)[C@@H](O)[C@H]2O)C=CC1",
+    "NADP+": "NC(=O)c1ccc[n+]([C@@H]2O[C@H](COP(=O)([O-])OP(=O)([O-])OC[C@H]3O[C@@H](n4cnc5c(N)ncnc54)[C@H](OP(=O)([O-])[O-])[C@@H]3O)[C@@H](O)[C@H]2O)c1",
+    "NADPH": "NC(=O)C1=CN([C@@H]2O[C@H](COP(=O)([O-])OP(=O)([O-])OC[C@H]3O[C@@H](n4cnc5c(N)ncnc54)[C@H](OP(=O)([O-])[O-])[C@@H]3O)[C@@H](O)[C@H]2O)C=CC1",
+    "FAD":   "Cc1cc2nc3c(=O)[nH]c(=O)nc-3n(C[C@H](O)[C@H](O)[C@H](O)COP(=O)([O-])OP(=O)([O-])OC[C@H]4O[C@@H](n5cnc6c(N)ncnc65)[C@H](O)[C@@H]4O)c2cc1C",
+    "FADH2": "Cc1cc2c(cc1C)N(C[C@H](O)[C@H](O)[C@H](O)COP(=O)([O-])OP(=O)([O-])OC[C@H]1O[C@@H](n3cnc4c(N)ncnc43)[C@H](O)[C@@H]1O)c1[nH]c(=O)[nH]c(=O)c1N2",
+    "CoA":   "CC(C)(COP(=O)([O-])OP(=O)([O-])OC[C@H]1O[C@@H](n2cnc3c(N)ncnc32)[C@H](O)[C@@H]1OP(=O)([O-])[O-])[C@@H](O)C(=O)NCCC(=O)NCCS",
+}
+
+# The invariant CoA "business end" (cysteamine–pantothenate: HS/–S–…CCNC(=O)CCNC(=O)C(O)C(C)(C)CO)
+# is present in free CoA and EVERY acyl-CoA thioester. Matching it catches malonyl-CoA AND
+# coumaroyl-CoA in the chalcone-synthase condensation (both are currency) — leaving the
+# non-CoA chalcone as the clean backbone product. A plain `S` matches thiol and thioester alike.
+_COA_SUBSTRUCTURE_SMARTS = "SCCNC(=O)CCNC(=O)C(O)C(C)(C)CO"
+
+
+def _connectivity_block(smiles):
+    """InChIKey connectivity block (first 14 chars) of a SMILES: stereo- and charge-insensitive,
+    so anomers/protonation states of one compound collapse to one key. ``None`` when the SMILES
+    is missing/unparseable/InChI-less. Mirrors clients.coconut._connectivity_block."""
+    if not smiles:
+        return None
+    mol = Chem.MolFromSmiles(smiles)
+    if mol is None:
+        return None
+    try:
+        return Chem.MolToInchiKey(mol).split("-")[0]
+    except Exception:
+        return None
+
+
+def _compute_cofactor_blocks():
+    blocks = set()
+    for smi in _UNIVERSAL_COFACTOR_SMILES.values():
+        b = _connectivity_block(smi)
+        if b:
+            blocks.add(b)
+    return blocks
+
+
+_COFACTOR_BLOCKS = _compute_cofactor_blocks()          # computed once at import
+_COA_PATTERN = Chem.MolFromSmarts(_COA_SUBSTRUCTURE_SMARTS)
+
+
+def _is_universal_cofactor(smiles) -> bool:
+    """True when the SMILES is one of the reference universal cofactors (by connectivity block)
+    or carries the CoA substructure (free CoA or any acyl-CoA thioester). Structure-only; a
+    computed currency filter, never a biological claim. Never raises."""
+    if not smiles:
+        return False
+    if _connectivity_block(smiles) in _COFACTOR_BLOCKS:
+        return True
+    mol = Chem.MolFromSmiles(smiles)
+    if mol is not None and _COA_PATTERN is not None and mol.HasSubstructMatch(_COA_PATTERN):
+        return True
+    return False
+
+
 def _heavy_composition(smiles):
     """Heavy-atom element counts of a SMILES as a frozenset of (symbol, count), or ``None``
     when the SMILES is missing/unparseable. Hydrogens and formal charge are ignored."""
@@ -98,37 +172,51 @@ def currency_metabolites(reactions, *, min_degree=None) -> set:
 
     currency = {chebi for chebi, deg in degree.items() if deg >= min_degree}
     for chebi, smiles in smiles_by_chebi.items():
-        if _is_inorganic(smiles):
+        # formula signal (tiny inorganics) + structural signal (universal cofactors / CoA):
+        # both fire regardless of degree, so cofactors that appear only 1-2x in a narrow
+        # single-organism pathway are still stripped from the backbone.
+        if _is_inorganic(smiles) or _is_universal_cofactor(smiles):
             currency.add(chebi)
     return currency
 
 
+def _participant_key(part) -> str:
+    """The graph key for one participant: its InChIKey connectivity block (stereo/charge-
+    insensitive, so anomers + protonation states of one compound share a key and the chain
+    bridges the ChEBI-anomer boundary — root cause 1), falling back to the raw ChEBI id when
+    the SMILES is missing/unparseable (a wildcard ChEBI class, no SMILES). The ChEBI id + name
+    + SMILES are still carried on the participant for display; only the LINK uses this key."""
+    block = _connectivity_block(part.get("smiles"))
+    return block or part.get("chebi")
+
+
 def _step(edge) -> dict:
-    """The step-contract shape emitted for a clean backbone edge."""
+    """The step-contract shape emitted for a clean backbone edge (``substrate`` is ``None`` for a
+    source half-edge — a de-novo entry whose only backbone participant is the product)."""
     return {"substrate": edge["substrate"], "product": edge["product"],
             "enzymes": edge["enzymes"], "rhea_id": edge["rhea_id"]}
 
 
-def _longest_walk(start_chebi, out_edges, edges):
-    """Longest simple path (list of edge indices) leaving ``start_chebi``. Simple: a backbone
+def _longest_walk(start_key, out_edges, edges):
+    """Longest simple path (list of edge indices) leaving ``start_key``. Simple: a backbone
     metabolite is visited at most once, so cycles terminate instead of looping forever."""
     best = []
-    for idx in out_edges.get(start_chebi, ()):
-        nxt = edges[idx]["product_chebi"]
-        if nxt == start_chebi:                  # self-loop: never extend into it
+    for idx in out_edges.get(start_key, ()):
+        nxt = edges[idx]["product_key"]
+        if nxt == start_key:                    # self-loop (e.g. an anomerisation): never extend
             continue
         # explore downstream, forbidding revisits of the two endpoints we already committed to
-        tail = _walk_from(nxt, {start_chebi, nxt}, out_edges, edges)
+        tail = _walk_from(nxt, {start_key, nxt}, out_edges, edges)
         candidate = [idx] + tail
         if len(candidate) > len(best):
             best = candidate
     return best
 
 
-def _walk_from(chebi, visited, out_edges, edges):
+def _walk_from(key, visited, out_edges, edges):
     best = []
-    for idx in out_edges.get(chebi, ()):
-        nxt = edges[idx]["product_chebi"]
+    for idx in out_edges.get(key, ()):
+        nxt = edges[idx]["product_key"]
         if nxt in visited:                      # cycle / rejoin: do not revisit a node
             continue
         tail = _walk_from(nxt, visited | {nxt}, out_edges, edges)
@@ -151,7 +239,7 @@ def order_pathway(reactions) -> dict:
 
     currency = currency_metabolites(reactions)
 
-    edges = []          # clean single substrate -> single product backbone edges
+    edges = []          # clean backbone edges, keyed on connectivity block (root cause 1)
     unclean = []        # reactions that are not a clean single backbone edge
     for reaction in reactions:
         b_subs = [p for p in (reaction.get("substrates") or []) if p.get("chebi") not in currency]
@@ -159,7 +247,23 @@ def order_pathway(reactions) -> dict:
         if len(b_subs) == 1 and len(b_prods) == 1:
             edges.append({
                 "substrate": b_subs[0], "product": b_prods[0],
+                "substrate_key": _participant_key(b_subs[0]),
+                "product_key": _participant_key(b_prods[0]),
                 "substrate_chebi": b_subs[0].get("chebi"),
+                "product_chebi": b_prods[0].get("chebi"),
+                "enzymes": reaction.get("enzymes") or [],
+                "rhea_id": reaction.get("rhea_id"),
+            })
+        elif len(b_subs) == 0 and len(b_prods) == 1:
+            # source half-edge: a de-novo entry whose only backbone participant is the product
+            # (all substrates are currency, e.g. chalcone synthase's two acyl-CoAs -> chalcone).
+            # A per-edge sentinel key makes it a pure source that can BEGIN a chain (substrate=None)
+            # and feed the next real edge -- the produced link is real (Rhea says so), not invented.
+            edges.append({
+                "substrate": None, "product": b_prods[0],
+                "substrate_key": f"__source__{len(edges)}",
+                "product_key": _participant_key(b_prods[0]),
+                "substrate_chebi": None,
                 "product_chebi": b_prods[0].get("chebi"),
                 "enzymes": reaction.get("enzymes") or [],
                 "rhea_id": reaction.get("rhea_id"),
@@ -174,34 +278,36 @@ def order_pathway(reactions) -> dict:
     # walking from each edge's substrate so we still emit something and can flag the cycle.
     out_edges = defaultdict(list)
     for j, e in enumerate(edges):
-        out_edges[e["substrate_chebi"]].append(j)
+        out_edges[e["substrate_key"]].append(j)
 
-    produced = {e["product_chebi"] for e in edges}
-    source_chebis = [e["substrate_chebi"] for e in edges if e["substrate_chebi"] not in produced]
+    produced = {e["product_key"] for e in edges}
+    source_keys = [e["substrate_key"] for e in edges if e["substrate_key"] not in produced]
     # de-duplicate preserving first-seen order (deterministic tie-break = input order)
     seen = set()
-    ordered_sources = [c for c in source_chebis if not (c in seen or seen.add(c))]
+    ordered_sources = [c for c in source_keys if not (c in seen or seen.add(c))]
 
-    start_chebis = ordered_sources if ordered_sources else [e["substrate_chebi"] for e in edges]
+    start_keys = ordered_sources if ordered_sources else [e["substrate_key"] for e in edges]
     if edges and not ordered_sources:
         notes.append("No backbone source found — the connected reactions form a cycle; "
                      "ordering is arbitrary and may be incomplete.")
 
     best_path = []
-    for chebi in start_chebis:
-        path = _longest_walk(chebi, out_edges, edges)
+    for key in start_keys:
+        path = _longest_walk(key, out_edges, edges)
         if len(path) > len(best_path):
             best_path = path
 
     steps = [_step(edges[j]) for j in best_path]
 
     # Everything not on the main chain: leftover clean edges become branches; classify each as a
-    # branch point off the chain or a disconnected gap, honestly.
+    # branch point off the chain or a disconnected gap, honestly. Membership uses the connectivity
+    # KEY (so an anomer of a main-chain metabolite counts as connected), but the branch-point is
+    # NAMED by its display ChEBI id.
     main_idx = set(best_path)
     main_nodes = set()
     for j in best_path:
-        main_nodes.add(edges[j]["substrate_chebi"])
-        main_nodes.add(edges[j]["product_chebi"])
+        main_nodes.add(edges[j]["substrate_key"])
+        main_nodes.add(edges[j]["product_key"])
 
     branches = []
     branch_points, disconnected = set(), 0
@@ -209,9 +315,10 @@ def order_pathway(reactions) -> dict:
         if j in main_idx:
             continue
         branches.append(_step(e))
-        if e["substrate_chebi"] in main_nodes or e["product_chebi"] in main_nodes:
-            branch_points.add(e["substrate_chebi"] if e["substrate_chebi"] in main_nodes
-                              else e["product_chebi"])
+        if e["substrate_key"] in main_nodes:
+            branch_points.add(e["substrate_chebi"] or e["substrate_key"])
+        elif e["product_key"] in main_nodes:
+            branch_points.add(e["product_chebi"] or e["product_key"])
         else:
             disconnected += 1
 
