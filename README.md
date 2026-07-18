@@ -87,13 +87,50 @@ Reasoning layers are advisory and default to a **free local model** (Ollama). To
 
 ## Run
 
-### Web app (Streamlit)
+The hosted app lives at **https://katalistseek.web.app**. To run it locally you start **two processes** — the API and the static page — mirroring the production split (a Cloud Run API + a Firebase-hosted page).
+
+### Web app (HTML + FastAPI) — the live app
+
+The frontend is a single static page (`KatalistSeek.dc.html`) that calls a thin FastAPI backend (`webapp/backend/`), which wraps the same `katalistseek` core the CLI uses. Run both **from the repo root**, in two terminals.
+
+**One-time — install the backend deps** (they live outside the core `uv sync`):
+
+```bash
+uv pip install -r webapp/backend/requirements.txt
+```
+
+For local use only `fastapi` + `uvicorn` are strictly needed; `firebase-admin`/`firestore` are used only when auth is turned on (it's off by default below).
+
+**Terminal 1 — the API** (port 8000):
+
+```bash
+KS_ALLOWED_ORIGINS=http://localhost:8055 \
+  uv run uvicorn webapp.backend.app.main:app --host 127.0.0.1 --port 8000 --reload
+```
+
+- Run **from the repo root** so both `webapp.backend.app.main` (the app) and the `katalistseek` core it imports resolve on the path.
+- **`KS_ALLOWED_ORIGINS`** whitelists the page's origin for CORS: the browser loads the page from `:8055` but calls the API on `:8000` — a cross-origin request the backend would otherwise block. Point it at wherever you serve the page.
+- Leaving **`KS_REQUIRE_AUTH` unset** runs fully signed-out — every *retrieval* route is open (only the paid *reasoning* buttons need a login). Sanity-check with `curl http://127.0.0.1:8000/api/v1/health`, or browse the auto-generated API docs at **http://localhost:8000/docs**.
+
+**Terminal 2 — the page** (port 8055):
+
+```bash
+python3 -m http.server 8055
+```
+
+A static HTTP server is required (not opening the file directly): the page loads `webapp/frontend/src/api.js` as an ES module, which browsers refuse over `file://`.
+
+Then open **http://localhost:8055/KatalistSeek.dc.html**. On `localhost` the client auto-targets your local API on `:8000`; when deployed, the same code targets the Cloud Run URL. *(To hack on the UI with no backend at all, set `api.configure({ baseUrl: null })` in the page — every call then returns the built-in `MOCK_*` fixtures in `api.js`.)*
+
+Heavy work (BLAST, alignments, fpocket, discovery, literature) runs in background jobs (POST returns a `job_id`, the client polls), so the UI stays responsive and results survive navigation. The logic core runs without any UI — a UI bug can never block it.
+
+### Web app (Streamlit — legacy prototype)
+
+The original UI. Still runnable, but new work goes into the HTML app above.
 
 ```bash
 uv run streamlit run app.py
 ```
-
-Opens the multipage UI, grouped into **Mode 1 — from a molecule** and **Mode 2 — from an enzyme**. The Mode-1 target/Run controls live in the header; each Mode-2 page carries its own input. Heavy work (BLAST, alignments, fpocket, discovery, literature) runs in background jobs so the UI stays responsive across page switches, and results survive navigation. The logic core runs without the UI — a UI bug can never block the core.
 
 ### Command line (Mode 1)
 
@@ -138,7 +175,7 @@ Mode 2  enzyme (name / gene / EC / accession) → grounded UniProt dossier
           → discovery: native substrate → COCONUT analogues → Rhea-grounded vs structural-only
 ```
 
-Each external resource is wrapped in one thin, testable client (`katalistseek/clients/`: PubChem, COCONUT, Rhea, UniProt, AlphaFold, BLAST, Clustal-Omega, ChEBI, Europe PMC, fpocket). Every fetch flows through one HTTP layer (`katalistseek/http.py`) that returns **data + a provenance handle**, caches immutable responses, and fails loudly rather than silently guessing. Reasoning and orchestration live in `katalistseek/core/`; background jobs in `katalistseek/ui_jobs.py` + `workers.py`; the Streamlit views in `katalistseek/views/`.
+Each external resource is wrapped in one thin, testable client (`katalistseek/clients/`: PubChem, COCONUT, Rhea, UniProt, AlphaFold, BLAST, Clustal-Omega, ChEBI, Europe PMC, fpocket). Every fetch flows through one HTTP layer (`katalistseek/http.py`) that returns **data + a provenance handle**, caches immutable responses, and fails loudly rather than silently guessing. Reasoning and orchestration live in `katalistseek/core/`; background jobs in `katalistseek/ui_jobs.py` + `workers.py`. Two UIs sit on top of that one core: the **hosted app** — a static `KatalistSeek.dc.html` page over a FastAPI backend (`webapp/backend/`, a thin adapter that only forwards what the core returns) — and the original **Streamlit** views (`katalistseek/views/`).
 
 **Repo map:** a [graphify](https://pypi.org/project/graphifyy/) knowledge graph of the codebase lives in `graphify-out/` — start at `graphify-out/GRAPH_REPORT.md` for the module clusters and core loops.
 
