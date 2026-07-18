@@ -13,7 +13,8 @@ def test_domain_rows_reshape_pins_seed_and_joins_architecture():
     worker_result = {
         "err": None,
         "seed_row": {"accession": "SEED1", "organism": "(seed)", "is_seed": True,
-                     "domains": [{"pfam_acc": "PFAAA"}, {"pfam_acc": "PFBBB"}],
+                     "domains": [{"pfam_acc": "PFAAA", "start": 10, "end": 50},
+                                 {"pfam_acc": "PFBBB", "start": 90, "end": 140}],
                      "provenance": {"url": "http://interpro/SEED1"}, "error": None,
                      "verdict": "seed", "missing": [], "extra": []},
         "rows": [
@@ -30,7 +31,9 @@ def test_domain_rows_reshape_pins_seed_and_joins_architecture():
     # seed pinned first, then flagged (differs) above identical members
     assert [r["accession"] for r in rows] == ["SEED1", "M_DIFF", "M_SAME"]
     assert rows[0]["is_seed"] is True and rows[0]["verdict"] == "seed"
-    assert rows[0]["architecture"] == "PFAAA → PFBBB"                        # ordered join
+    assert rows[0]["architecture"] == "PFAAA (10–50) → PFBBB (90–140)"       # positions shown
+    assert rows[0]["domains"][0]["start"] == 10                             # raw domains passed through
+    assert rows[1]["architecture"] == "PFAAA → PFBBB"                        # positionless -> bare accs
     assert rows[2]["architecture"] == "—"                                    # empty domains
     assert rows[2]["missing"] == ["PFBBB"] and rows[2]["verdict"] == "differs"
     assert rows[1]["source"] == "http://interpro/M_SAME"                     # provenance url surfaced

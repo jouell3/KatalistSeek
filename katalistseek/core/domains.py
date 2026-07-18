@@ -11,6 +11,21 @@ def architecture_signature(domains: list[dict]) -> tuple[str, ...]:
     return tuple(d["pfam_acc"] for d in domains)
 
 
+def format_architecture(domains: list[dict]) -> str:
+    """Human-readable ordered architecture with residue placement, e.g.
+    'PF02431 (21–223)' or 'PFA (30–150) → PFB (200–320)'; '—' when empty. start/end are
+    included only when both are present, so synthetic/positionless domains degrade to the bare
+    accession. Shared by both UIs so the display string is identical everywhere."""
+    if not domains:
+        return "—"
+    parts = []
+    for d in domains:
+        acc = d.get("pfam_acc")
+        start, end = d.get("start"), d.get("end")
+        parts.append(f"{acc} ({start}–{end})" if start is not None and end is not None else acc)
+    return " → ".join(parts)
+
+
 def compare_to_seed(seed_domains: list[dict], member_domains: list[dict]) -> dict:
     seed_sig = architecture_signature(seed_domains)
     member_sig = architecture_signature(member_domains)

@@ -276,7 +276,10 @@ def _substrate_job(handle, seed, members):
 def _domain_rows(res: dict) -> list:
     """domains_worker {seed_row, rows} -> flat frontend rows. Seed row pinned first. Each row is
     display-ready except the verdict badge/note, which the client maps (mirrors substrate scope's
-    relation -> relLabel/relColor). architecture = the ordered Pfam accessions ('PF… → PF…')."""
+    relation -> relLabel/relColor). `architecture` is the ordered Pfam accessions WITH residue
+    placement ('PF02431 (21–223)'); `domains` carries the raw start/end so a future SVG track can
+    draw them without re-fetching."""
+    from katalistseek.core.domains import format_architecture
     entries = ([res["seed_row"]] if res.get("seed_row") else []) + (res.get("rows") or [])
     out = []
     for e in entries:
@@ -284,7 +287,7 @@ def _domain_rows(res: dict) -> list:
         prov = e.get("provenance") or {}
         out.append({"organism": e.get("organism") or e.get("accession"),
                     "accession": e.get("accession"), "is_seed": bool(e.get("is_seed")),
-                    "architecture": " → ".join(d.get("pfam_acc") for d in doms) if doms else "—",
+                    "architecture": format_architecture(doms), "domains": doms,
                     "verdict": e.get("verdict"), "missing": e.get("missing") or [],
                     "extra": e.get("extra") or [], "error": e.get("error"),
                     "source": prov.get("url")})

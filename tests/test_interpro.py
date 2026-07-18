@@ -48,10 +48,28 @@ def test_204_is_grounded_empty_not_error():
 def test_transport_error_becomes_error_not_empty():
     def boom(req):
         raise httpx.ConnectError("down")
-    out = domains_for_accession("P00004", client=_client(boom))
+    out = domains_for_accession("P00004", client=_client(boom), attempts=1)   # attempts=1: no retry/sleep
     assert out["error"] is not None
+    assert "ConnectError" in out["error"]          # the REAL error is surfaced, not a generic string
     assert out["domains"] == []
     assert out["provenance"] is None
+
+
+def test_retries_transient_failure_then_succeeds(monkeypatch):
+    """A single transient blip must not fail the fetch — the second attempt succeeds."""
+    import katalistseek.clients.interpro as ip
+    monkeypatch.setattr(ip.time, "sleep", lambda *_a, **_k: None)   # no real backoff in the test
+    calls = {"n": 0}
+
+    def handler(req):
+        calls["n"] += 1
+        if calls["n"] == 1:
+            raise httpx.ConnectError("transient")
+        return httpx.Response(200, json=_TWO_DOMAINS)
+    out = domains_for_accession("P00009", client=_client(handler), attempts=3)
+    assert calls["n"] == 2                          # retried once, then succeeded
+    assert out["error"] is None
+    assert [d["pfam_acc"] for d in out["domains"]] == ["PF08240", "PF00107"]
 
 
 def test_empty_accession_short_circuits():

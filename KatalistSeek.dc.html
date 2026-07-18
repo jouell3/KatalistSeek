@@ -1374,7 +1374,7 @@ class Component extends DCLogic {
   _domNote(r) {
     const v = r.verdict;
     if (v === 'seed' || v === 'identical' || v === 'no_seed_baseline') return '';
-    if (v === 'retrieval_failed') return 'retrieval failed';
+    if (v === 'retrieval_failed') return r.error || 'retrieval failed';   // surface the real cause
     const bits = [];
     if ((r.missing || []).length) bits.push('lacks ' + r.missing.join(', '));
     if ((r.extra || []).length) bits.push('has additional ' + r.extra.join(', '));

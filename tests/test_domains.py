@@ -1,4 +1,4 @@
-from katalistseek.core.domains import architecture_signature, compare_to_seed
+from katalistseek.core.domains import architecture_signature, compare_to_seed, format_architecture
 
 
 def _d(*accs):
@@ -9,6 +9,17 @@ def _d(*accs):
 def test_signature_is_ordered_accession_tuple():
     assert architecture_signature(_d("PFA", "PFB")) == ("PFA", "PFB")
     assert architecture_signature([]) == ()
+
+
+def test_format_architecture_shows_positions_when_present():
+    doms = [{"pfam_acc": "PFA", "start": 30, "end": 150},
+            {"pfam_acc": "PFB", "start": 200, "end": 320}]
+    assert format_architecture(doms) == "PFA (30–150) → PFB (200–320)"
+
+
+def test_format_architecture_empty_and_positionless():
+    assert format_architecture([]) == "—"
+    assert format_architecture([{"pfam_acc": "PFA"}]) == "PFA"   # no start/end -> bare accession
 
 
 def test_identical_architecture():
