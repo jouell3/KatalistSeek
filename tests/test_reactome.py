@@ -191,6 +191,20 @@ def test_ordered_reactions_extracts_chebi_substrates_and_products_and_chains_bet
     assert out[1]["products"][0]["chebi"] == "CHEBI:61527"
 
 
+def test_smiles_fallback_threads_caller_client_through_to_chebi(monkeypatch):
+    """The ChEBI SMILES fallback (local index miss) must reuse the same httpx.Client the
+    caller passed to ordered_reactions -- not open an unconfigured default one."""
+    seen = {}
+
+    def fake_chebi_smiles(cid, client=None):
+        seen["client"] = client
+        return None
+    monkeypatch.setattr(reactome.chebi, "chebi_smiles", fake_chebi_smiles)
+    caller_client = _fake_pathway_client()
+    reactome.ordered_reactions("FAKE-P1", client=caller_client)
+    assert seen["client"] is caller_client
+
+
 def test_ordered_reactions_resolves_candidate_set_catalyst_with_ec():
     out = reactome.ordered_reactions("FAKE-P1", client=_fake_pathway_client())
     enzymes = out[0]["enzymes"]
@@ -203,6 +217,27 @@ def test_ordered_reactions_dedupes_homodimer_catalyst_members():
     out = reactome.ordered_reactions("FAKE-P1", client=_fake_pathway_client())
     enzymes = out[1]["enzymes"]
     assert enzymes == [{"accession": "P00003", "name": "GPI", "ec": "5.3.1.9"}]
+
+
+# ---- enzyme name field consistency with _participant's referenceEntity convention ----------
+# GPI's own referenceEntity carries a curated UniProt-recommended name that differs from the
+# EWAS node's generic displayName -- same shape _participant already prefers (referenceEntity's
+# ``name`` list, first entry) over the node's own displayName.
+
+_NAME_MISMATCH_QUERY_FIXTURES = dict(_QUERY_FIXTURES, **{
+    "811": {"dbId": 811, "displayName": "GPI [cytosol]",
+            "referenceEntity": {"databaseName": "UniProt", "identifier": "P00003",
+                               "name": ["Glucose-6-phosphate isomerase"]}},
+})
+
+
+def test_catalyst_enzyme_name_prefers_reference_entity_name_over_display_name():
+    handler = _route_handler(contained={"FAKE-P1": _CONTAINED_EVENTS},
+                             query=_NAME_MISMATCH_QUERY_FIXTURES)
+    out = reactome.ordered_reactions("FAKE-P1", client=_client(handler))
+    enzymes = out[1]["enzymes"]
+    assert enzymes == [{"accession": "P00003", "name": "Glucose-6-phosphate isomerase",
+                        "ec": "5.3.1.9"}]
 
 
 def test_ordered_reactions_drops_pathway_schema_children_without_fetching_them():
@@ -237,6 +272,39 @@ def test_ordered_reactions_non_404_http_error_propagates():
         return httpx.Response(503, json={"code": 503})
     with pytest.raises(httpx.HTTPStatusError):
         reactome.ordered_reactions("FAKE-P1", client=_client(handler))
+
+
+# ---- event-schema breadth (Polymerisation/Depolymerisation kept, FailedReaction dropped) ----
+# A separate tiny pathway: a hydrated Polymerisation event (a genuine reaction-like step Reactome
+# models with its own schemaClass) plus a FailedReaction event (a curated *non*-event -- a
+# reaction annotated as NOT occurring -- that must never be surfaced as a step). Reuses the
+# Glc/G6P participant + HK-candidate-set catalyst fixtures above to keep this focused on the
+# schema filter, not on parsing that's already covered.
+
+_POLY_CONTAINED_EVENTS = [
+    {"dbId": 300, "stId": "FAKE-POLY", "displayName": "Polymerisation of Glc units",
+     "schemaClass": "Polymerisation"},
+    {"dbId": 301, "stId": "FAKE-FAILED", "displayName": "Failed reaction (does not occur)",
+     "schemaClass": "FailedReaction"},
+]
+
+_POLY_QUERY_FIXTURES = dict(_QUERY_FIXTURES, **{
+    "300": {"dbId": 300, "stId": "FAKE-POLY", "displayName": "Polymerisation of Glc units",
+            "schemaClass": "Polymerisation",
+            "input": [{"dbId": 10}], "output": [{"dbId": 11}],
+            "catalystActivity": [{"dbId": 900}],
+            "crossReference": [{"databaseName": "RHEA", "identifier": "333"}],
+            "precedingEvent": []},
+    "301": {"dbId": 301, "stId": "FAKE-FAILED", "displayName": "Failed reaction (does not occur)",
+            "schemaClass": "FailedReaction"},
+})
+
+
+def test_ordered_reactions_keeps_polymerisation_and_drops_failed_reaction():
+    handler = _route_handler(contained={"FAKE-P2": _POLY_CONTAINED_EVENTS},
+                             query=_POLY_QUERY_FIXTURES)
+    out = reactome.ordered_reactions("FAKE-P2", client=_client(handler))
+    assert [r["rhea_id"] for r in out] == ["RHEA:333"]
 
 
 def test_ordered_reactions_retries_429_then_succeeds(monkeypatch):

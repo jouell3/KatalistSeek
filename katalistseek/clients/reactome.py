@@ -72,7 +72,9 @@ _MAPPING = "https://reactome.org/ContentService/data/mapping/UniProt/{acc}/pathw
 _CONTAINED = "https://reactome.org/ContentService/data/pathway/{stid}/containedEvents"
 _QUERY = "https://reactome.org/ContentService/data/query/{id}"
 
-_EVENT_SCHEMAS = {"Reaction", "BlackBoxEvent"}
+_EVENT_SCHEMAS = {"Reaction", "BlackBoxEvent", "Polymerisation", "Depolymerisation"}
+# FailedReaction is deliberately excluded: it's Reactome's curated annotation that a reaction
+# does NOT occur, not a genuine step -- including it would fabricate a pathway step.
 _RETRY_SLEEP = 1.0    # backoff base between 429 retries -- ordered_reactions makes dozens of
                        # /data/query/{id} calls per pathway (one per participant/catalyst/member),
                        # and Reactome throttles bursts; a single 429 must not fail the whole fetch.
@@ -92,7 +94,6 @@ def _fetch(id_, client, cache, attempts: int = 4):
     key = str(id_)
     if key in cache:
         return cache[key]
-    last = None
     for attempt in range(attempts):
         try:
             data = get_json(_QUERY.format(id=id_), client=client)
@@ -100,11 +101,9 @@ def _fetch(id_, client, cache, attempts: int = 4):
             return data
         except httpx.HTTPStatusError as e:
             if e.response.status_code == 429 and attempt + 1 < attempts:
-                last = e
                 time.sleep(_RETRY_SLEEP * (attempt + 1))
                 continue
             raise
-    raise last
 
 
 def _rhea_id(data: dict) -> str | None:
@@ -128,7 +127,9 @@ def _resolve_accessions(ref, client, cache, seen: set) -> list[dict]:
     data = _fetch(eid, client, cache)
     entity_ref = data.get("referenceEntity")
     if isinstance(entity_ref, dict) and entity_ref.get("databaseName") == "UniProt":
-        return [{"accession": entity_ref.get("identifier"), "name": data.get("displayName")}]
+        names = entity_ref.get("name") or []
+        name = names[0] if names else data.get("displayName")
+        return [{"accession": entity_ref.get("identifier"), "name": name}]
     out: list[dict] = []
     for key in ("hasComponent", "hasMember", "hasCandidate"):
         for member in data.get(key) or []:
@@ -150,14 +151,14 @@ def _catalyst_enzymes(ca_ref, client, cache) -> list[dict]:
     return [{"accession": a["accession"], "name": a["name"], "ec": ec} for a in accessions]
 
 
-def _smiles_for(chebi_id: str | None, index, smiles_cache: dict) -> str | None:
+def _smiles_for(chebi_id: str | None, client, index, smiles_cache: dict) -> str | None:
     if not chebi_id:
         return None
     if chebi_id not in smiles_cache:
         smi = rhea_index.smiles_for_chebi(chebi_id, index) if index else None
         if not smi:
             try:
-                smi = chebi.chebi_smiles(chebi_id)
+                smi = chebi.chebi_smiles(chebi_id, client=client)
             except Exception:
                 smi = None
         smiles_cache[chebi_id] = smi
@@ -167,9 +168,10 @@ def _smiles_for(chebi_id: str | None, index, smiles_cache: dict) -> str | None:
 def _participant(ref, client, cache, index, smiles_cache) -> dict:
     """One input/output ref -> {"chebi", "name", "smiles"}. ChEBI id + name come straight
     from Reactome's own referenceEntity (avoids an extra chebi.chebi_name round-trip);
-    SMILES resolves via the local Rhea/ChEBI index first, live ChEBI OLS4 as fallback -- same
-    convention as core/pathway_engine._participant. A non-ChEBI participant (e.g. a protein
-    complex in a regulatory binding "reaction") yields chebi=None, never a guess."""
+    SMILES resolves via the local Rhea/ChEBI index first, live ChEBI OLS4 as fallback (reusing
+    the same caller-provided client) -- same convention as core/pathway_engine._participant. A
+    non-ChEBI participant (e.g. a protein complex in a regulatory binding "reaction") yields
+    chebi=None, never a guess."""
     data = _fetch(_ref_id(ref), client, cache)
     entity_ref = data.get("referenceEntity") or {}
     chebi_id = None
@@ -178,7 +180,7 @@ def _participant(ref, client, cache, index, smiles_cache) -> dict:
     names = entity_ref.get("name") or []
     name = names[0] if names else data.get("displayName")
     return {"chebi": chebi_id, "name": name,
-            "smiles": _smiles_for(chebi_id, index, smiles_cache)}
+            "smiles": _smiles_for(chebi_id, client, index, smiles_cache)}
 
 
 def _collect_event_ids(events: list) -> list:
