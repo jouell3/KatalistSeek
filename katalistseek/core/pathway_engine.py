@@ -1,11 +1,24 @@
-"""Pathway engine (Rhea path): from a seed enzyme or molecule, build the bag of documented
-reactions for its pathway and hand it to core.pathway.order_pathway. Every reaction in the
-bag traces to a live UniProt catalytic-activity comment (enzyme -> Rhea id) plus a live/local
-Rhea ChEBI lookup (Rhea id -> substrate/product ChEBI ids) -- THE ONE RULE: nothing here is
-invented, and a step with no grounded chain is reported as an honest error, never bridged."""
+"""Pathway engine: from a seed enzyme or molecule, build the bag of documented reactions for
+its pathway and hand it to core.pathway.order_pathway. Two sources feed the SAME ordering, so
+the output contract is uniform regardless of which one grounded a given result:
+
+  * Plan A -- Reactome (``_try_reactome``): the seed's Reactome pathway mapping ->
+    ``clients.reactome.ordered_reactions`` -- Reactome's own curated event ordering, already a
+    ``Reaction`` bag in the shared shape. Preferred because it is cleaner-curated and (per the
+    live Task-8 comparison) covers pathway segments the Rhea walk cannot connect on its own.
+  * Fallback -- Rhea (the rest of this module, unchanged from Task 3/3b): the seed's UniProt
+    PATHWAY-comment members -> each member's own catalytic-activity comments -> Rhea ChEBI
+    lookups, assembled into the same ``Reaction`` bag by hand.
+
+Either bag goes through ``core.pathway.order_pathway`` -- same backbone/cofactor filtering,
+``link`` labelling, and step contract -- so ``source`` is the only thing that tells the two
+apart. THE ONE RULE: nothing here is invented, and a step with no grounded chain is reported
+as an honest error, never bridged. A Reactome miss (no mapping, no reactions, or a transport
+failure) falls through to Rhea silently; a Rhea failure after a Reactome miss is the honest
+``error`` of record."""
 from __future__ import annotations
 
-from ..clients import chebi, rhea, rhea_index, uniprot
+from ..clients import chebi, reactome, rhea, rhea_index, uniprot
 from .modes import run_mode1
 from .pathway import order_pathway
 
@@ -174,6 +187,69 @@ def _seed_from_molecule(name: str | None, smiles: str | None) -> str | None:
     return None
 
 
+def _pick_reactome_pathway(pathways: list[dict], preferred_name: str | None) -> dict | None:
+    """Which Reactome pathway to use when the seed's UniProt accession maps to several
+    (e.g. a disease-variant pathway alongside the real metabolic one). Deterministic choice:
+    prefer one whose Reactome display name matches (either direction, case-insensitive
+    substring) the seed's own UniProt PATHWAY-comment leaf term -- a reasonable signal that
+    it's the SAME pathway UniProt already documents for this enzyme, not an unrelated mapping.
+    Falls back to the first entry (Reactome's own relevance ordering) when there is no
+    UniProt pathway name to match against, or none matches. None only for an empty list."""
+    if not pathways:
+        return None
+    if preferred_name:
+        needle = preferred_name.strip().lower()
+        if needle:
+            for p in pathways:
+                name = (p.get("name") or "").strip().lower()
+                if name and (needle in name or name in needle):
+                    return p
+    return pathways[0]
+
+
+def _try_reactome(seed: str, ann: dict | None) -> dict | None:
+    """Plan A: build the pathway from Reactome's curated ordering for this seed accession.
+    ``ann`` is the caller's already-fetched ``uniprot.pathway_annotation(seed)`` result (or
+    None if that lookup failed) -- reused here only as a HINT (organism/taxon for the species
+    filter, the UniProt pathway name for ``_pick_reactome_pathway``), never re-fetched, so a
+    seed with no Reactome mapping costs the Rhea fallback exactly one UniProt call, not two.
+    Returns the contract-override fields ({"source": "reactome", "pathway", "organism",
+    "steps", "branches", "notes", "error": None}) on success, or None to fall through to the
+    Rhea path. Never raises -- a missing Reactome mapping, an empty/errored reaction fetch, or
+    a transport failure on any leg all just mean "no Reactome pathway for this seed", the
+    honest signal to try Rhea next."""
+    ann = ann or {}
+    taxon_id = ann.get("taxon_id")
+    organism = ann.get("organism")
+    preferred_name = (ann.get("pathways") or [None])[0]
+
+    try:
+        pathways = reactome.pathways_for_uniprot(seed, species=taxon_id)
+    except Exception:
+        return None
+    picked = _pick_reactome_pathway(pathways, preferred_name)
+    if not picked or not picked.get("stId"):
+        return None
+
+    try:
+        reactions = reactome.ordered_reactions(picked["stId"])
+    except Exception:
+        return None
+    if not reactions:
+        return None
+
+    ordered = order_pathway(reactions)
+    return {
+        "source": "reactome",
+        "pathway": picked.get("name"),
+        "organism": organism,
+        "steps": [_normalize_step(s) for s in ordered["steps"]],
+        "branches": [_normalize_step(s) for s in ordered.get("branches") or []],
+        "notes": ordered.get("notes") or "",
+        "error": None,
+    }
+
+
 def resolve_pathway(seed_accession: str | None = None, name: str | None = None,
                     smiles: str | None = None) -> dict:
     """Enzyme or molecule seed -> the documented-reaction bag for its pathway, ordered into a
@@ -202,8 +278,18 @@ def resolve_pathway(seed_accession: str | None = None, name: str | None = None,
 
     try:
         ann = uniprot.pathway_annotation(seed)
+        ann_error = None
     except Exception as e:
-        contract["error"] = f"Pathway annotation lookup failed for {seed}: {type(e).__name__}: {e}"
+        ann = None
+        ann_error = f"Pathway annotation lookup failed for {seed}: {type(e).__name__}: {e}"
+
+    reactome_result = _try_reactome(seed, ann)
+    if reactome_result is not None:
+        contract.update(reactome_result)
+        return contract
+
+    if ann is None:
+        contract["error"] = ann_error
         return contract
     if not ann.get("pathways"):
         contract["error"] = f"No documented pathway annotation for {seed} -- nothing invented."

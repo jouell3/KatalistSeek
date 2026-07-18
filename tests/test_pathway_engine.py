@@ -5,8 +5,20 @@ synthetic test scaffold, not a real retrieved biological fact — THE ONE RULE g
 retrieval, not test fixtures."""
 from __future__ import annotations
 
+import httpx
+import pytest
+
 import katalistseek.core.pathway_engine as pathway_engine
 import katalistseek.workers as workers
+
+
+@pytest.fixture(autouse=True)
+def _reactome_default_empty(monkeypatch):
+    """Default: Reactome has no pathway mapping for the seed, so every test not specifically
+    about the Reactome Plan-A path exercises the (unchanged) Rhea fallback -- and never makes
+    a real network call to reactome.org. Tests that want to exercise Plan A override this."""
+    monkeypatch.setattr(pathway_engine.reactome, "pathways_for_uniprot",
+                        lambda acc, species=None, client=None: [])
 
 
 # ---- fixture: a tiny 2-enzyme "flavonoid-ish" chain -------------------------------------
@@ -159,6 +171,110 @@ def test_collect_reaction_bag_ec_bridges_when_own_comment_has_no_rhea_xref(monke
     assert bag[0]["substrates"][0]["chebi"] == "CHEBI:3"
     assert bag[0]["products"][0]["chebi"] == "CHEBI:5"
     assert bag[0]["enzymes"][0]["accession"] == "P41088"
+
+
+# ---- Reactome Plan A + Rhea fallback -------------------------------------------------------
+# A tiny synthetic 2-step Reactome-shaped Reaction bag -- already in the shared engine shape
+# ordered_reactions() returns, so it feeds core.pathway.order_pathway exactly like the
+# hand-assembled Rhea bag does. Reused across the Plan-A tests below.
+
+_REACTOME_PATHWAYS = [{"stId": "R-TEST-1", "name": "Test biosynthesis"}]
+
+_REACTOME_BAG = [
+    {"rhea_id": "RHEA:900", "enzymes": [{"accession": "X", "name": "enzyme X", "ec": "1.1.1.1"}],
+     "substrates": [{"chebi": "CHEBI:1", "name": "precursor", "smiles": "C1"}],
+     "products": [{"chebi": "CHEBI:3", "name": "chalcone", "smiles": "C3"}]},
+    {"rhea_id": "RHEA:901", "enzymes": [{"accession": "X", "name": "enzyme X", "ec": "1.1.1.1"}],
+     "substrates": [{"chebi": "CHEBI:3", "name": "chalcone", "smiles": "C3"}],
+     "products": [{"chebi": "CHEBI:5", "name": "naringenin", "smiles": "C5"}]},
+]
+
+
+def _patch_reactome_happy_path(monkeypatch, *, organism="Testia testis"):
+    monkeypatch.setattr(pathway_engine.uniprot, "pathway_annotation",
+                        lambda acc, client=None: {"pathways": [], "taxon_id": None,
+                                                   "organism": organism})
+    monkeypatch.setattr(pathway_engine.reactome, "pathways_for_uniprot",
+                        lambda acc, species=None, client=None: list(_REACTOME_PATHWAYS))
+    monkeypatch.setattr(pathway_engine.reactome, "ordered_reactions",
+                        lambda stid, client=None: list(_REACTOME_BAG) if stid == "R-TEST-1" else [])
+
+
+def test_resolve_pathway_prefers_reactome_when_available(monkeypatch):
+    _patch_reactome_happy_path(monkeypatch)
+    out = pathway_engine.resolve_pathway(seed_accession="X")
+
+    assert out["error"] is None
+    assert out["source"] == "reactome"
+    assert out["pathway"] == "Test biosynthesis"
+    assert out["organism"] == "Testia testis"
+    assert out["seed_accession"] == "X"
+
+    steps = out["steps"]
+    assert len(steps) == 2
+    assert steps[0]["substrate"]["chebi"] == "CHEBI:1"
+    assert steps[0]["product"]["chebi"] == "CHEBI:3"
+    assert steps[0]["rhea_id"] == "RHEA:900"
+    assert [e["accession"] for e in steps[0]["enzymes"]] == ["X"]
+    assert steps[1]["substrate"]["chebi"] == "CHEBI:3"
+    assert steps[1]["product"]["chebi"] == "CHEBI:5"
+    assert steps[1]["rhea_id"] == "RHEA:901"
+
+    # enzymes still get normalized into the fixed contract shape (a UniProt URL added).
+    enz = steps[0]["enzymes"][0]
+    assert enz["url"] == "https://www.uniprot.org/uniprotkb/X/entry"
+
+
+def test_resolve_pathway_falls_back_to_rhea_when_reactome_has_no_pathway(monkeypatch):
+    # the autouse fixture already makes reactome.pathways_for_uniprot return [] -- assert the
+    # engine falls through to the (unchanged) Rhea path rather than reporting an error.
+    _patch_happy_path(monkeypatch)
+    out = pathway_engine.resolve_pathway(seed_accession="P41088")
+    assert out["error"] is None
+    assert out["source"] == "rhea"
+    assert len(out["steps"]) == 2
+
+
+def test_resolve_pathway_falls_back_to_rhea_when_reactome_ordered_reactions_is_empty(monkeypatch):
+    monkeypatch.setattr(pathway_engine.reactome, "pathways_for_uniprot",
+                        lambda acc, species=None, client=None: list(_REACTOME_PATHWAYS))
+    monkeypatch.setattr(pathway_engine.reactome, "ordered_reactions",
+                        lambda stid, client=None: [])   # a pathway mapping exists, but no steps
+    _patch_happy_path(monkeypatch)
+    out = pathway_engine.resolve_pathway(seed_accession="P41088")
+    assert out["error"] is None
+    assert out["source"] == "rhea"
+    assert len(out["steps"]) == 2
+
+
+def test_resolve_pathway_falls_back_to_rhea_when_reactome_transport_error(monkeypatch):
+    def boom(acc, species=None, client=None):
+        raise httpx.ConnectError("down")
+    monkeypatch.setattr(pathway_engine.reactome, "pathways_for_uniprot", boom)
+    _patch_happy_path(monkeypatch)
+    out = pathway_engine.resolve_pathway(seed_accession="P41088")
+    assert out["error"] is None
+    assert out["source"] == "rhea"
+    assert len(out["steps"]) == 2
+
+
+def test_resolve_pathway_reactome_pathway_selection_prefers_name_match(monkeypatch):
+    """When a seed accession maps to several Reactome pathways, the one whose name matches
+    the seed's own UniProt PATHWAY-comment leaf term is picked over an earlier-listed,
+    unrelated one (e.g. a disease-variant pathway Reactome also maps the accession to)."""
+    monkeypatch.setattr(pathway_engine.uniprot, "pathway_annotation",
+                        lambda acc, client=None: {"pathways": ["flavonoid biosynthesis"],
+                                                   "taxon_id": "3702", "organism": "Arabidopsis thaliana"})
+    monkeypatch.setattr(pathway_engine.reactome, "pathways_for_uniprot",
+                        lambda acc, species=None, client=None: [
+                            {"stId": "R-TEST-UNRELATED", "name": "Defective X causes disease Y"},
+                            {"stId": "R-TEST-1", "name": "Flavonoid biosynthesis"},
+                        ])
+    monkeypatch.setattr(pathway_engine.reactome, "ordered_reactions",
+                        lambda stid, client=None: list(_REACTOME_BAG) if stid == "R-TEST-1" else [])
+    out = pathway_engine.resolve_pathway(seed_accession="X")
+    assert out["source"] == "reactome"
+    assert out["pathway"] == "Flavonoid biosynthesis"
 
 
 # ---- worker -------------------------------------------------------------------------------

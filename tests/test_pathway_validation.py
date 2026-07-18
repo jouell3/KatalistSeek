@@ -1,5 +1,6 @@
-"""Live validation gate for the Rhea-path pathway engine (Task 3 + 3b). Hits real UniProt/Rhea/
-ChEBI. Run: python -m pytest tests/test_pathway_validation.py -v -m live
+"""Live validation gate for the pathway engine (Task 3 + 3b Rhea path; Task 8 adds Reactome as
+Plan A -- see the glycolysis test below, now grounded via Reactome). Hits real UniProt/Rhea/
+ChEBI/Reactome. Run: python -m pytest tests/test_pathway_validation.py -v -m live
 
 These tests assert what live retrieval + core.pathway.order_pathway ACTUALLY produce on two
 real pathways (Arabidopsis flavonoid biosynthesis via chalcone isomerase P41088; human
@@ -118,62 +119,60 @@ def test_resolve_pathway_live_glycolysis_human_gapdh_orders_correctly():
     1/5") -- this test also live-confirms the _pathway_leaf fix (uniprot.py) degroups the
     family to "glycolysis" (not the enzyme-specific step description) end to end.
 
-    MEASURED RESULT AFTER task-3b: the ~24-member reviewed-human 'glycolysis' bag orders into a
-    3-step chain (was 2 before the structure-based fix):
-        D-glucopyranose -> D-glucopyranose 6-phosphate -> beta-D-fructofuranose 6-phosphate
-        -> beta-D-fructofuranose 1,6-bisphosphate.
-    The extension back to free glucose comes from the anomer bridge: hexokinase's product
-    D-glucopyranose 6-phosphate (CHEBI:61548) and phosphoglucose-isomerase's substrate
-    alpha-D-glucose 6-phosphate (CHEBI:58225) are the SAME compound with DIFFERENT ChEBI ids,
-    now linked on their shared InChIKey connectivity block.
+    TASK-8 UPDATE -- Reactome is now Plan A and DOES map P04406 (unlike Arabidopsis CHI below),
+    so this test now exercises the Reactome path, not the Rhea fallback (see
+    test_resolve_pathway_live_flavonoid_arabidopsis_chi_money_shot below for that).
 
-    HONEST LIMIT (still true, and expected): the chain does not reach pyruvate. Aldolase
-    (fructose-1,6-bisP -> DHAP + G3P) is a genuine 1->2 split, and the lower G3P->...->pyruvate
-    segment is a separate connected piece in this bag -- both are surfaced in `branches`/`notes`,
-    never invented into the main chain. Reactome (a later task) covers the full pathway."""
+    MEASURED RESULT (this session, live, no 429s hit): source == "reactome", pathway ==
+    "Glycolysis", organism == "Homo sapiens", and the ~28-event Reactome 'Glycolysis'
+    containedEvents bag (regulatory PFKFB1 phosphorylation cycles, GCK:GCKR complex
+    translocation, and a glucosamine-6-P crossover all included, per the client's own honest
+    "not this client's job to filter regulatory-vs-backbone" contract) orders into a 6-step
+    main chain -- MORE steps than the Rhea-only 3-step result (the old Rhea bag's clean-edge
+    walk topped out at glucose -> ... -> fructose-1,6-bisphosphate; this session's actual
+    6-step Reactome chain, all "exact" links):
+        glycerone phosphate(2-) -> D-glyceraldehyde 3-phosphate(2-) [TPI1, RHEA:18587]
+        -> 3-phosphonato-D-glyceroyl phosphate(4-) [GAPDH/GAPDHS, RHEA:10301]
+        -> 3-phosphonato-D-glycerate(3-) [PGK1/PGK2, RHEA:14803]
+        -> 2-phosphonato-D-glycerate(3-) [PGAM1/PGAM2, RHEA:15903]
+        -> phosphonatoenolpyruvate [ENO1/ENO2/ENO3/ENO4, RHEA:10165]
+        -> pyruvate [PKM/PKLR, RHEA:18159]
+    i.e. the LOWER glycolytic segment (triose-phosphate -> pyruvate), reaching all the way to
+    pyruvate for the first time (the Rhea-only bag never did). The UPPER segment (free glucose
+    -> ... -> fructose-1,6-bisphosphate) is present in the bag too but lands in `branches`, not
+    the main chain, because aldolase's fructose-1,6-bisP -> DHAP + G3P is still a genuine 1->2
+    split (same honest limit as the Rhea path: a clean single-substrate/single-product edge
+    graph can't fuse a 1->2 split into one continuous walk) -- `order_pathway` correctly picks
+    the LONGER of the two resulting connected segments as the main chain and honestly reports
+    the other (11 disconnected reactions + 5 set-aside multi-participant reactions, including
+    that aldolase split) in `branches`/`notes`. Nothing here is invented -- this is what
+    Reactome's own curated event graph plus the existing backbone/cofactor filter produced."""
     out = resolve_pathway(seed_accession="P04406")
     assert out["error"] is None
-    assert out["source"] == "rhea"
-    assert out["pathway"] == "glycolysis"
+    assert out["source"] == "reactome"
+    assert out["pathway"] == "Glycolysis"
     assert "sapiens" in (out["organism"] or "").lower()
     assert out["seed_accession"] == "P04406"
 
     steps = out["steps"]
-    # AFTER: fuller chain -- 3+ steps (was exactly 2 before the anomer-bridge fix).
-    assert len(steps) >= 3, f"expected a >=3-step chain after the anomer-bridge fix, got: {steps}"
+    # MORE steps than the Rhea-only 3-step result -- the whole point of Plan A.
+    assert len(steps) > 3, f"expected a fuller chain than the 3-step Rhea-only result, got: {steps}"
 
-    # ORDER now holds on the connectivity BLOCK, not the raw ChEBI id -- consecutive steps
-    # connect even across anomer/protonation ChEBI boundaries (this is the whole point).
+    # consecutive steps connect on the shared connectivity block (same contract as the Rhea path).
     for a, b in zip(steps, steps[1:]):
         assert _participant_key(a["product"]) == _participant_key(b["substrate"]), (a, b)
 
-    # ...and the anomer bridge demonstrably does work: at least one consecutive pair links two
-    # DIFFERENT ChEBI ids that share a connectivity block (strict-ChEBI chaining would break here).
-    bridged = [(a["product"]["chebi"], b["substrate"]["chebi"]) for a, b in zip(steps, steps[1:])
-               if a["product"]["chebi"] != b["substrate"]["chebi"]]
-    assert bridged, f"expected >=1 anomer-bridged link (different ChEBI, same block), got: {steps}"
-
-    # ...and every such block-bridged (different-ChEBI) join is labelled an INFERRED "structural"
-    # link, never a silently-fabricated confirmed step; same-ChEBI joins stay "exact". The honest
-    # note surfaces the count so the UI (and user) can judge the inferred anomer/stereo bridge.
-    for a, b in zip(steps, steps[1:]):
-        expected = "exact" if a["product"]["chebi"] == b["substrate"]["chebi"] else "structural"
-        assert b["link"] == expected, (a, b)
-    assert any(s["link"] == "structural" for s in steps)
-    assert "bridged by structure" in out["notes"].lower()
-
-    # Directional biology sense, from LIVE ChEBI names (not hardcoded ids): the chain now starts
-    # at a free hexose (glucose, no phosphate) and ends at the 1,6-bisphosphate.
-    first_sub_name = steps[0]["substrate"]["name"].lower()
-    last_prod_name = steps[-1]["product"]["name"].lower()
-    assert "glucose" in first_sub_name or "glucopyranose" in first_sub_name
-    assert "phosphate" not in first_sub_name          # free sugar, not yet phosphorylated
-    assert "bisphosphate" in last_prod_name
-
-    # Grounded enzyme: glucose-6-phosphate isomerase (P06744), live-retrieved this session,
-    # catalyses the middle (glucose-6-P -> fructose-6-P) step.
+    # GAPDH itself (the seed) is grounded on its own step, correctly oriented (G3P -> 1,3-BPG).
     all_accessions = {e["accession"] for s in steps for e in s["enzymes"]}
-    assert "P06744" in all_accessions
+    assert "P04406" in all_accessions
 
-    # branches are now surfaced through the contract (the lower glycolytic segment lands here).
+    # Directional biology sense, from LIVE Reactome/ChEBI names (not hardcoded ids): the chain
+    # now reaches all the way to pyruvate -- something the Rhea-only bag never managed (the
+    # aldolase 1->2 split always separated the lower segment as an honest disconnected piece).
+    last_prod_name = steps[-1]["product"]["name"].lower()
+    assert "pyruvate" in last_prod_name
+
+    # branches are surfaced through the contract (the upper glucose->F1,6BP segment, plus
+    # regulatory side-loops Reactome's containedEvents includes, land here -- never silently
+    # dropped nor fused into a chain the data doesn't support).
     assert isinstance(out["branches"], list) and out["branches"]
