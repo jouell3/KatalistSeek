@@ -119,6 +119,63 @@ def catalytic_reactions(accession: str, *, client: httpx.Client | None = None) -
     return out
 
 
+def pathway_annotation(accession: str, *, client: httpx.Client | None = None) -> dict:
+    """Grounded PATHWAY comment leaf term(s) + organism for an accession.
+
+    {"pathways": list[str], "taxon_id": str|None, "organism": str|None}. The leaf term is the
+    last ';'-separated segment of each PATHWAY comment's text (trimmed) — UniProt PATHWAY text is a
+    '>'-free hierarchy string like "Secondary metabolite biosynthesis; flavonoid biosynthesis".
+    An entry with no PATHWAY comment yields pathways: []; that is a genuine empty result, not an error."""
+    accession = (accession or "").strip()
+    if not accession:
+        return {"pathways": [], "taxon_id": None, "organism": None}
+    data = get_json(_ENTRY_JSON.format(acc=accession),
+                    params={"fields": "cc_pathway,organism_name", "format": "json"}, client=client)
+    pathways = []
+    for c in data.get("comments", []):
+        if (c.get("commentType") or "") != "PATHWAY":
+            continue
+        for t in c.get("texts", []):
+            value = t.get("value")
+            if value:
+                pathways.append(value.split(";")[-1].strip())
+    organism = data.get("organism") or {}
+    taxon_id = organism.get("taxonId")
+    return {"pathways": pathways,
+            "taxon_id": str(taxon_id) if taxon_id is not None else None,
+            "organism": organism.get("scientificName")}
+
+
+def enzymes_in_pathway(pathway: str, taxon_id: str, *, reviewed: bool = True,
+                       size: int = 25, client: httpx.Client | None = None) -> list[dict]:
+    """Enzymes co-annotated to `pathway` in organism `taxon_id` (grounded UniProt search).
+    Returns [] on a missing pathway/taxon_id or a genuine empty result; propagates transport/HTTP errors."""
+    pathway = (pathway or "").strip()
+    taxon_id = str(taxon_id or "").strip()
+    if not pathway or not taxon_id:
+        return []
+    query = (f'(cc_pathway:"{pathway}") AND (organism_id:{taxon_id}) '
+             f'AND (reviewed:{"true" if reviewed else "false"})')
+    data = get_json(_SEARCH, params={
+        "query": query,
+        "fields": "accession,protein_name,ec,gene_names,organism_name",
+        "format": "json", "size": size}, client=client)
+    out = []
+    for e in data.get("results", []):
+        acc = e.get("primaryAccession")
+        if not acc:
+            continue
+        rn = (e.get("proteinDescription") or {}).get("recommendedName") or {}
+        ecs = rn.get("ecNumbers") or []
+        genes = e.get("genes") or []
+        gene = (genes[0].get("geneName") or {}).get("value") if genes else None
+        out.append({"accession": acc,
+                    "protein_name": (rn.get("fullName") or {}).get("value"),
+                    "ec": ecs[0].get("value") if ecs else None,
+                    "gene": gene})
+    return out
+
+
 def entry_summary(accession: str, *, client: httpx.Client | None = None) -> dict | None:
     """One grounded dossier record for an accession, or None when it does not resolve."""
     accession = (accession or "").strip()
