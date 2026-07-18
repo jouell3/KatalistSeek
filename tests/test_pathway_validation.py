@@ -95,6 +95,10 @@ def test_resolve_pathway_live_flavonoid_arabidopsis_chi_money_shot():
 
     # consecutive steps connect on the shared connectivity block (here the same chalcone).
     assert _participant_key(steps[0]["product"]) == _participant_key(steps[1]["substrate"])
+    # both joins are EXACT (same ChEBI on both sides -- the chalcone is CHEBI:15413 either way):
+    # no structural bridge is fabricated here, so no step is inferred.
+    assert [s["link"] for s in steps] == ["exact", "exact"]
+    assert "bridged by structure" not in out["notes"].lower()
 
     # every step carries a grounded, correctly-shaped enzyme list with a UniProt URL.
     for s in steps:
@@ -148,6 +152,15 @@ def test_resolve_pathway_live_glycolysis_human_gapdh_orders_correctly():
     bridged = [(a["product"]["chebi"], b["substrate"]["chebi"]) for a, b in zip(steps, steps[1:])
                if a["product"]["chebi"] != b["substrate"]["chebi"]]
     assert bridged, f"expected >=1 anomer-bridged link (different ChEBI, same block), got: {steps}"
+
+    # ...and every such block-bridged (different-ChEBI) join is labelled an INFERRED "structural"
+    # link, never a silently-fabricated confirmed step; same-ChEBI joins stay "exact". The honest
+    # note surfaces the count so the UI (and user) can judge the inferred anomer/stereo bridge.
+    for a, b in zip(steps, steps[1:]):
+        expected = "exact" if a["product"]["chebi"] == b["substrate"]["chebi"] else "structural"
+        assert b["link"] == expected, (a, b)
+    assert any(s["link"] == "structural" for s in steps)
+    assert "bridged by structure" in out["notes"].lower()
 
     # Directional biology sense, from LIVE ChEBI names (not hardcoded ids): the chain now starts
     # at a free hexose (glucose, no phosphate) and ends at the 1,6-bisphosphate.

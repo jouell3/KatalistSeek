@@ -309,6 +309,91 @@ def test_source_half_edge_starts_chain():
     assert out["steps"][1]["product"]["chebi"] == "CHEBI:naringenin"
 
 
+# ---- structural (block-bridged) vs exact link labelling ---------------------
+# Enantiomers/epimers/geometric isomers share an InChIKey CONNECTIVITY block but are DIFFERENT
+# compounds with different ChEBI ids. Block-bridging correctly fuses anomers/protonation forms of
+# the SAME compound, but it also collapses genuine stereoisomers — so a block-bridged join across
+# two DIFFERENT ChEBI ids must be labelled an INFERRED "structural" link (stereochemistry/identity
+# not confirmed), never a silently-fabricated confirmed step. A same-ChEBI join is "exact".
+_L_ALANINE = "C[C@@H](N)C(=O)O"
+_D_ALANINE = "C[C@H](N)C(=O)O"          # enantiomer: same connectivity block, different ChEBI
+
+
+def test_stereoisomer_block_bridge_is_labelled_structural_not_confirmed():
+    # Two unrelated reactions X -> L-alanine and D-alanine -> Y with NO racemase in the bag.
+    # L-/D-alanine are distinct ChEBI ids sharing a connectivity block, so the walk chains them —
+    # but the join across the enantiomer boundary is an INFERRED structural bridge, not a confirmed
+    # step. It must be marked link=="structural" and flagged in notes, never presented unqualified.
+    x = _p("CHEBI:x", "X", "CCO")
+    l_ala = _p("CHEBI:lala", "L-alanine", _L_ALANINE)
+    d_ala = _p("CHEBI:dala", "D-alanine", _D_ALANINE)
+    y = _p("CHEBI:y", "Y", "CCCCO")
+    rxns = [
+        _rxn("RHEA:1", [x], [l_ala], enzymes=[{"accession": "E1"}]),
+        _rxn("RHEA:2", [d_ala], [y], enzymes=[{"accession": "E2"}]),
+    ]
+    out = order_pathway(rxns)
+    assert len(out["steps"]) == 2, out
+    # first step's substrate join is trivially exact
+    assert out["steps"][0]["link"] == "exact"
+    # the L-ala -> D-ala join is a STRUCTURAL bridge (different ChEBI, same block) -> inferred
+    assert out["steps"][1]["link"] == "structural"
+    assert out["steps"][0]["product"]["chebi"] == "CHEBI:lala"
+    assert out["steps"][1]["substrate"]["chebi"] == "CHEBI:dala"
+    # note flags the inferred bridge; the step is NOT presented as an unqualified confirmed step
+    assert "bridged by structure" in out["notes"].lower()
+
+
+def test_exact_link_when_same_chebi_on_both_sides_of_join():
+    # A clean linear chain where each intermediate is the SAME ChEBI on both sides of every join
+    # (exact, curated match) -> every step is link=="exact", no structural bridge in notes.
+    rxns = _linear_chain()
+    out = order_pathway(rxns)
+    assert [s["link"] for s in out["steps"]] == ["exact"] * len(out["steps"])
+    assert "structural" not in out["notes"].lower()
+
+
+def test_same_block_different_chebi_join_is_structural():
+    # Even a benign anomer/protonation bridge (same SMILES, DIFFERENT ChEBI ids) is honestly
+    # labelled "structural" — different curated ids means the identity is not confirmed exact.
+    a = _p("CHEBI:a", "start", "CCO")
+    mid_a = _p("CHEBI:mid_a", "middle (form A)", "CCCO")
+    mid_b = _p("CHEBI:mid_b", "middle (form B)", "CCCO")   # same SMILES, different id
+    z = _p("CHEBI:z", "end", "CCCCO")
+    out = order_pathway([
+        _rxn("RHEA:1", [a], [mid_a], enzymes=[{"accession": "E1"}]),
+        _rxn("RHEA:2", [mid_b], [z], enzymes=[{"accession": "E2"}]),
+    ])
+    assert [s["link"] for s in out["steps"]] == ["exact", "structural"]
+
+
+# ---- cofactor-anabolic pathway: terminal product is NOT stripped ------------
+# The structural universal-cofactor filter fires unconditionally, which guts a cofactor-BIOSYNTHESIS
+# pathway (e.g. dephospho-CoA -> CoA) by stripping CoA — the pathway's actual PRODUCT — as currency.
+# Fix: a terminal backbone product (appears as a product but NEVER as a substrate — a pathway
+# endpoint, likely the target) is exempt from the STRUCTURAL-cofactor strip. Degree/inorganic
+# currency detection still applies.
+_COA = ("CC(C)(COP(=O)([O-])OP(=O)([O-])OC[C@H]1O[C@@H](n2cnc3c(N)ncnc32)[C@H](O)"
+        "[C@@H]1OP(=O)([O-])[O-])[C@@H](O)C(=O)NCCC(=O)NCCS")
+_DEPHOSPHO_COA = ("CC(C)(COP(=O)([O-])OP(=O)([O-])OC[C@H]1O[C@@H](n2cnc3c(N)ncnc32)[C@H](O)"
+                  "[C@@H]1O)[C@@H](O)C(=O)NCCC(=O)NCCS")   # CoA minus the 3'-phosphate
+
+
+def test_terminal_cofactor_product_is_not_stripped():
+    # dephospho-CoA -> CoA: CoA is the terminal product of the bag. It carries the CoA substructure
+    # (structural-cofactor signal) but as the pathway endpoint it must NOT be stripped as currency.
+    depho = _p("CHEBI:dephosphocoa", "dephospho-CoA", _DEPHOSPHO_COA)
+    coa = _p("CHEBI:coa", "coenzyme A", _COA)
+    rxns = [_rxn("RHEA:coa", [depho], [coa], enzymes=[{"accession": "E1"}])]
+    cur = currency_metabolites(rxns)
+    assert "CHEBI:coa" not in cur           # terminal product exempt from the structural strip
+    assert "CHEBI:dephosphocoa" in cur      # consumed intermediate: still structural currency
+    out = order_pathway(rxns)
+    # the step survives with CoA as the backbone product (dephospho-CoA stripped -> de-novo entry)
+    assert len(out["steps"]) == 1, out
+    assert out["steps"][0]["product"]["chebi"] == "CHEBI:coa"
+
+
 def test_order_broken_chain_reports_gap_no_invented_link():
     rxns = [
         _rxn("RHEA:a", [_backbone(0)], [_backbone(1)], enzymes=[{"accession": "A"}]),

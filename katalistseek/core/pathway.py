@@ -159,6 +159,7 @@ def currency_metabolites(reactions, *, min_degree=None) -> set:
 
     degree = Counter()
     smiles_by_chebi = {}
+    sub_keys = set()
     for reaction in reactions:
         seen = set()                            # count each chebi at most once per reaction
         for part in _participants(reaction):
@@ -169,15 +170,43 @@ def currency_metabolites(reactions, *, min_degree=None) -> set:
                 degree[chebi] += 1
                 seen.add(chebi)
             smiles_by_chebi.setdefault(chebi, part.get("smiles"))
+        for part in (reaction.get("substrates") or []):
+            sub_keys.add(_participant_key(part))
 
+    # degree signal + inorganic (formula) signal: both fire unconditionally.
     currency = {chebi for chebi, deg in degree.items() if deg >= min_degree}
+    currency |= {c for c, s in smiles_by_chebi.items() if _is_inorganic(s)}
+
+    # Structural universal-cofactor signal, WITH a terminal-target exemption. A cofactor-anabolic
+    # pathway (dephospho-CoA -> CoA) legitimately ends in a cofactor, and stripping that endpoint
+    # guts the chain -- but a cofactor RELEASED as a byproduct (free CoA from chalcone synthase, ADP
+    # from a kinase) is still currency. We exempt a cofactor from the strip only when it is a genuine
+    # terminal target: it is never CONSUMED (product-only, by connectivity block) AND some reaction
+    # produces it as that reaction's SOLE backbone product (no other non-currency co-product), so
+    # stripping it would leave that step with nothing. A cofactor co-released alongside a real
+    # backbone product is not exempt. Degree/inorganic detection above still applies unchanged.
     for chebi, smiles in smiles_by_chebi.items():
-        # formula signal (tiny inorganics) + structural signal (universal cofactors / CoA):
-        # both fire regardless of degree, so cofactors that appear only 1-2x in a narrow
-        # single-organism pathway are still stripped from the backbone.
-        if _is_inorganic(smiles) or _is_universal_cofactor(smiles):
+        if not _is_universal_cofactor(smiles):
+            continue
+        if (_connectivity_block(smiles) or chebi) in sub_keys or not _is_terminal_target(chebi, reactions):
             currency.add(chebi)
     return currency
+
+
+def _is_terminal_target(chebi, reactions) -> bool:
+    """True when ``chebi`` is produced by some reaction as that reaction's SOLE backbone product
+    (every other product of that reaction is inorganic or a universal cofactor) — i.e. a genuine
+    pathway endpoint whose step would be gutted if it were stripped, not a co-released cofactor
+    byproduct. Caller already guarantees ``chebi`` is never consumed as a substrate."""
+    for reaction in reactions:
+        prods = reaction.get("products") or []
+        if not any(p.get("chebi") == chebi for p in prods):
+            continue
+        co_products = [p for p in prods if p.get("chebi") != chebi]
+        if not any(not _is_inorganic(p.get("smiles")) and not _is_universal_cofactor(p.get("smiles"))
+                   for p in co_products):
+            return True
+    return False
 
 
 def _participant_key(part) -> str:
@@ -190,11 +219,19 @@ def _participant_key(part) -> str:
     return block or part.get("chebi")
 
 
-def _step(edge) -> dict:
+def _step(edge, link="exact") -> dict:
     """The step-contract shape emitted for a clean backbone edge (``substrate`` is ``None`` for a
-    source half-edge — a de-novo entry whose only backbone participant is the product)."""
+    source half-edge — a de-novo entry whose only backbone participant is the product).
+
+    ``link`` describes how this step's substrate joins the PRECEDING backbone step:
+      * ``"exact"``      — the same ChEBI id on both sides of the join (a curated, confirmed link),
+                            or a trivial/first-step join (no predecessor).
+      * ``"structural"`` — the two joined participants carry DIFFERENT ChEBI ids that merely share
+                            an InChIKey connectivity block (a stereo/anomer/protonation bridge). The
+                            identity/stereochemistry is INFERRED, not confirmed — the honest label
+                            for an epimer/enantiomer merge the block-bridge cannot distinguish."""
     return {"substrate": edge["substrate"], "product": edge["product"],
-            "enzymes": edge["enzymes"], "rhea_id": edge["rhea_id"]}
+            "enzymes": edge["enzymes"], "rhea_id": edge["rhea_id"], "link": link}
 
 
 def _longest_walk(start_key, out_edges, edges):
@@ -297,7 +334,23 @@ def order_pathway(reactions) -> dict:
         if len(path) > len(best_path):
             best_path = path
 
-    steps = [_step(edges[j]) for j in best_path]
+    # Emit the main chain, labelling each step's substrate-side join. A join whose two participants
+    # share only a connectivity block but carry DIFFERENT ChEBI ids is a STRUCTURAL (inferred)
+    # bridge — an epimer/enantiomer/anomer merge the block-bridge cannot confirm — not a fabricated
+    # confirmed step. The first step's join is trivially exact (no predecessor).
+    steps = []
+    prev_product_chebi = None
+    for pos, j in enumerate(best_path):
+        e = edges[j]
+        if pos == 0:
+            link = "exact"
+        elif prev_product_chebi is not None and prev_product_chebi == e["substrate_chebi"]:
+            link = "exact"
+        else:
+            link = "structural"
+        steps.append(_step(e, link))
+        prev_product_chebi = e["product_chebi"]
+    structural_steps = sum(1 for s in steps if s["link"] == "structural")
 
     # Everything not on the main chain: leftover clean edges become branches; classify each as a
     # branch point off the chain or a disconnected gap, honestly. Membership uses the connectivity
@@ -331,11 +384,15 @@ def order_pathway(reactions) -> dict:
             "product": b_prods[0] if b_prods else None,
             "enzymes": u["reaction"].get("enzymes") or [],
             "rhea_id": u["reaction"].get("rhea_id"),
+            "link": "exact",
         })
 
     # Assemble honest notes.
     if steps:
         notes.append(f"Main chain: {len(steps)} step(s).")
+        if structural_steps:
+            notes.append(f"{structural_steps} step(s) bridged by structure (different ChEBI ids "
+                         "sharing a connectivity block — stereochemistry/identity not confirmed).")
     elif edges:
         notes.append("Could not order the reactions into a chain.")
     if branch_points:

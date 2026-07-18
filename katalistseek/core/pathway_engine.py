@@ -148,7 +148,7 @@ def _normalize_enzyme(e: dict) -> dict:
 def _normalize_step(step: dict) -> dict:
     return {"substrate": step.get("substrate"), "product": step.get("product"),
             "enzymes": [_normalize_enzyme(e) for e in step.get("enzymes") or []],
-            "rhea_id": step.get("rhea_id")}
+            "rhea_id": step.get("rhea_id"), "link": step.get("link", "exact")}
 
 
 def _acc_value(cand: dict):
