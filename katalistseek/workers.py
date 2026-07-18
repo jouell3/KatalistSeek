@@ -4,8 +4,9 @@ handle so the UI can poll and render progressively."""
 from __future__ import annotations
 import dataclasses
 import time
-from .clients import blast, clustalo, uniprot, europepmc, rhea_index
+from .clients import blast, clustalo, uniprot, europepmc, rhea_index, interpro
 from .core.analogues import fetch_analogues, classify_analogues
+from .core.domains import compare_to_seed
 from .core.discovery import reaction_compatibility, survey_analogs, assess_pocket_fit_one, derive_and_ground_precursor
 from .core.pocket import resolve_representative_pockets, resolve_pocket
 from .core.pocket_summary import summarize_pocket_family
@@ -402,4 +403,52 @@ def literature_search_worker(handle, term, *, narrow: str = "", patents: bool = 
         handle.set_progress(1, 1)
     except Exception as e:
         handle.set_result({"payload": None, "err": str(e)})
+        handle.set_progress(1, 1)
+
+
+def _domain_prov(res: dict) -> dict | None:
+    prov = res.get("provenance")
+    return prov.to_dict() if prov is not None else None
+
+
+def domains_worker(handle, seed: str, members: list) -> None:
+    """Fetch Pfam domain architecture for the seed + members and compute each member's
+    comparability vs the seed (deterministic, no model). Worker-failure contract: any
+    top-level failure -> {"seed_row": None, "rows": [], "err": ...} with status 'done'. A
+    single member's fetch failure lands in that row (verdict 'retrieval_failed'), never sinks
+    the batch. Streams rows as they resolve. Headless — no st.*."""
+    try:
+        total = 1 + len(members)
+        handle.set_progress(0, total)
+        seed_res = interpro.domains_for_accession(seed)
+        seed_domains = seed_res.get("domains") or []
+        seed_row = {"accession": seed, "organism": "(seed)", "is_seed": True,
+                    "domains": seed_domains, "provenance": _domain_prov(seed_res),
+                    "error": seed_res.get("error"), "verdict": "seed",
+                    "missing": [], "extra": []}
+        rows: list = []
+        handle.set_result({"seed_row": seed_row, "rows": list(rows), "err": None})
+        handle.set_progress(1, total)
+
+        seen = {seed}
+        for i, m in enumerate(members, start=1):
+            acc = m.get("accession")
+            if not acc or acc in seen:
+                handle.set_progress(1 + i, total)
+                continue
+            seen.add(acc)
+            res = interpro.domains_for_accession(acc)
+            domains = res.get("domains") or []
+            if res.get("error"):
+                cmp = {"verdict": "retrieval_failed", "missing": [], "extra": []}
+            else:
+                cmp = compare_to_seed(seed_domains, domains)
+            rows.append({"accession": acc, "organism": m.get("organism"), "is_seed": False,
+                         "domains": domains, "provenance": _domain_prov(res),
+                         "error": res.get("error"), **cmp})
+            handle.set_result({"seed_row": seed_row, "rows": list(rows), "err": None})
+            handle.set_progress(1 + i, total)
+    except Exception as e:
+        handle.set_result({"seed_row": None, "rows": [],
+                           "err": f"domain fetch error: {type(e).__name__}: {str(e)[:200]}"})
         handle.set_progress(1, 1)
