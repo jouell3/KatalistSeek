@@ -215,9 +215,10 @@ def _try_reactome(seed: str, ann: dict | None) -> dict | None:
     seed with no Reactome mapping costs the Rhea fallback exactly one UniProt call, not two.
     Returns the contract-override fields ({"source": "reactome", "pathway", "organism",
     "steps", "branches", "notes", "error": None}) on success, or None to fall through to the
-    Rhea path. Never raises -- a missing Reactome mapping, an empty/errored reaction fetch, or
-    a transport failure on any leg all just mean "no Reactome pathway for this seed", the
-    honest signal to try Rhea next."""
+    Rhea path. Never raises -- a missing Reactome mapping, an empty/errored reaction fetch, a
+    non-empty reaction bag that order_pathway still reduces to ZERO backbone steps (no clean
+    edge among them), or a transport failure on any leg all just mean "no Reactome pathway for
+    this seed", the honest signal to try Rhea next."""
     ann = ann or {}
     taxon_id = ann.get("taxon_id")
     organism = ann.get("organism")
@@ -239,6 +240,8 @@ def _try_reactome(seed: str, ann: dict | None) -> dict | None:
         return None
 
     ordered = order_pathway(reactions)
+    if not ordered["steps"]:
+        return None
     return {
         "source": "reactome",
         "pathway": picked.get("name"),
@@ -254,8 +257,11 @@ def resolve_pathway(seed_accession: str | None = None, name: str | None = None,
                     smiles: str | None = None) -> dict:
     """Enzyme or molecule seed -> the documented-reaction bag for its pathway, ordered into a
     backbone chain. Returns the fixed step contract:
-    {"source": "rhea", "pathway", "organism", "seed_accession", "steps": [...],
-     "branches": [...], "notes", "error"}. ``steps`` is the main ordered chain; ``branches`` are
+    {"source": "reactome" | "rhea", "pathway", "organism", "seed_accession", "steps": [...],
+     "branches": [...], "notes", "error"}. ``source`` is "reactome" when Plan A (the seed's
+     Reactome curated ordering) grounds a non-empty backbone chain, else "rhea" (the fallback
+     path below, including the default when Reactome has no usable mapping for this seed).
+     ``steps`` is the main ordered chain; ``branches`` are
      the same step-shape entries for real edges that fall off the main chain (branch points,
      disconnected pieces, set-aside multi-substrate reactions) so the UI can show side-edges.
      Any failure to ground a step (no seed, no pathway annotation, no taxon, no Rhea-grounded

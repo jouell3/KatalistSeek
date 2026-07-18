@@ -258,6 +258,48 @@ def test_resolve_pathway_falls_back_to_rhea_when_reactome_transport_error(monkey
     assert len(out["steps"]) == 2
 
 
+_REACTOME_BAG_UNCLEAN = [
+    # a single multi-substrate/multi-product reaction: 2 backbone substrates + 2 backbone
+    # products is neither the (1,1) clean-edge shape nor the (0,1) source-half-edge shape, so
+    # order_pathway routes it to "unclean" and produces ZERO backbone steps -- a non-empty
+    # Reactome reaction bag that still yields nothing to chain.
+    {"rhea_id": "RHEA:999", "enzymes": [{"accession": "X", "name": "enzyme X", "ec": "1.1.1.1"}],
+     "substrates": [{"chebi": "CHEBI:1", "name": "precursor", "smiles": "C1"},
+                    {"chebi": "CHEBI:2", "name": "co-substrate", "smiles": "C2"}],
+     "products": [{"chebi": "CHEBI:3", "name": "chalcone", "smiles": "C3"},
+                  {"chebi": "CHEBI:4", "name": "byproduct", "smiles": "C4"}]},
+]
+
+
+def test_resolve_pathway_falls_back_to_rhea_when_reactome_yields_zero_backbone_steps(monkeypatch):
+    """A non-empty Reactome reaction bag that order_pathway reduces to zero backbone steps
+    must NOT be reported as a successful (empty) Reactome result -- it should fall through to
+    Rhea just like an empty raw bag or a transport failure does."""
+    monkeypatch.setattr(pathway_engine.reactome, "pathways_for_uniprot",
+                        lambda acc, species=None, client=None: list(_REACTOME_PATHWAYS))
+    monkeypatch.setattr(pathway_engine.reactome, "ordered_reactions",
+                        lambda stid, client=None: list(_REACTOME_BAG_UNCLEAN) if stid == "R-TEST-1" else [])
+    _patch_happy_path(monkeypatch)
+    out = pathway_engine.resolve_pathway(seed_accession="P41088")
+    assert out["error"] is None
+    assert out["source"] == "rhea"
+    assert len(out["steps"]) == 2
+
+
+def test_resolve_pathway_falls_back_to_rhea_when_reactome_ordered_reactions_raises(monkeypatch):
+    monkeypatch.setattr(pathway_engine.reactome, "pathways_for_uniprot",
+                        lambda acc, species=None, client=None: list(_REACTOME_PATHWAYS))
+
+    def boom(stid, client=None):
+        raise httpx.ConnectError("down")
+    monkeypatch.setattr(pathway_engine.reactome, "ordered_reactions", boom)
+    _patch_happy_path(monkeypatch)
+    out = pathway_engine.resolve_pathway(seed_accession="P41088")
+    assert out["error"] is None
+    assert out["source"] == "rhea"
+    assert len(out["steps"]) == 2
+
+
 def test_resolve_pathway_reactome_pathway_selection_prefers_name_match(monkeypatch):
     """When a seed accession maps to several Reactome pathways, the one whose name matches
     the seed's own UniProt PATHWAY-comment leaf term is picked over an earlier-listed,
