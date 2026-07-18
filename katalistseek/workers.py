@@ -423,7 +423,8 @@ def domains_worker(handle, seed: str, members: list) -> None:
         seed_res = interpro.domains_for_accession(seed)
         seed_domains = seed_res.get("domains") or []
         seed_row = {"accession": seed, "organism": "(seed)", "is_seed": True,
-                    "domains": seed_domains, "provenance": _domain_prov(seed_res),
+                    "domains": seed_domains, "length": seed_res.get("length"),
+                    "provenance": _domain_prov(seed_res),
                     "error": seed_res.get("error"), "verdict": "seed",
                     "missing": [], "extra": []}
         rows: list = []
@@ -448,8 +449,8 @@ def domains_worker(handle, seed: str, members: list) -> None:
             else:
                 cmp = compare_to_seed(seed_domains, domains)
             rows.append({"accession": acc, "organism": m.get("organism"), "is_seed": False,
-                         "domains": domains, "provenance": _domain_prov(res),
-                         "error": res.get("error"), **cmp})
+                         "domains": domains, "length": res.get("length"),
+                         "provenance": _domain_prov(res), "error": res.get("error"), **cmp})
             handle.set_result({"seed_row": seed_row, "rows": list(rows), "err": None})
             handle.set_progress(1 + i, total)
     except Exception as e:

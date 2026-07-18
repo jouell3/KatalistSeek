@@ -14,7 +14,7 @@ def test_domain_rows_reshape_pins_seed_and_joins_architecture():
         "err": None,
         "seed_row": {"accession": "SEED1", "organism": "(seed)", "is_seed": True,
                      "domains": [{"pfam_acc": "PFAAA", "start": 10, "end": 50},
-                                 {"pfam_acc": "PFBBB", "start": 90, "end": 140}],
+                                 {"pfam_acc": "PFBBB", "start": 90, "end": 140}], "length": 200,
                      "provenance": {"url": "http://interpro/SEED1"}, "error": None,
                      "verdict": "seed", "missing": [], "extra": []},
         "rows": [
@@ -33,10 +33,12 @@ def test_domain_rows_reshape_pins_seed_and_joins_architecture():
     assert rows[0]["is_seed"] is True and rows[0]["verdict"] == "seed"
     assert rows[0]["architecture"] == "PFAAA (10–50) → PFBBB (90–140)"       # positions shown
     assert rows[0]["domains"][0]["start"] == 10                             # raw domains passed through
-    assert rows[1]["architecture"] == "PFAAA → PFBBB"                        # positionless -> bare accs
-    assert rows[2]["architecture"] == "—"                                    # empty domains
-    assert rows[2]["missing"] == ["PFBBB"] and rows[2]["verdict"] == "differs"
-    assert rows[1]["source"] == "http://interpro/M_SAME"                     # provenance url surfaced
+    assert rows[0]["length"] == 200                                         # protein length for the track
+    # rows[1] = M_DIFF (flagged, promoted above the identical member); rows[2] = M_SAME
+    assert rows[1]["architecture"] == "—"                                    # M_DIFF: empty domains
+    assert rows[1]["missing"] == ["PFBBB"] and rows[1]["verdict"] == "differs"
+    assert rows[2]["architecture"] == "PFAAA → PFBBB"                        # M_SAME: positionless -> bare accs
+    assert rows[2]["source"] == "http://interpro/M_SAME"                     # provenance url surfaced
 
 
 def test_domain_rows_handles_absent_seed_row():
@@ -51,7 +53,7 @@ def test_domains_route_requires_seed_accession():
     c = TestClient(app)
     r = c.post("/api/v1/jobs/domains", json={"members": [{"accession": "X"}]})   # no seed_accession
     assert r.status_code == 400
-    assert "seed_accession" in r.json()["detail"]
+    assert "seed_accession" in r.json()["error"]["message"]   # app wraps errors as {error:{code,message}}
 
 
 def test_domains_route_starts_job_and_returns_reshaped_rows(monkeypatch):

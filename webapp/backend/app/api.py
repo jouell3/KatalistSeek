@@ -288,6 +288,7 @@ def _domain_rows(res: dict) -> list:
         out.append({"organism": e.get("organism") or e.get("accession"),
                     "accession": e.get("accession"), "is_seed": bool(e.get("is_seed")),
                     "architecture": format_architecture(doms), "domains": doms,
+                    "length": e.get("length"),
                     "verdict": e.get("verdict"), "missing": e.get("missing") or [],
                     "extra": e.get("extra") or [], "error": e.get("error"),
                     "source": prov.get("url")})

@@ -200,9 +200,9 @@ const MOCK_SUBSTRATE = {
 // second Pfam id is fabricated. In LIVE mode this whole shape comes from /jobs/domains.
 const MOCK_DOMAINS = {
   err: null, rows: [
-    { organism: "M. sativa", accession: "P28012", is_seed: true, architecture: "PF02431 (21–223)", verdict: "seed", missing: [], extra: [], error: null, source: "https://www.ebi.ac.uk/interpro/protein/UniProt/P28012/entry/pfam/" },
-    { organism: "P. vulgaris", accession: "P41088", is_seed: false, architecture: "PF02431 (21–223)", verdict: "identical", missing: [], extra: [], error: null, source: "https://www.ebi.ac.uk/interpro/protein/UniProt/P41088/entry/pfam/" },
-    { organism: "A. thaliana", accession: "Q9SYM5", is_seed: false, architecture: "—", verdict: "differs", missing: ["PF02431"], extra: [], error: null, source: "https://www.ebi.ac.uk/interpro/protein/UniProt/Q9SYM5/entry/pfam/" },
+    { organism: "M. sativa", accession: "P28012", is_seed: true, architecture: "PF02431 (21–223)", length: 246, domains: [{ pfam_acc: "PF02431", name: "Chalcone-flavanone isomerase", start: 21, end: 223 }], verdict: "seed", missing: [], extra: [], error: null, source: "https://www.ebi.ac.uk/interpro/protein/UniProt/P28012/entry/pfam/" },
+    { organism: "P. vulgaris", accession: "P41088", is_seed: false, architecture: "PF02431 (21–223)", length: 246, domains: [{ pfam_acc: "PF02431", name: "Chalcone-flavanone isomerase", start: 21, end: 223 }], verdict: "identical", missing: [], extra: [], error: null, source: "https://www.ebi.ac.uk/interpro/protein/UniProt/P41088/entry/pfam/" },
+    { organism: "A. thaliana", accession: "Q9SYM5", is_seed: false, architecture: "—", length: 228, domains: [], verdict: "differs", missing: ["PF02431"], extra: [], error: null, source: "https://www.ebi.ac.uk/interpro/protein/UniProt/Q9SYM5/entry/pfam/" },
   ],
 };
 const MOCK_ENZYME_POCKET = {

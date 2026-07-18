@@ -34,6 +34,17 @@ def _parse_domains(data: dict) -> list[dict]:
     return out
 
 
+def _protein_length(data: dict) -> int | None:
+    """Total residue count of the protein (same across all entries) — needed to scale a domain
+    track so members align by residue position. None when InterPro doesn't report it."""
+    for entry in (data.get("results") or []):
+        for prot in (entry.get("proteins") or []):
+            n = prot.get("protein_length")
+            if isinstance(n, int) and n > 0:
+                return n
+    return None
+
+
 def domains_for_accession(accession: str, client: httpx.Client | None = None,
                           attempts: int = 3) -> dict:
     """Fetch one protein's ordered Pfam domains. Retries transient failures (timeout / EBI throttle
@@ -50,9 +61,10 @@ def domains_for_accession(accession: str, client: httpx.Client | None = None,
             resp = get(url, client=client)
             prov = Provenance("InterPro", f"InterPro:pfam:{acc}", _PAGE.format(acc=acc), now_iso())
             if resp.status_code == 204:    # unknown accession OR real protein with no Pfam match
-                return {"accession": acc, "domains": [], "error": None, "provenance": prov}
-            return {"accession": acc, "domains": _parse_domains(resp.json()),
-                    "error": None, "provenance": prov}
+                return {"accession": acc, "domains": [], "length": None, "error": None, "provenance": prov}
+            data = resp.json()
+            return {"accession": acc, "domains": _parse_domains(data),
+                    "length": _protein_length(data), "error": None, "provenance": prov}
         except Exception as e:
             last = e
             if attempt + 1 < attempts:

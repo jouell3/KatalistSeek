@@ -942,7 +942,23 @@
                       </tr></thead>
                       <tbody>
                         <sc-for list="{{ b.domRows }}" as="d" hint-placeholder-count="3">
-                          <tr style="border-top:1px solid #f0f1f4"><td style="padding:9px 12px;font-size:11.5px;color:{{ d.badgeColor }}">{{ d.badgeLabel }}</td><td style="padding:9px 12px"><em>{{ d.organism }}</em></td><td style="padding:9px 12px;font-family:'IBM Plex Mono'">{{ d.architecture }}</td><td style="padding:9px 12px;color:#9a6700">{{ d.note }}</td><td style="padding:9px 12px"><a href="{{ d.source }}" target="_blank" style="color:var(--accent)">↗</a></td></tr>
+                          <tr style="border-top:1px solid #f0f1f4">
+                            <td style="padding:9px 12px;font-size:11.5px;color:{{ d.badgeColor }};white-space:nowrap;vertical-align:top">{{ d.badgeLabel }}</td>
+                            <td style="padding:9px 12px;vertical-align:top"><em>{{ d.organism }}</em></td>
+                            <td style="padding:9px 12px;min-width:240px;vertical-align:top">
+                              <sc-if value="{{ d.hasTrack }}">
+                                <div title="{{ d.architecture }}" style="position:relative;height:18px;width:{{ d.trackPct }}%;min-width:44px;background:#eef1f6;border:1px solid #e2e4ea;border-radius:4px">
+                                  <sc-for list="{{ d.boxes }}" as="box">
+                                    <div title="{{ box.title }}" style="position:absolute;top:0;bottom:0;left:{{ box.leftPct }}%;width:{{ box.wPct }}%;background:{{ box.color }};border-radius:3px;display:flex;align-items:center;justify-content:center;overflow:hidden;color:#fff;font-family:'IBM Plex Mono';font-size:9px;font-weight:600;line-height:1">{{ box.label }}</div>
+                                  </sc-for>
+                                </div>
+                                <div style="font-family:'IBM Plex Mono';font-size:10px;color:var(--muted);margin-top:3px">{{ d.architecture }} <span style="color:#c7ccd6">· {{ d.lengthLabel }}</span></div>
+                              </sc-if>
+                              <sc-if value="{{ d.noTrack }}"><span style="font-family:'IBM Plex Mono';font-size:11.5px;color:var(--muted)">{{ d.architecture }}</span></sc-if>
+                            </td>
+                            <td style="padding:9px 12px;color:#9a6700;vertical-align:top">{{ d.note }}</td>
+                            <td style="padding:9px 12px;vertical-align:top"><a href="{{ d.source }}" target="_blank" style="color:var(--accent)">↗</a></td>
+                          </tr>
                         </sc-for>
                       </tbody>
                     </table>
@@ -1388,6 +1404,36 @@ class Component extends DCLogic {
     if (!seed.architecture || seed.architecture === '—') return "The seed enzyme has no Pfam domains in InterPro — a seed-vs-member comparison isn't possible, but members' architectures are still shown.";
     return '';
   }
+  _domTrackRows(rows) {
+    // Build per-member domain tracks. Scale is SHARED: px-per-residue is constant across members
+    // (bar width ∝ protein length, box left ∝ start), so a domain at the same residue range lines up
+    // vertically down the family — that alignment is the whole point of the visual.
+    const lens = (rows || []).map((r) => r.length || 0).filter((n) => n > 0);
+    const maxLen = lens.length ? Math.max(...lens) : 0;
+    // Stable colour per Pfam accession across the family, so 'same domain' reads as 'same colour'.
+    const palette = ['#4f46e5', '#1a7f37', '#b35900', '#0e7490', '#9333ea', '#be123c', '#a16207', '#0369a1'];
+    const colorMap = {}; let ci = 0;
+    (rows || []).forEach((r) => (r.domains || []).forEach((d) => {
+      if (d.pfam_acc && !(d.pfam_acc in colorMap)) { colorMap[d.pfam_acc] = palette[ci++ % palette.length]; }
+    }));
+    return (rows || []).map((r) => {
+      const bd = this._domBadge(r.verdict);
+      const len = r.length || 0;
+      const hasTrack = !!(maxLen && len && (r.domains || []).length);
+      const boxes = hasTrack ? r.domains.map((d) => ({
+        leftPct: (100 * (d.start || 0) / len).toFixed(2),
+        wPct: (100 * Math.max(1, (d.end || 0) - (d.start || 0)) / len).toFixed(2),
+        color: colorMap[d.pfam_acc] || '#64748b', label: d.pfam_acc,
+        title: d.pfam_acc + (d.name ? ' · ' + d.name : '') + ' · residues ' + (d.start || '?') + '–' + (d.end || '?'),
+      })) : [];
+      return {
+        badgeLabel: bd.label, badgeColor: bd.color, organism: r.organism, accession: r.accession,
+        architecture: r.architecture, note: this._domNote(r), source: r.source || '#',
+        hasTrack, noTrack: !hasTrack, trackPct: (maxLen ? (100 * len / maxLen) : 100).toFixed(1),
+        lengthLabel: len ? (len + ' aa') : '', boxes,
+      };
+    });
+  }
   loadInterp(b) {
     const rows = ((this.hb(b.rheaId).volumes || {}).descriptors || []).map((r) => ({ accession: r.organism, organism: r.organism, descriptors: r }));
     return this._job(b, 'interp', (api) => api.startInterpretation({ backend: this.state.backend, table_rows: rows, context: { ec: b.ec, seed_name: b.seedName } }), 'interpretation');
@@ -1492,9 +1538,7 @@ class Component extends DCLogic {
       domErr: (s.domains && dom.err && !(dom.rows || []).length) ? dom.err : '',
       hasDom: !!(s.domains && (dom.rows || []).length),
       domSeedNote: this._domSeedNote(dom.rows || []),
-      domRows: (dom.rows || []).map((r) => { const bd = this._domBadge(r.verdict); return {
-        badgeLabel: bd.label, badgeColor: bd.color, organism: r.organism, accession: r.accession,
-        architecture: r.architecture, note: this._domNote(r), source: r.source || '#' }; }),
+      domRows: this._domTrackRows(dom.rows || []),
       // Literature — a real search form (term / keywords / patents), mirroring the Streamlit panel
       litShow: coherent || !!b.alwaysLit, litTerm: (s.litTerm != null ? s.litTerm : b.seedName),
       onLitTerm: (e) => this.setHb(b.rheaId, { litTerm: e.target.value }),

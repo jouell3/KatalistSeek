@@ -10,10 +10,10 @@ def _client(handler):
 
 _TWO_DOMAINS = {"results": [
     {"metadata": {"accession": "PF00107", "name": "ADH_zinc_N", "source_database": "pfam"},
-     "proteins": [{"accession": "x1", "entry_protein_locations": [
+     "proteins": [{"accession": "x1", "protein_length": 380, "entry_protein_locations": [
          {"fragments": [{"start": 200, "end": 320}], "model": "PF00107"}]}]},
     {"metadata": {"accession": "PF08240", "name": "ADH_N", "source_database": "pfam"},
-     "proteins": [{"accession": "x1", "entry_protein_locations": [
+     "proteins": [{"accession": "x1", "protein_length": 380, "entry_protein_locations": [
          {"fragments": [{"start": 30, "end": 150}], "model": "PF08240"}]}]},
 ]}
 
@@ -26,8 +26,14 @@ def test_domains_parsed_and_ordered_by_start():
     assert out["error"] is None
     assert [d["pfam_acc"] for d in out["domains"]] == ["PF08240", "PF00107"]  # sorted by start
     assert out["domains"][0]["start"] == 30 and out["domains"][0]["end"] == 150
+    assert out["length"] == 380                          # protein length for track scaling
     assert isinstance(out["provenance"], Provenance)
     assert out["provenance"].source == "InterPro"
+
+
+def test_204_has_no_length():
+    out = domains_for_accession("P00099", client=_client(lambda r: httpx.Response(204)))
+    assert out["domains"] == [] and out["length"] is None and out["error"] is None
 
 
 def test_multi_fragment_instance_uses_min_start_max_end():
