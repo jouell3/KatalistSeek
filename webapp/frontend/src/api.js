@@ -201,8 +201,9 @@ const MOCK_SUBSTRATE = {
 const MOCK_DOMAINS = {
   err: null, rows: [
     { organism: "M. sativa", accession: "P28012", is_seed: true, architecture: "PF02431 (21–223)", length: 246, domains: [{ pfam_acc: "PF02431", name: "Chalcone-flavanone isomerase", start: 21, end: 223 }], verdict: "seed", missing: [], extra: [], error: null, source: "https://www.ebi.ac.uk/interpro/protein/UniProt/P28012/entry/pfam/" },
-    { organism: "P. vulgaris", accession: "P41088", is_seed: false, architecture: "PF02431 (21–223)", length: 246, domains: [{ pfam_acc: "PF02431", name: "Chalcone-flavanone isomerase", start: 21, end: 223 }], verdict: "identical", missing: [], extra: [], error: null, source: "https://www.ebi.ac.uk/interpro/protein/UniProt/P41088/entry/pfam/" },
+    { organism: "V. planifolia", accession: "O24540", is_seed: false, architecture: "PF00501 (37–409) → PF13193 (460–535)", length: 553, domains: [{ pfam_acc: "PF00501", name: "AMP-binding enzyme", start: 37, end: 409 }, { pfam_acc: "PF13193", name: "AMP-binding enzyme C-terminal domain", start: 460, end: 535 }], verdict: "differs", missing: ["PF02431"], extra: ["PF00501", "PF13193"], error: null, source: "https://www.ebi.ac.uk/interpro/protein/UniProt/O24540/entry/pfam/" },
     { organism: "A. thaliana", accession: "Q9SYM5", is_seed: false, architecture: "—", length: 228, domains: [], verdict: "differs", missing: ["PF02431"], extra: [], error: null, source: "https://www.ebi.ac.uk/interpro/protein/UniProt/Q9SYM5/entry/pfam/" },
+    { organism: "P. vulgaris", accession: "P41088", is_seed: false, architecture: "PF02431 (21–223)", length: 246, domains: [{ pfam_acc: "PF02431", name: "Chalcone-flavanone isomerase", start: 21, end: 223 }], verdict: "identical", missing: [], extra: [], error: null, source: "https://www.ebi.ac.uk/interpro/protein/UniProt/P41088/entry/pfam/" },
   ],
 };
 const MOCK_ENZYME_POCKET = {
