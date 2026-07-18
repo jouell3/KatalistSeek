@@ -96,6 +96,25 @@ def get_json(url: str, params: dict | None = None,
             client.close()
 
 
+def get(url: str, params: dict | None = None,
+        timeout: float = 10.0, client: httpx.Client | None = None, retries: int = 0) -> httpx.Response:
+    """Like get_json, but returns the raw httpx.Response so callers can inspect status_code.
+    Needed for endpoints that signal 'nothing here' with 204 No Content (empty body), which
+    get_json cannot parse. Routes through the shared cached client when one is enabled."""
+    owns = client is None and _CACHE_CLIENT is None
+    client = client or _CACHE_CLIENT or httpx.Client(timeout=timeout, follow_redirects=True, headers=_DEFAULT_HEADERS)
+
+    def _send():
+        resp = client.get(url, params=params, timeout=timeout)
+        resp.raise_for_status()   # 204 is a success status -> not raised
+        return resp
+    try:
+        return _retrying(retries, _send)
+    finally:
+        if owns:
+            client.close()
+
+
 def post_json(url: str, json_body: dict,
               timeout: float = 120.0, client: httpx.Client | None = None, retries: int = 0) -> dict:
     owns = client is None and _CACHE_CLIENT is None
