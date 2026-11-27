@@ -90,7 +90,13 @@ def find_homologues(accession: str = "", sequence: str = "", *, database: str = 
             job = submit_blast(seq, db, client=client)
             waited = 0.0
             while waited < _MAX_WAIT:
-                status = blast_status(job, client=client)
+                try:
+                    status = blast_status(job, client=client)
+                except Exception:
+                    # A failed status read is a MISSED READING, not a result: EBI returns a
+                    # transient 500 on /status while the job itself runs fine. Keep polling;
+                    # _MAX_WAIT still bounds the wait.
+                    status = ""
                 if status == "FINISHED":
                     break
                 if status in ("ERROR", "FAILURE", "NOT_FOUND"):

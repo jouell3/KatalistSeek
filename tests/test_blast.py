@@ -95,3 +95,26 @@ def test_merge_dedupes_by_accession_keeping_reviewed():
     accs = [h["accession"].value for h in merged]
     assert accs == ["P1", "P2", "T9"]                       # order preserved, no dup
     assert merged[0]["reviewed"] is True                    # kept the reviewed P1, not the extra one
+
+
+def test_find_homologues_survives_a_transient_status_500(monkeypatch):
+    """EBI 500s on /status now and then while the job runs fine (seen live 2026-11-27).
+    One blip must not kill the poll."""
+    monkeypatch.setattr(blast, "_POLL_INTERVAL", 0)
+    monkeypatch.setattr(blast, "_cache", {})
+    calls = {"n": 0}
+    def handler(req):
+        p = req.url.path
+        if p.endswith("/run"):
+            return httpx.Response(200, text="job-flaky")
+        if "/status/" in p:
+            calls["n"] += 1
+            if calls["n"] == 1:
+                return httpx.Response(500, text="Server error")
+            return httpx.Response(200, text="FINISHED")
+        if "/result/" in p:
+            return httpx.Response(200, json=_FIXTURE)
+        raise AssertionError(f"unexpected path {p}")
+    out = blast.find_homologues(sequence="MAATKVED", max_hits=5, client=_client(handler))
+    assert "error" not in out, out
+    assert out["n_hits"] >= 1
