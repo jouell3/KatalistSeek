@@ -188,3 +188,24 @@ def test_volume_batch_one_member_raises_others_survive(monkeypatch):
     m1_desc = h.result["rows"][0]["descriptors"]
     assert "skipped" in m1_desc and "measurement error" in m1_desc["skipped"]
     assert h.result["rows"][1]["descriptors"]["volume"] == 1.0   # M2 unaffected by M1's failure
+
+
+def test_msa_worker_rides_through_a_transient_status_error(monkeypatch):
+    """Same EBI /status 500 that breaks BLAST polling: one blip must not end the alignment."""
+    calls = {"n": 0}
+    def flaky_status(j, **k):
+        calls["n"] += 1
+        if calls["n"] == 1:
+            raise RuntimeError("Server error '500 Internal Server Error'")
+        return "FINISHED"
+    monkeypatch.setattr(workers.blast, "seq_from_accession", lambda a, **k: "MKTA")
+    monkeypatch.setattr(workers.clustalo, "submit_msa", lambda fasta, **k: "job1")
+    monkeypatch.setattr(workers.clustalo, "msa_status", flaky_status)
+    monkeypatch.setattr(workers.clustalo, "_POLL_INTERVAL", 0)
+    monkeypatch.setattr(workers.clustalo, "fetch_alignment", lambda j, **k: "RAW")
+    monkeypatch.setattr(workers.clustalo, "parse_clustal", lambda t: {"s0": "MKTA", "s1": "MKTA"})
+    monkeypatch.setattr(workers, "resolve_pocket", lambda a, **k: _seed_pocket())
+    h = _Handle()
+    workers.msa_worker(h, "SEED", [{"accession": "M1", "organism": "X"}])
+    assert h.result["err"] is None
+    assert calls["n"] == 2        # it polled again instead of giving up

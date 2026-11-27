@@ -1,5 +1,6 @@
 import dataclasses
 import json
+import httpx
 from katalistseek import workers
 from katalistseek.core import analogues as A
 from katalistseek.core import pocket as P
@@ -148,3 +149,23 @@ def test_blast_branch_worker_catches_exception_into_err(monkeypatch):
     monkeypatch.setattr(workers.blast, "seq_from_accession", boom)
     h = _Handle(); workers.blast_branch_worker(h, "P1")
     assert h.result["hits"] == [] and "network down" in h.result["err"]
+
+
+def test_blast_branch_worker_rides_through_a_transient_status_error(monkeypatch):
+    """EBI 500s on /status now and then while the job runs fine (seen live 2026-11-27).
+    One blip must not end the search — the loop keeps polling."""
+    calls = {"n": 0}
+    def flaky_status(j, client=None):
+        calls["n"] += 1
+        if calls["n"] == 1:
+            raise httpx.HTTPStatusError("500", request=None, response=None)
+        return "FINISHED"
+    monkeypatch.setattr(workers.blast, "seq_from_accession", lambda s, client=None: "SEQ")
+    monkeypatch.setattr(workers.blast, "submit_blast", lambda seq, db, client=None: "job1")
+    monkeypatch.setattr(workers.blast, "blast_status", flaky_status)
+    monkeypatch.setattr(workers.blast, "_POLL_INTERVAL", 0)
+    monkeypatch.setattr(workers.blast, "fetch_homologues",
+                        lambda j, max_hits=50, seed_accession=None, client=None: [{"accession": "H1"}])
+    h = _Handle(); workers.blast_branch_worker(h, "P1")
+    assert h.result["err"] is None and h.result["hits"] == [{"accession": "H1"}]
+    assert calls["n"] == 2        # it polled again instead of giving up

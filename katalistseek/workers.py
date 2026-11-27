@@ -68,6 +68,19 @@ def pocket_rank_worker(handle, analog_smiles, native_substrate_smiles, member_ro
     handle.set_progress(1, 1)
 
 
+def _poll_status(status_fn, job: str) -> str:
+    """Read one EBI Job Dispatcher status, tolerating a transient upstream failure.
+
+    EBI returns an occasional 500 on /status while the job itself runs fine (seen live
+    2026-11-27: the job that 500'd answered QUEUED, 200, on the next request). A failed
+    status read is a MISSED READING, not a result — returning "" keeps the caller's loop
+    polling, and its own _MAX_WAIT still bounds the wait."""
+    try:
+        return status_fn(job)
+    except Exception:
+        return ""
+
+
 def blast_branch_worker(handle, seed: str) -> None:
     """One SwissProt-only BLAST for a single seed accession. Sets {"hits", "err"}. EVERY failure
     (bad status, timeout, or an exception fetching the seq / submitting / polling) is recorded in
@@ -79,7 +92,7 @@ def blast_branch_worker(handle, seed: str) -> None:
         job = blast.submit_blast(seq, _BRANCH_DB)
         started = time.time()
         while True:
-            status = blast.blast_status(job)
+            status = _poll_status(blast.blast_status, job)
             if status == "FINISHED":
                 hits = blast.fetch_homologues(job, max_hits=50, seed_accession=seed)
                 handle.set_result({"hits": hits, "err": None}); handle.set_progress(1, 1); return
@@ -255,7 +268,7 @@ def msa_worker(handle, seed: str, members: list) -> None:
         job = clustalo.submit_msa(fasta)
         started = time.time()
         while True:
-            status = clustalo.msa_status(job)
+            status = _poll_status(clustalo.msa_status, job)
             if status == "FINISHED":
                 break
             if status in ("ERROR", "FAILURE", "NOT_FOUND"):
